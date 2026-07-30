@@ -1,0 +1,8 @@
+{
+  "name": "Global Pet Clicker",
+  "description": "An interactive global pet clicker with real-time world map and affection meter.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

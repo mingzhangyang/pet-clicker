@@ -1,9 +1,11 @@
 import {describe, expect, it} from 'vitest';
 import {
+  PUBLISH_FAILURE_LABELS,
   buildPetQuery,
   buildProductReport,
   buildTotalsQuery,
 } from '../shared/product-report.js';
+import {PUBLISH_FORM_FAILURE_OUTCOMES} from '../shared/product-analytics';
 import {sendWeeklyProductReport} from '../worker/product-report';
 
 const REPORT_TIME = Date.UTC(2026, 6, 27, 13);
@@ -66,6 +68,12 @@ describe('product analytics reports', () => {
           outcome: 'validation',
           total: 3,
         },
+        {
+          event: 'publish_form_failed',
+          source: '',
+          outcome: 'image_processing',
+          total: 2,
+        },
         {event: 'pet_share_started', source: 'home', outcome: '', total: 8},
         {
           event: 'pet_share_completed',
@@ -105,6 +113,14 @@ describe('product analytics reports', () => {
     expect(report.text).toContain('Publish dialog opens: 12');
     expect(report.text).toContain('Completed pet shares / share starts: 50.0%');
     expect(report.text).toContain('Validation: 3');
+    expect(report.text).toContain('Image processing: 2');
+    expect(report.html).toContain('<li>Image processing: 2</li>');
+  });
+
+  it('renders every documented publish failure outcome', () => {
+    expect(Object.keys(PUBLISH_FAILURE_LABELS)).toEqual([
+      ...PUBLISH_FORM_FAILURE_OUTCOMES,
+    ]);
   });
 
   it('queries both periods and sends a report even when all rows are empty', async () => {

@@ -36,8 +36,13 @@ export default function AppDialog({
           ? document.activeElement
           : null;
       dialog.showModal();
+      // Whatever showModal itself focused; anything else means the content
+      // moved focus and a delayed frame must not yank it back.
+      const openedOn = document.activeElement;
       document.body.classList.add('dialog-open');
       window.requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active && active !== openedOn && dialog.contains(active)) return;
         const target = dialog.querySelector<HTMLElement>(
           '[data-dialog-autofocus], input:not([type="hidden"]), select, textarea, button',
         );

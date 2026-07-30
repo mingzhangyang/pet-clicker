@@ -32,6 +32,7 @@ export const PET_SHARE_SOURCES = ['home', 'pet_page'] as const;
 export const PET_SHARE_OUTCOMES = ['native', 'clipboard'] as const;
 export const PUBLISH_FORM_FAILURE_OUTCOMES = [
   'validation',
+  'image_processing',
   'turnstile',
   'rate_limited',
   'network',
@@ -44,6 +45,18 @@ export type PetShareSource = (typeof PET_SHARE_SOURCES)[number];
 export type PetShareOutcome = (typeof PET_SHARE_OUTCOMES)[number];
 export type PublishFormFailureOutcome =
   (typeof PUBLISH_FORM_FAILURE_OUTCOMES)[number];
+
+/**
+ * A rejected upload is a server outcome even when the payload was at fault;
+ * `validation` stays reserved for checks the form makes before it submits.
+ */
+export function publishFailureOutcomeForStatus(
+  status: number,
+): PublishFormFailureOutcome {
+  if (status === 403) return 'turnstile';
+  if (status === 429) return 'rate_limited';
+  return 'server';
+}
 
 export type ProductMetricSubmission =
   | {

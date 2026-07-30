@@ -3,6 +3,7 @@ import {
   parseProductMetric,
   productDataPoint,
 } from '../worker/product-analytics';
+import {publishFailureOutcomeForStatus} from '../shared/product-analytics';
 
 describe('product analytics event schema', () => {
   it('maps aggregate and pet events without visitor or owner dimensions', () => {
@@ -57,6 +58,15 @@ describe('product analytics event schema', () => {
     ).toEqual({
       event: 'publish_form_failed',
       outcome: 'rate_limited',
+    });
+    expect(
+      parseProductMetric({
+        event: 'publish_form_failed',
+        outcome: 'image_processing',
+      }),
+    ).toEqual({
+      event: 'publish_form_failed',
+      outcome: 'image_processing',
     });
     expect(
       parseProductMetric({
@@ -131,5 +141,24 @@ describe('product analytics event schema', () => {
         petId: crypto.randomUUID(),
       }),
     ).toBeNull();
+  });
+
+  it('records the client-side image failure bucket separately', () => {
+    expect(
+      productDataPoint('publish_form_failed', {outcome: 'image_processing'}),
+    ).toEqual({
+      indexes: ['global'],
+      blobs: ['publish_form_failed', '', 'image_processing', 'v1'],
+      doubles: [1],
+    });
+  });
+
+  it('classifies server rejections before the response body is read', () => {
+    expect(publishFailureOutcomeForStatus(403)).toBe('turnstile');
+    expect(publishFailureOutcomeForStatus(429)).toBe('rate_limited');
+    expect(publishFailureOutcomeForStatus(400)).toBe('server');
+    expect(publishFailureOutcomeForStatus(413)).toBe('server');
+    expect(publishFailureOutcomeForStatus(502)).toBe('server');
+    expect(publishFailureOutcomeForStatus(200)).toBe('server');
   });
 });

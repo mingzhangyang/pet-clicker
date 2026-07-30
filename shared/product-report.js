@@ -25,6 +25,18 @@ const EVENT_LABELS = {
   report_accepted: 'Accepted reports',
 };
 
+// Keep in sync with PUBLISH_FORM_FAILURE_OUTCOMES in shared/product-analytics.ts;
+// this file is plain JS so scripts/query-product-metrics.mjs can load it under
+// node, so a unit test asserts the two lists match.
+export const PUBLISH_FAILURE_LABELS = {
+  validation: 'Validation',
+  image_processing: 'Image processing',
+  turnstile: 'Turnstile',
+  rate_limited: 'Rate limited',
+  network: 'Network',
+  server: 'Server',
+};
+
 function sqlTimestamp(value) {
   const date = value instanceof Date ? value : new Date(value);
   if (!Number.isFinite(date.getTime())) {
@@ -271,11 +283,10 @@ export function buildProductReport({
     `Top 10 pet share of impressions: ${percent(rates.topTenShare)}`,
     '',
     'Publish form failure outcomes',
-    `Validation: ${integer(publishFailures.validation ?? 0)}`,
-    `Turnstile: ${integer(publishFailures.turnstile ?? 0)}`,
-    `Rate limited: ${integer(publishFailures.rate_limited ?? 0)}`,
-    `Network: ${integer(publishFailures.network ?? 0)}`,
-    `Server: ${integer(publishFailures.server ?? 0)}`,
+    ...Object.entries(PUBLISH_FAILURE_LABELS).map(
+      ([outcome, label]) =>
+        `${label}: ${integer(publishFailures[outcome] ?? 0)}`,
+    ),
     '',
     'Pet impression sources',
     `Initial: ${integer(sources.initial ?? 0)}`,
@@ -365,11 +376,15 @@ export function buildProductReport({
       percent(rates.topTenShare),
     )}</li></ul>` +
     '<h2>Publish form failure outcomes</h2><ul>' +
-    `<li>Validation: ${escapeHtml(integer(publishFailures.validation ?? 0))}</li>` +
-    `<li>Turnstile: ${escapeHtml(integer(publishFailures.turnstile ?? 0))}</li>` +
-    `<li>Rate limited: ${escapeHtml(integer(publishFailures.rate_limited ?? 0))}</li>` +
-    `<li>Network: ${escapeHtml(integer(publishFailures.network ?? 0))}</li>` +
-    `<li>Server: ${escapeHtml(integer(publishFailures.server ?? 0))}</li></ul>` +
+    Object.entries(PUBLISH_FAILURE_LABELS)
+      .map(
+        ([outcome, label]) =>
+          `<li>${label}: ${escapeHtml(
+            integer(publishFailures[outcome] ?? 0),
+          )}</li>`,
+      )
+      .join('') +
+    '</ul>' +
     '<h2>Pet impression sources</h2><ul>' +
     `<li>Initial: ${escapeHtml(integer(sources.initial ?? 0))}</li>` +
     `<li>Meet another: ${escapeHtml(

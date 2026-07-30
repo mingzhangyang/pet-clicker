@@ -54,8 +54,9 @@ Dataset：`pet_clicker_product_events`
 空状态展示与其中的发布按钮分别记录 `empty_state_viewed` 和
 `empty_state_publish_clicked`。`publish_form_started` 在每次打开表单后的第一次编辑时记录，
 `publish_form_submit_attempted` 每次提交记录。`publish_form_failed` 的结果严格限制为
-`validation`、`turnstile`、`rate_limited`、`network` 或 `server`，不包含字段值、
-宠物资料、语言或浏览器标识。
+`validation`、`image_processing`、`turnstile`、`rate_limited`、`network` 或
+`server`，不包含字段值、宠物资料、语言或浏览器标识。`image_processing` 表示浏览器
+在本地裁剪或编码照片时失败，与服务端拒绝无关。
 
 ## 查询
 

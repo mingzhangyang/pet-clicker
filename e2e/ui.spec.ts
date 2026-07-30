@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import {expect, test, type Page} from '@playwright/test';
+import {expect, test, type Locator, type Page} from '@playwright/test';
 
 async function mockHomeApis(page: Page) {
   let globalClicks = 10;
@@ -35,6 +35,13 @@ test.beforeEach(async ({page}) => {
       localStorage.clear();
       sessionStorage.setItem('pet-clicker-test-cleaned', 'true');
     }
+    window.turnstile = {
+      render: (_container, options) => {
+        queueMicrotask(() => options.callback('test-turnstile-token'));
+        return 'test-widget';
+      },
+      remove: () => undefined,
+    };
   });
   await mockHomeApis(page);
 });
@@ -96,6 +103,284 @@ test('upload dialog manages focus, Escape, and background scroll lock', async ({
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect(page.locator('body')).not.toHaveClass(/dialog-open/);
+});
+
+interface UploadedImageInfo {
+  name: string;
+  type: string;
+  width: number;
+  height: number;
+}
+
+type UploadCaptureWindow = typeof window & {
+  __petClickerUploadedImage?: UploadedImageInfo;
+};
+
+const WIDE_PET = {
+  name: 'wide-pet.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAYAAADwdn+XAAAAGUlEQVR4nGP4z8DwHx8mIP2foIpRA4aCAQCNpv8BMqhbfwAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+};
+
+const TALL_PET = {
+  name: 'tall-pet.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAQCAYAAAArij59AAAAF0lEQVR4nGP4z8DwHx9mGCEKCMiPFAUAier/AaSa6I4AAAAASUVORK5CYII=',
+    'base64',
+  ),
+};
+
+async function captureUploadedImage(page: Page) {
+  await page.addInitScript(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url,
+        window.location.href,
+      );
+      if (
+        url.pathname === '/api/pets' &&
+        init?.method === 'POST' &&
+        init.body instanceof FormData
+      ) {
+        const image = init.body.get('image');
+        if (!(image instanceof File)) {
+          throw new Error('Missing uploaded image');
+        }
+        const bitmap = await createImageBitmap(image);
+        (window as UploadCaptureWindow).__petClickerUploadedImage = {
+          name: image.name,
+          type: image.type,
+          width: bitmap.width,
+          height: bitmap.height,
+        };
+        bitmap.close();
+        return new Response(
+          JSON.stringify({
+            pet: {
+              id: '11111111-1111-4111-8111-111111111111',
+              nickname: String(init.body.get('nickname')),
+              bio: '',
+              imageUrl: '/api/mock-uploaded-image',
+              petCount: 0,
+              expiresAt: null,
+              location: null,
+              status: 'pending',
+              moderationMessage: null,
+            },
+            ownerToken: 'test-owner-token',
+          }),
+          {status: 200, headers: {'Content-Type': 'application/json'}},
+        );
+      }
+      return nativeFetch(input, init);
+    };
+  });
+}
+
+function readUploadedImage(page: Page) {
+  return page.evaluate(
+    () => (window as UploadCaptureWindow).__petClickerUploadedImage,
+  );
+}
+
+async function submitPetForm(dialog: Locator) {
+  await dialog.getByPlaceholder('Mochi').fill('Pixel');
+  await dialog
+    .getByRole('checkbox', {
+      name: /I have permission to share this photo/,
+    })
+    .check();
+  await dialog.getByRole('button', {name: 'Submit for review'}).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test('upload preview matches the circular display and submits the positioned square', async ({
+  page,
+}) => {
+  await captureUploadedImage(page);
+
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+  await dialog.locator('input[type="file"]').setInputFiles(WIDE_PET);
+
+  const preview = dialog.getByRole('group', {
+    name: 'Actual display preview',
+  });
+  // The canvas' parent is the round drag surface sized like the real avatar.
+  const circle = preview.locator('canvas').locator('xpath=..');
+  const positionX = dialog.getByRole('slider', {name: 'Horizontal position'});
+  const positionY = dialog.getByRole('slider', {name: 'Vertical position'});
+  const zoom = dialog.getByRole('slider', {name: 'Photo size'});
+
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('data-crop-x', '50');
+  const initialBox = await circle.boundingBox();
+  expect(initialBox).not.toBeNull();
+  expect([208, 256]).toContain(initialBox?.width);
+
+  // A landscape photo can only move horizontally, so the other slider is off.
+  await expect(positionX).toBeEnabled();
+  await expect(positionY).toBeDisabled();
+  await positionX.fill('60');
+  await expect(preview).toHaveAttribute('data-crop-x', '60');
+  await positionX.press('ArrowRight');
+  await expect(preview).toHaveAttribute('data-crop-x', '61');
+  await dialog.getByRole('button', {name: 'Reset photo'}).click();
+  await expect(preview).toHaveAttribute('data-crop-x', '50');
+
+  // Interacting with the sliders can scroll the panel on small viewports.
+  await circle.scrollIntoViewIfNeeded();
+  const box = await circle.boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, {
+      steps: 5,
+    });
+    await page.mouse.up();
+  }
+  await expect
+    .poll(async () => Number(await preview.getAttribute('data-crop-x')))
+    .toBeLessThan(50);
+
+  await dialog.locator('input[type="file"]').setInputFiles(TALL_PET);
+  await expect(preview).toHaveAttribute('data-crop-x', '50');
+  await expect(preview).toHaveAttribute('data-crop-y', '50');
+  // The movable axis swaps with the aspect ratio.
+  await expect(positionX).toBeDisabled();
+  await expect(positionY).toBeEnabled();
+  await positionY.fill('48');
+  await expect(preview).toHaveAttribute('data-crop-y', '48');
+  await zoom.fill('2');
+  await expect(preview).toHaveAttribute('data-crop-zoom', '2');
+  await expect(positionX).toBeEnabled();
+  await positionX.fill('52');
+  await expect(preview).toHaveAttribute('data-crop-x', '52');
+  await dialog.getByRole('button', {name: 'Reset photo'}).click();
+  await expect(preview).toHaveAttribute('data-crop-x', '50');
+  await expect(preview).toHaveAttribute('data-crop-y', '50');
+  await expect(preview).toHaveAttribute('data-crop-zoom', '1');
+  await zoom.fill('2');
+
+  const accessibility = await new AxeBuilder({page})
+    .include('dialog')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(
+    accessibility.violations.filter(
+      (violation) =>
+        violation.impact === 'serious' || violation.impact === 'critical',
+    ),
+  ).toEqual([]);
+
+  await submitPetForm(dialog);
+
+  await expect.poll(() => readUploadedImage(page)).toEqual({
+    name: 'pet-cropped.webp',
+    type: 'image/webp',
+    width: 4,
+    height: 4,
+  });
+});
+
+test('upload falls back to another format when WebP cannot be encoded', async ({
+  page,
+}) => {
+  await captureUploadedImage(page);
+  await page.addInitScript(() => {
+    const nativeToBlob = HTMLCanvasElement.prototype.toBlob;
+    // Browsers without a canvas WebP encoder silently hand back another format.
+    HTMLCanvasElement.prototype.toBlob = function toBlob(
+      callback,
+      type,
+      quality,
+    ) {
+      return type === 'image/webp'
+        ? nativeToBlob.call(this, callback, 'image/png')
+        : nativeToBlob.call(this, callback, type, quality);
+    };
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+  await dialog.locator('input[type="file"]').setInputFiles(WIDE_PET);
+  await expect(
+    dialog.getByRole('group', {name: 'Actual display preview'}),
+  ).toBeVisible();
+
+  await submitPetForm(dialog);
+
+  await expect.poll(() => readUploadedImage(page)).toEqual({
+    name: 'pet-cropped.jpg',
+    type: 'image/jpeg',
+    width: 8,
+    height: 8,
+  });
+});
+
+test('choosing a photo keeps keyboard focus inside the dialog', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+  await expect(
+    dialog.getByRole('heading', {name: 'Share your pet'}),
+  ).toBeFocused();
+  // The visible buttons drive the file input, so it must not be a tab stop.
+  await expect(dialog.locator('input[type="file"]')).toHaveAttribute(
+    'tabindex',
+    '-1',
+  );
+
+  const chooser = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', {name: /JPEG, PNG, WebP, or GIF/}).click();
+  await (await chooser).setFiles(WIDE_PET);
+
+  await expect(
+    dialog.getByRole('group', {name: 'Actual display preview'}),
+  ).toBeFocused();
+});
+
+test('a rejected replacement photo clears the one it replaces', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+  const fileInput = dialog.locator('input[type="file"]');
+  const preview = dialog.getByRole('group', {
+    name: 'Actual display preview',
+  });
+
+  await fileInput.setInputFiles(WIDE_PET);
+  await expect(preview).toBeVisible();
+
+  await fileInput.setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not a photo'),
+  });
+
+  await expect(preview).toHaveCount(0);
+  await expect(
+    dialog.getByText('Choose a supported pet photo under 10 MB.'),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole('button', {name: /JPEG, PNG, WebP, or GIF/}),
+  ).toBeVisible();
 });
 
 test('home page has no serious or critical axe violations', async ({page}) => {

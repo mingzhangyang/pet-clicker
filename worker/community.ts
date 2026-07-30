@@ -2,13 +2,16 @@ import type {
   CommunityConfig,
   ModerationQueueMessage,
   OwnedPet,
+  PetMapResponse,
   PetStatus,
   PetSummary,
   PetUploadResponse,
+  PublicPetLocation,
   ReportReason,
   ReviewDecision,
   ReviewSession,
 } from '../shared/types';
+import {locationById} from './locations';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
@@ -52,6 +55,13 @@ interface PetRow {
   created_at: number;
   published_at: number | null;
   expires_at: number | null;
+  location_id: string | null;
+  location_label: string | null;
+  location_city: string | null;
+  location_region: string | null;
+  location_country_code: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
 }
 
 interface ReviewRow extends PetRow {
@@ -111,6 +121,25 @@ function publicImageUrl(petId: string): string {
   return `/api/pets/${encodeURIComponent(petId)}/image`;
 }
 
+function rowLocation(row: PetRow): PublicPetLocation | null {
+  return row.location_id &&
+    row.location_label &&
+    row.location_city &&
+    row.location_country_code &&
+    row.location_lat !== null &&
+    row.location_lng !== null
+    ? {
+        id: row.location_id,
+        label: row.location_label,
+        city: row.location_city,
+        region: row.location_region,
+        countryCode: row.location_country_code,
+        lat: row.location_lat,
+        lng: row.location_lng,
+      }
+    : null;
+}
+
 function petSummary(row: PetRow): PetSummary {
   return {
     id: row.id,
@@ -119,6 +148,7 @@ function petSummary(row: PetRow): PetSummary {
     imageUrl: publicImageUrl(row.id),
     petCount: row.pet_count,
     expiresAt: timestampToIso(row.expires_at),
+    location: rowLocation(row),
   };
 }
 
@@ -294,6 +324,8 @@ async function currentOwnedPet(
 export function communityConfig(env: Env): CommunityConfig {
   return {
     communityEnabled: isCommunityEnabled(env),
+    petLocationsEnabled:
+      isCommunityEnabled(env) && env.PET_LOCATIONS_ENABLED === 'true',
     turnstileSiteKey: env.TURNSTILE_SITE_KEY,
   };
 }
@@ -327,6 +359,10 @@ export async function handlePetUpload(
   const bio = normalizeText(form.get('bio'), 'bio');
   const image = form.get('image');
   const turnstileToken = form.get('turnstileToken');
+  const locationIdValue = form.get('locationId');
+  const locationId =
+    typeof locationIdValue === 'string' ? locationIdValue.trim() : '';
+  const location = locationId ? locationById(locationId) : null;
 
   if (
     nickname === null ||
@@ -336,6 +372,14 @@ export async function handlePetUpload(
     form.get('publishConsent') !== 'true'
   ) {
     return jsonError('Invalid pet upload', 400);
+  }
+  if (
+    locationId &&
+    (env.PET_LOCATIONS_ENABLED !== 'true' ||
+      form.get('locationConsent') !== 'true' ||
+      !location)
+  ) {
+    return jsonError('Invalid approximate pet location', 400);
   }
   if (!(await verifyTurnstile(turnstileToken, env))) {
     return jsonError('Human verification failed', 403);
@@ -425,8 +469,9 @@ export async function handlePetUpload(
       env.COMMUNITY_DB.prepare(
         `INSERT INTO pets (
           id, owner_id, replaces_pet_id, image_key, nickname, bio, status,
-          random_key, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+          random_key, created_at, location_id, location_label, location_city,
+          location_region, location_country_code, location_lat, location_lng
+        ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         petId,
         ownerId,
@@ -436,6 +481,13 @@ export async function handlePetUpload(
         bio,
         crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff,
         now,
+        location?.id ?? null,
+        location?.label ?? null,
+        location?.city ?? null,
+        location?.region ?? null,
+        location?.countryCode ?? null,
+        location?.lat ?? null,
+        location?.lng ?? null,
       ),
     ]);
     await env.PET_MODERATION_QUEUE.send({
@@ -544,6 +596,10 @@ export async function handleRandomPet(
 
   const url = new URL(request.url);
   const exclude = url.searchParams.get('exclude') ?? '';
+  const locationId = url.searchParams.get('location') ?? '';
+  if (locationId && !locationById(locationId)) {
+    return jsonError('Unknown pet location', 400);
+  }
   const seed =
     crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff;
   const query = `SELECT *
@@ -551,11 +607,17 @@ export async function handleRandomPet(
     WHERE status = 'approved'
       AND expires_at > ?
       AND id != ?
+      ${locationId ? 'AND location_id = ?' : ''}
       AND random_key >= ?
     ORDER BY random_key
     LIMIT 1`;
   let pet = await env.COMMUNITY_DB.prepare(query)
-    .bind(Date.now(), exclude, seed)
+    .bind(
+      Date.now(),
+      exclude,
+      ...(locationId ? [locationId] : []),
+      seed,
+    )
     .first<PetRow>();
 
   if (!pet) {
@@ -563,10 +625,11 @@ export async function handleRandomPet(
       `SELECT *
        FROM pets
        WHERE status = 'approved' AND expires_at > ? AND id != ?
+         ${locationId ? 'AND location_id = ?' : ''}
        ORDER BY random_key
        LIMIT 1`,
     )
-      .bind(Date.now(), exclude)
+      .bind(Date.now(), exclude, ...(locationId ? [locationId] : []))
       .first<PetRow>();
   }
 
@@ -575,6 +638,80 @@ export async function handleRandomPet(
         headers: {'Cache-Control': 'no-store'},
       })
     : new Response(null, {status: 204});
+}
+
+interface PetMapRow {
+  location_id: string;
+  location_label: string;
+  location_city: string;
+  location_region: string | null;
+  location_country_code: string;
+  location_lat: number;
+  location_lng: number;
+  pet_count: number;
+  total_affection: number;
+}
+
+export async function handlePetMap(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const unavailable = requireCommunity(env);
+  if (unavailable) return unavailable;
+  if (env.PET_LOCATIONS_ENABLED !== 'true') {
+    return jsonError('Approximate pet locations are not available', 503);
+  }
+  if (request.method !== 'GET') {
+    return methodNotAllowed('GET');
+  }
+
+  const result = await env.COMMUNITY_DB.prepare(
+    `SELECT
+       location_id,
+       location_label,
+       location_city,
+       location_region,
+       location_country_code,
+       location_lat,
+       location_lng,
+       COUNT(*) AS pet_count,
+       COALESCE(SUM(pet_count), 0) AS total_affection,
+       MAX(published_at) AS latest_publication
+     FROM pets
+     WHERE status = 'approved'
+       AND expires_at > ?
+       AND location_id IS NOT NULL
+     GROUP BY
+       location_id,
+       location_label,
+       location_city,
+       location_region,
+       location_country_code,
+       location_lat,
+       location_lng
+     ORDER BY total_affection DESC, latest_publication DESC
+     LIMIT 1001`,
+  )
+    .bind(Date.now())
+    .all<PetMapRow>();
+  const truncated = result.results.length > 1_000;
+  const response: PetMapResponse = {
+    locations: result.results.slice(0, 1_000).map((row) => ({
+      id: row.location_id,
+      label: row.location_label,
+      city: row.location_city,
+      region: row.location_region,
+      countryCode: row.location_country_code,
+      lat: row.location_lat,
+      lng: row.location_lng,
+      petCount: row.pet_count,
+      totalAffection: row.total_affection,
+    })),
+    truncated,
+  };
+  return Response.json(response, {
+    headers: {'Cache-Control': 'public, max-age=60'},
+  });
 }
 
 function r2ImageResponse(
@@ -620,16 +757,16 @@ export async function handlePublicPetImage(
 export async function incrementPetCount(
   petId: string,
   env: Env,
-): Promise<number | undefined> {
+): Promise<{petClicks: number; location: PublicPetLocation | null} | null> {
   const row = await env.COMMUNITY_DB.prepare(
     `UPDATE pets
      SET pet_count = pet_count + 1
      WHERE id = ? AND status = 'approved' AND expires_at > ?
-     RETURNING pet_count`,
+     RETURNING *`,
   )
     .bind(petId, Date.now())
-    .first<{pet_count: number}>();
-  return row?.pet_count;
+    .first<PetRow>();
+  return row ? {petClicks: row.pet_count, location: rowLocation(row)} : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

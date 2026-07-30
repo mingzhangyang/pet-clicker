@@ -1,6 +1,11 @@
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
-import {ImagePlus, ShieldCheck, X} from 'lucide-react';
-import type {PetUploadResponse} from '../../shared/types';
+import {ImagePlus, LocateFixed, MapPin, ShieldCheck, X} from 'lucide-react';
+import type {
+  LocationResolveResponse,
+  PetUploadResponse,
+  PublicPetLocation,
+} from '../../shared/types';
+import {coarsenCoordinates} from '../../shared/location';
 import TurnstileWidget from './TurnstileWidget';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -23,10 +28,30 @@ function isPetUploadResponse(value: unknown): value is PetUploadResponse {
   );
 }
 
+function isLocationResolveResponse(
+  value: unknown,
+): value is LocationResolveResponse {
+  if (typeof value !== 'object' || value === null) return false;
+  const location = (value as Record<string, unknown>).location;
+  if (typeof location !== 'object' || location === null) return false;
+  const candidate = location as Record<string, unknown>;
+  return (
+    typeof candidate.id === 'string' &&
+    typeof candidate.label === 'string' &&
+    typeof candidate.city === 'string' &&
+    (candidate.region === null || typeof candidate.region === 'string') &&
+    typeof candidate.countryCode === 'string' &&
+    typeof candidate.lat === 'number' &&
+    typeof candidate.lng === 'number'
+  );
+}
+
 interface PetUploadDialogProps {
   open: boolean;
   ownerToken: string | null;
   siteKey: string;
+  locationsEnabled: boolean;
+  initialLocation: PublicPetLocation | null;
   onClose: () => void;
   onUploaded: (response: PetUploadResponse) => void;
 }
@@ -35,6 +60,8 @@ export default function PetUploadDialog({
   open,
   ownerToken,
   siteKey,
+  locationsEnabled,
+  initialLocation,
   onClose,
   onUploaded,
 }: PetUploadDialogProps) {
@@ -43,6 +70,14 @@ export default function PetUploadDialog({
   const [nickname, setNickname] = useState('');
   const [bio, setBio] = useState('');
   const [consent, setConsent] = useState(false);
+  const [location, setLocation] = useState<PublicPetLocation | null>(
+    locationsEnabled ? initialLocation : null,
+  );
+  const [locationConsent, setLocationConsent] = useState(
+    locationsEnabled && initialLocation !== null,
+  );
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -70,11 +105,15 @@ export default function PetUploadDialog({
       setNickname('');
       setBio('');
       setConsent(false);
+      setLocation(locationsEnabled ? initialLocation : null);
+      setLocationConsent(locationsEnabled && initialLocation !== null);
+      setLocating(false);
+      setLocationError(null);
       setTurnstileToken(null);
       setError(null);
       setSubmitting(false);
     }
-  }, [open, previewUrl]);
+  }, [initialLocation, locationsEnabled, open, previewUrl]);
 
   if (!open) {
     return null;
@@ -96,10 +135,91 @@ export default function PetUploadDialog({
     setPreviewUrl(URL.createObjectURL(file));
   };
 
+  const resolvePosition = async (position: GeolocationPosition) => {
+    if (position.coords.accuracy > 50_000) {
+      setLocationError(
+        'Your browser could not provide a reliable city-level location. You can still share without it.',
+      );
+      setLocating(false);
+      return;
+    }
+    const coarse = coarsenCoordinates(
+      position.coords.latitude,
+      position.coords.longitude,
+    );
+    if (!coarse) {
+      setLocationError('Your browser returned an invalid location.');
+      setLocating(false);
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/locations/resolve', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(coarse),
+      });
+      const data: unknown = await response.json();
+      if (!response.ok || !isLocationResolveResponse(data)) {
+        const message =
+          typeof data === 'object' &&
+          data !== null &&
+          typeof (data as Record<string, unknown>).error === 'string'
+            ? String((data as Record<string, unknown>).error)
+            : 'Your approximate city could not be found.';
+        throw new Error(message);
+      }
+      setLocation(data.location);
+      setLocationConsent(false);
+      setLocationError(null);
+    } catch (locationFailure) {
+      setLocationError(
+        locationFailure instanceof Error
+          ? locationFailure.message
+          : 'Your approximate city could not be found.',
+      );
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const locate = () => {
+    setLocationError(null);
+    if (!navigator.geolocation) {
+      setLocationError(
+        'This browser does not support location. You can still share without it.',
+      );
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => void resolvePosition(position),
+      (geolocationError) => {
+        const message =
+          geolocationError.code === geolocationError.PERMISSION_DENIED
+            ? 'Location permission was not granted. You can still share without it.'
+            : 'Your approximate location could not be detected. Please try again or skip it.';
+        setLocationError(message);
+        setLocating(false);
+      },
+      {
+        enableHighAccuracy: false,
+        timeout: 10_000,
+        maximumAge: 5 * 60_000,
+      },
+    );
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
-    if (!image || !nickname.trim() || !consent || !turnstileToken) {
+    if (
+      !image ||
+      !nickname.trim() ||
+      !consent ||
+      !turnstileToken ||
+      (location !== null && !locationConsent)
+    ) {
       setError('Add a photo and nickname, consent to publishing, and verify.');
       return;
     }
@@ -110,6 +230,10 @@ export default function PetUploadDialog({
     form.set('bio', bio);
     form.set('publishConsent', 'true');
     form.set('turnstileToken', turnstileToken);
+    if (location) {
+      form.set('locationId', location.id);
+      form.set('locationConsent', 'true');
+    }
 
     setSubmitting(true);
     try {
@@ -238,6 +362,71 @@ export default function PetUploadDialog({
               {bio.length}/160
             </span>
           </label>
+
+          {locationsEnabled && (
+            <section className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-4">
+              <div className="flex items-start gap-3">
+                <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-slate-100">
+                    Approximate pet location
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-slate-400">
+                    Optional. Your browser rounds the position before sending
+                    it. Only a nearby city is saved and shown publicly.
+                  </p>
+                  {location ? (
+                    <div className="mt-3">
+                      <p className="rounded-xl bg-slate-950/60 px-3 py-2 text-sm font-semibold text-sky-100">
+                        Near {location.label}
+                      </p>
+                      <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={locationConsent}
+                          onChange={(event) =>
+                            setLocationConsent(event.target.checked)
+                          }
+                          className="mt-1 h-4 w-4 accent-sky-400"
+                        />
+                        <span>
+                          I agree to publish this approximate city with my pet.
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLocation(null);
+                          setLocationConsent(false);
+                          setLocationError(null);
+                        }}
+                        className="mt-2 text-xs font-bold text-slate-400 hover:text-white"
+                      >
+                        Remove location
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={locate}
+                      disabled={locating}
+                      className="mt-3 flex items-center gap-2 rounded-full border border-sky-300/30 bg-sky-400/10 px-3 py-2 text-xs font-black text-sky-100 transition hover:bg-sky-400/20 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      <LocateFixed
+                        className={`h-4 w-4 ${locating ? 'animate-pulse' : ''}`}
+                      />
+                      {locating ? 'Finding nearby city…' : 'Use approximate location'}
+                    </button>
+                  )}
+                  {locationError && (
+                    <p className="mt-2 text-xs leading-5 text-amber-200">
+                      {locationError}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
 
           <label className="flex items-start gap-3 rounded-xl bg-slate-950/60 p-4 text-sm leading-6 text-slate-300">
             <input

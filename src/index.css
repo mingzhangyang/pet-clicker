@@ -39,6 +39,11 @@ a {
   outline-offset: 4px;
 }
 
+.pet-locations [role="button"]:focus-visible circle:first-of-type {
+  stroke: #f8fafc;
+  stroke-width: 3px;
+}
+
 .legal-document section + section {
   margin-top: 3rem;
 }

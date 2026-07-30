@@ -40,8 +40,11 @@ function TermsOfUse() {
           unavailable during maintenance.
         </p>
         <p>
-          Map markers use randomized display coordinates. They do not show the
-          real location of you or another player.
+          Persistent pet markers use an optional, city-level location chosen by
+          the submitter. Live pulses use that public pet city or randomized
+          display coordinates; they do not show the clicking visitor&apos;s
+          location. Location labels and geographic data may be approximate,
+          incomplete, or inaccurate.
         </p>
       </section>
 
@@ -87,6 +90,12 @@ function TermsOfUse() {
           personal details such as addresses and contact information.
         </p>
         <p>
+          You may optionally request a nearby city from your browser location
+          and agree to publish it with the pet. Do not use this feature to
+          misrepresent another person&apos;s location. Pet Clicker does not
+          accept or publish a street address through the location control.
+        </p>
+        <p>
           Submissions are reviewed automatically and may be reviewed by a
           person. We may reject, remove, or decline to display content, respond
           to reports, and change moderation rules to keep the service safe.
@@ -110,8 +119,8 @@ function TermsOfUse() {
         </p>
         <p>
           Open-source software and geographic data remain subject to their own
-          licenses. Map data is derived from Natural Earth and packaged by
-          world-atlas. See the{' '}
+          licenses. Map boundaries are derived from Natural Earth and packaged
+          by world-atlas; approximate city data comes from GeoNames. See the{' '}
           <a href="/third-party-notices.txt">third-party notices</a>.
         </p>
       </section>

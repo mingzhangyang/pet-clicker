@@ -11,6 +11,7 @@ import {
   Flag,
   Globe2,
   ImagePlus,
+  MapPin,
   PawPrint,
   RefreshCw,
   ShieldCheck,
@@ -23,8 +24,11 @@ import type {
   ClickResponse,
   CommunityConfig,
   OwnedPet,
+  PetMapLocation,
+  PetMapResponse,
   PetSummary,
   PetUploadResponse,
+  PublicPetLocation,
   StreamData,
 } from '../shared/types';
 import Brand from './components/Brand';
@@ -106,6 +110,21 @@ function isClickResponse(value: unknown): value is ClickResponse {
   );
 }
 
+function isPublicPetLocation(value: unknown): value is PublicPetLocation {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.label === 'string' &&
+    typeof value.city === 'string' &&
+    (value.region === null || typeof value.region === 'string') &&
+    typeof value.countryCode === 'string' &&
+    typeof value.lat === 'number' &&
+    Number.isFinite(value.lat) &&
+    typeof value.lng === 'number' &&
+    Number.isFinite(value.lng)
+  );
+}
+
 function isPetSummary(value: unknown): value is PetSummary {
   return (
     isRecord(value) &&
@@ -113,15 +132,37 @@ function isPetSummary(value: unknown): value is PetSummary {
     typeof value.nickname === 'string' &&
     typeof value.bio === 'string' &&
     typeof value.imageUrl === 'string' &&
-    typeof value.petCount === 'number'
+    typeof value.petCount === 'number' &&
+    (value.location === null || isPublicPetLocation(value.location))
+  );
+}
+
+function isPetMapResponse(value: unknown): value is PetMapResponse {
+  return (
+    isRecord(value) &&
+    typeof value.truncated === 'boolean' &&
+    Array.isArray(value.locations) &&
+    value.locations.every(isPetMapLocation)
+  );
+}
+
+function isPetMapLocation(value: unknown): value is PetMapLocation {
+  return (
+    isPublicPetLocation(value) &&
+    isRecord(value) &&
+    typeof value.petCount === 'number' &&
+    Number.isFinite(value.petCount) &&
+    typeof value.totalAffection === 'number' &&
+    Number.isFinite(value.totalAffection)
   );
 }
 
 function isOwnedPet(value: unknown): value is OwnedPet {
   return (
     isPetSummary(value) &&
+    isRecord(value) &&
     ['pending', 'approved', 'review', 'rejected', 'expired'].includes(
-      String((value as unknown as {status?: unknown}).status),
+      String(value.status),
     )
   );
 }
@@ -148,6 +189,8 @@ export default function App() {
   const [localAffection, setLocalAffection] = useState(0);
   const [level, setLevel] = useState(1);
   const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
+  const [mapLocations, setMapLocations] = useState<PetMapLocation[]>([]);
+  const [loadingMapLocations, setLoadingMapLocations] = useState(false);
   const [floatingTexts, setFloatingTexts] = useState<
     Array<{id: string; x: number; y: number; text: string}>
   >([]);
@@ -179,15 +222,23 @@ export default function App() {
     setOwnedImageUrl(url);
   }, []);
 
-  const loadRandomPet = useCallback(async (exclude?: string) => {
+  const loadRandomPet = useCallback(async (exclude?: string, locationId?: string) => {
     setLoadingPet(true);
     setCommunityMessage(null);
     try {
-      const query = exclude ? `?exclude=${encodeURIComponent(exclude)}` : '';
-      const response = await fetch(`/api/pets/random${query}`);
+      const query = new URLSearchParams();
+      if (exclude) query.set('exclude', exclude);
+      if (locationId) query.set('location', locationId);
+      const response = await fetch(
+        `/api/pets/random${query.size ? `?${query.toString()}` : ''}`,
+      );
       if (response.status === 204) {
         setPublicPet(null);
-        setCommunityMessage('No community pets are available yet. Be the first!');
+        setCommunityMessage(
+          locationId
+            ? 'No public pet is available near this city right now.'
+            : 'No community pets are available yet. Be the first!',
+        );
         return;
       }
       const data: unknown = await response.json();
@@ -202,6 +253,22 @@ export default function App() {
       );
     } finally {
       setLoadingPet(false);
+    }
+  }, []);
+
+  const loadMapLocations = useCallback(async () => {
+    setLoadingMapLocations(true);
+    try {
+      const response = await fetch('/api/pets/map');
+      const data: unknown = await response.json();
+      if (!response.ok || !isPetMapResponse(data)) {
+        throw new Error('Pet cities could not be loaded.');
+      }
+      setMapLocations(data.locations);
+    } catch (error) {
+      console.error('Failed to load pet cities', error);
+    } finally {
+      setLoadingMapLocations(false);
     }
   }, []);
 
@@ -259,12 +326,17 @@ export default function App() {
           !response.ok ||
           !isRecord(data) ||
           typeof data.communityEnabled !== 'boolean' ||
+          typeof data.petLocationsEnabled !== 'boolean' ||
           typeof data.turnstileSiteKey !== 'string'
         ) {
           throw new Error('Community configuration is unavailable.');
         }
         if (!disposed) {
-          const nextConfig = data as unknown as CommunityConfig;
+          const nextConfig: CommunityConfig = {
+            communityEnabled: data.communityEnabled,
+            petLocationsEnabled: data.petLocationsEnabled,
+            turnstileSiteKey: data.turnstileSiteKey,
+          };
           setConfig(nextConfig);
           if (nextConfig.communityEnabled) {
             void loadRandomPet();
@@ -273,13 +345,26 @@ export default function App() {
       })
       .catch(() => {
         if (!disposed) {
-          setConfig({communityEnabled: false, turnstileSiteKey: ''});
+          setConfig({
+            communityEnabled: false,
+            petLocationsEnabled: false,
+            turnstileSiteKey: '',
+          });
         }
       });
     return () => {
       disposed = true;
     };
   }, [loadRandomPet]);
+
+  useEffect(() => {
+    if (!config?.petLocationsEnabled) return;
+    void loadMapLocations();
+    const interval = window.setInterval(() => {
+      void loadMapLocations();
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, [config?.petLocationsEnabled, loadMapLocations]);
 
   useEffect(() => {
     if (!ownerToken || !config?.communityEnabled) {
@@ -346,6 +431,7 @@ export default function App() {
                 lng: parsed.lng,
                 timestamp: Date.now(),
                 isLocal: false,
+                locationId: parsed.locationId,
               },
             ];
           });
@@ -451,12 +537,15 @@ export default function App() {
         setPublicPet((pet) => (pet ? {...pet, petCount: pet.petCount + 1} : pet));
       }
     }
-    const mapEvent = {
+    const publicEventLocation = clickablePetId ? visiblePet?.location : null;
+    const eventLocation = publicEventLocation ?? displayLocation.current;
+    const mapEvent: MapEvent = {
       id: eventId,
-      lat: displayLocation.current.lat,
-      lng: displayLocation.current.lng,
+      lat: eventLocation.lat,
+      lng: eventLocation.lng,
       timestamp: Date.now(),
       isLocal: true,
+      ...(publicEventLocation ? {locationId: publicEventLocation.id} : {}),
     };
     setMapEvents((events) => [...events.slice(-20), mapEvent]);
 
@@ -594,7 +683,7 @@ export default function App() {
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">
             Tap a community pet, grow the shared counter, or publish your own
-            companion after a safety review. No account or real location needed.
+            companion after a safety review. No account or location is required.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3 text-xs font-semibold text-slate-300">
             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">No sign-up</span>
@@ -648,6 +737,12 @@ export default function App() {
                 <h2 className="text-2xl font-black">{visiblePet.nickname}</h2>
               </div>
               {visiblePet.bio && <p className="mt-2 text-sm leading-6 text-slate-300">{visiblePet.bio}</p>}
+              {visiblePet.location && (
+                <p className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-400/10 px-3 py-1.5 text-xs font-bold text-sky-100">
+                  <MapPin className="h-3.5 w-3.5" />
+                  Near {visiblePet.location.label}
+                </p>
+              )}
               <p className="mt-3 text-sm font-bold text-pink-300">
                 {visiblePet.petCount.toLocaleString()} community pets
               </p>
@@ -737,22 +832,36 @@ export default function App() {
       </main>
 
       <section className="mt-auto w-full p-6 pb-12">
-        <WorldMap events={mapEvents} />
+        <WorldMap
+          events={mapEvents}
+          locations={mapLocations}
+          loadingLocations={loadingMapLocations}
+          selectedLocationId={visiblePet?.location?.id}
+          onSelectLocation={(location) => {
+            setCommunityMessage(`Finding a pet near ${location.label}…`);
+            void loadRandomPet(undefined, location.id);
+          }}
+        />
         <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-slate-500">
-          Map positions are randomized for visual effect. Pet Clicker never
-          requests or displays anyone&apos;s real location.
+          Pet markers use optional, city-level locations. Live pulses show
+          affection for a located pet or use a randomized visual position;
+          visitors are never located when they click.
         </p>
       </section>
 
       {config?.communityEnabled && (
         <>
-          <PetUploadDialog
-            open={uploadOpen}
-            ownerToken={ownerToken}
-            siteKey={config.turnstileSiteKey}
-            onClose={() => setUploadOpen(false)}
-            onUploaded={handleUploaded}
-          />
+          {uploadOpen && (
+            <PetUploadDialog
+              open
+              ownerToken={ownerToken}
+              siteKey={config.turnstileSiteKey}
+              locationsEnabled={config.petLocationsEnabled}
+              initialLocation={ownedPet?.location ?? null}
+              onClose={() => setUploadOpen(false)}
+              onUploaded={handleUploaded}
+            />
+          )}
           <PetReportDialog
             pet={reportPet}
             siteKey={config.turnstileSiteKey}

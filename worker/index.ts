@@ -10,6 +10,7 @@ import {
   handleMyPet,
   handleMyPetImage,
   handlePetReport,
+  handlePetMap,
   handlePetUpload,
   handlePublicPetImage,
   handleRandomPet,
@@ -19,6 +20,7 @@ import {
   incrementPetCount,
   processModerationMessage,
 } from './community';
+import {handleLocationResolve} from './locations';
 import {PetClicker} from './pet-clicker';
 
 export {PetClicker};
@@ -41,7 +43,7 @@ function errorResponse(error: string, status: number, headers?: HeadersInit) {
 
 async function rateLimitKey(
   request: Request,
-  category: 'click' | 'upload' | 'report',
+  category: 'click' | 'upload' | 'report' | 'location',
 ): Promise<string | null> {
   const visitorId = request.headers.get(VISITOR_HEADER);
   if (category === 'click' && visitorId && !UUID_PATTERN.test(visitorId)) {
@@ -64,7 +66,7 @@ async function rateLimitKey(
 async function enforceRateLimit(
   request: Request,
   limiter: RateLimit,
-  category: 'click' | 'upload' | 'report',
+  category: 'click' | 'upload' | 'report' | 'location',
   retryAfter: 10 | 60,
 ): Promise<Response | null> {
   const key = await rateLimitKey(request, category);
@@ -176,18 +178,23 @@ async function handleClick(request: Request, env: Env): Promise<Response> {
     return errorResponse('Invalid click payload', 400);
   }
 
-  const event = await env.PET_CLICKER.getByName(
-    GLOBAL_OBJECT_NAME,
-  ).recordClick(click);
-
-  const clickResponse: ClickResponse = {
-    success: true,
-    globalClicks: event.globalClicks,
-  };
+  let petClicks: number | undefined;
+  let effectiveClick = click;
 
   if (click.petId) {
     try {
-      clickResponse.petClicks = await incrementPetCount(click.petId, env);
+      const increment = await incrementPetCount(click.petId, env);
+      if (increment) {
+        petClicks = increment.petClicks;
+        if (increment.location) {
+          effectiveClick = {
+            ...click,
+            lat: increment.location.lat,
+            lng: increment.location.lng,
+            locationId: increment.location.id,
+          };
+        }
+      }
     } catch (error) {
       console.error(
         JSON.stringify({
@@ -199,6 +206,15 @@ async function handleClick(request: Request, env: Env): Promise<Response> {
       );
     }
   }
+
+  const event = await env.PET_CLICKER.getByName(
+    GLOBAL_OBJECT_NAME,
+  ).recordClick(effectiveClick);
+  const clickResponse: ClickResponse = {
+    success: true,
+    globalClicks: event.globalClicks,
+    ...(petClicks !== undefined ? {petClicks} : {}),
+  };
 
   return Response.json(clickResponse, {
     headers: {
@@ -240,6 +256,19 @@ export default {
         return await handleStream(request, env);
       }
 
+      if (url.pathname === '/api/locations/resolve') {
+        if (request.method === 'POST') {
+          const limited = await enforceRateLimit(
+            request,
+            env.LOCATION_RATE_LIMITER,
+            'location',
+            60,
+          );
+          if (limited) return limited;
+        }
+        return await handleLocationResolve(request, env);
+      }
+
       if (url.pathname === '/api/pets') {
         if (request.method === 'POST') {
           const limited = await enforceRateLimit(
@@ -257,6 +286,10 @@ export default {
 
       if (url.pathname === '/api/pets/random') {
         return await handleRandomPet(request, env);
+      }
+
+      if (url.pathname === '/api/pets/map') {
+        return await handlePetMap(request, env);
       }
 
       if (url.pathname === '/api/my-pet') {

@@ -25,12 +25,13 @@ function PrivacyPolicy() {
 
       <section>
         <h2>What the game handles</h2>
-        <h3>Clicks and randomized map markers</h3>
+        <h3>Clicks and the pet map</h3>
         <p>
           When you pet the animal, the game sends a random event ID, a count of
-          one, and randomly generated latitude and longitude values. These
-          coordinates are only visual markers for the shared map. They are not
-          your location and Pet Clicker does not request location permission.
+          one, and map coordinates. If that pet has an optional public city,
+          the pulse uses the pet&apos;s public city point; otherwise it uses
+          randomized display coordinates. Clicking never requests, infers, or
+          broadcasts the visitor&apos;s location.
         </p>
         <p>
           Click details are broadcast briefly to connected players and are not
@@ -45,13 +46,33 @@ function PrivacyPolicy() {
           image, removes embedded metadata by decoding and re-encoding it as a
           smaller WebP file, and stores that copy in Cloudflare R2. Profile
           details, moderation status, publication dates, and the pet&apos;s
-          combined interaction count are stored in Cloudflare D1.
+          combined interaction count are stored in Cloudflare D1. You may
+          optionally add an approximate location while sharing a pet.
         </p>
         <p>
           Approved profiles are available publicly to other visitors for up to
           90 days. A shared profile does not show your name, email address, or
-          real location. Do not include people, contact details, addresses, or
-          other personal information in a photo, nickname, or introduction.
+          exact location. Do not include people, contact details, street
+          addresses, or other personal information in a photo, nickname, or
+          introduction.
+        </p>
+
+        <h3>Optional approximate pet location</h3>
+        <p>
+          Pet Clicker asks for browser location permission only after you press
+          “Use approximate location” in the pet submission form. Providing a
+          location is optional. Your browser first rounds latitude and longitude
+          to a 0.5-degree grid, so the precise reading does not leave your
+          device. The Worker uses a bundled GeoNames city dataset to find a
+          nearby city; it does not send the coordinates to a geocoding service.
+        </p>
+        <p>
+          If you separately agree to publish the result, we store and publicly
+          display the standardized city, region, country, and city map point
+          with the pet. We do not request or store a street address, postal code,
+          location history, or the original browser coordinates. You can skip
+          the feature, remove the location when replacing a pet, or delete the
+          pet and its location together.
         </p>
 
         <h3>Anonymous owner key</h3>
@@ -66,7 +87,7 @@ function PrivacyPolicy() {
         <p>
           The game also stores a random visitor ID in local storage to apply a
           short per-browser click limit. It does not contain your name or
-          contact information. For upload and report limits, the Worker
+          contact information. For upload, location lookup, and report limits, the Worker
           transforms the connecting IP address into a SHA-256 digest before
           passing it to Cloudflare&apos;s rate-limiting service. The digest is
           not written to D1 or application logs.
@@ -115,7 +136,7 @@ function PrivacyPolicy() {
         <h2>Why we process this data</h2>
         <p>We use the limited data described above to:</p>
         <ul>
-          <li>operate the real-time global counter and interaction map;</li>
+          <li>operate the global counter, public pet map, and live pulses;</li>
           <li>publish, replace, and delete community pet profiles;</li>
           <li>moderate uploads, investigate reports, and prevent abuse;</li>
           <li>keep the service secure, reliable, and responsive;</li>
@@ -156,7 +177,8 @@ function PrivacyPolicy() {
           to the submitting browser for up to seven days. Replaced, deleted,
           and expired image objects are removed by the service&apos;s cleanup
           process. Deleting your pet removes its stored profile, image,
-          moderation cases, reports, and anonymous owner record. The combined
+          optional city-level location, moderation cases, reports, and
+          anonymous owner record. The combined
           global click count is retained as game state and is not linked to a
           profile of a person.
         </p>
@@ -190,7 +212,8 @@ function PrivacyPolicy() {
           personal data. The browser holding an anonymous owner key can delete
           its pet immediately with the “Delete” control. Pet Clicker has no
           accounts and generally cannot link a click or aggregate counter to a
-          particular person. If you no longer have the key, contact us with the
+          particular person. Approximate location is optional and can be
+          removed when replacing a pet. If you no longer have the key, contact us with the
           pet nickname and enough detail to locate the submission; we may ask
           for information needed to prevent unauthorized deletion.
         </p>

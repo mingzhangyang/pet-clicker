@@ -4,6 +4,7 @@ export interface ClickSubmission {
   lat: number;
   lng: number;
   petId?: string;
+  locationId?: string;
 }
 
 export interface ClickEvent extends ClickSubmission {
@@ -42,6 +43,7 @@ export interface PetSummary {
   imageUrl: string;
   petCount: number;
   expiresAt: string | null;
+  location: PublicPetLocation | null;
 }
 
 export interface OwnedPet extends PetSummary {
@@ -56,7 +58,32 @@ export interface PetUploadResponse {
 
 export interface CommunityConfig {
   communityEnabled: boolean;
+  petLocationsEnabled: boolean;
   turnstileSiteKey: string;
+}
+
+export interface PublicPetLocation {
+  id: string;
+  label: string;
+  city: string;
+  region: string | null;
+  countryCode: string;
+  lat: number;
+  lng: number;
+}
+
+export interface PetMapLocation extends PublicPetLocation {
+  petCount: number;
+  totalAffection: number;
+}
+
+export interface PetMapResponse {
+  locations: PetMapLocation[];
+  truncated: boolean;
+}
+
+export interface LocationResolveResponse {
+  location: PublicPetLocation;
 }
 
 export type ReportReason =

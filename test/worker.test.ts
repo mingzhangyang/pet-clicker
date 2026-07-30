@@ -5,7 +5,12 @@ import {
   runInDurableObject,
 } from 'cloudflare:test';
 import {beforeAll, describe, expect, it} from 'vitest';
-import type {ClickEvent, InitialStateEvent} from '../shared/types';
+import type {
+  ClickEvent,
+  InitialStateEvent,
+  PublicPetLocation,
+} from '../shared/types';
+import {coarsenCoordinates, isCoarseCoordinate} from '../shared/location';
 import {INITIAL_GLOBAL_CLICKS, PetClicker} from '../worker/pet-clicker';
 
 beforeAll(async () => {
@@ -55,6 +60,7 @@ async function exhaustRateLimit(
 async function insertPet(options?: {
   ownerToken?: string;
   status?: 'pending' | 'approved' | 'review';
+  location?: PublicPetLocation;
 }) {
   const ownerToken = options?.ownerToken ?? crypto.randomUUID().replaceAll('-', '').repeat(2);
   const ownerId = crypto.randomUUID();
@@ -71,8 +77,10 @@ async function insertPet(options?: {
     env.COMMUNITY_DB.prepare(
       `INSERT INTO pets (
         id, owner_id, image_key, nickname, bio, status, random_key,
-        created_at, published_at, expires_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        created_at, published_at, expires_at, location_id, location_label,
+        location_city, location_region, location_country_code, location_lat,
+        location_lng
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       petId,
       ownerId,
@@ -84,6 +92,13 @@ async function insertPet(options?: {
       now,
       status === 'approved' ? now : null,
       status === 'approved' ? now + 86_400_000 : null,
+      options?.location?.id ?? null,
+      options?.location?.label ?? null,
+      options?.location?.city ?? null,
+      options?.location?.region ?? null,
+      options?.location?.countryCode ?? null,
+      options?.location?.lat ?? null,
+      options?.location?.lng ?? null,
     ),
   ]);
   await env.PET_IMAGES.put(imageKey, new Uint8Array([1, 2, 3, 4]), {
@@ -147,6 +162,19 @@ describe('PetClicker Durable Object', () => {
     );
 
     expect(await stub.getCount()).toBe(INITIAL_GLOBAL_CLICKS + 20);
+  });
+});
+
+describe('location privacy grid', () => {
+  it('coarsens browser coordinates before they leave the device', () => {
+    expect(coarsenCoordinates(40.7128, -74.006)).toEqual({
+      lat: 40.5,
+      lng: -74,
+    });
+    expect(coarsenCoordinates(0, 179.9)).toEqual({lat: 0, lng: -180});
+    expect(coarsenCoordinates(91, 0)).toBeNull();
+    expect(isCoarseCoordinate(40.5)).toBe(true);
+    expect(isCoarseCoordinate(40.7128)).toBe(false);
   });
 });
 
@@ -257,12 +285,13 @@ describe('Worker API', () => {
     const body = await response.json();
     expect(body).toEqual({
       communityEnabled: true,
+      petLocationsEnabled: true,
       turnstileSiteKey: '1x00000000000000000000AA',
     });
     expect(JSON.stringify(body)).not.toContain('test-only');
   });
 
-  it('rate limits clicks, uploads, and reports before protected work begins', async () => {
+  it('rate limits clicks, uploads, reports, and location resolution before protected work begins', async () => {
     const visitorId = crypto.randomUUID();
     const clickKey = await sha256(`click:visitor:${visitorId}`);
     await exhaustRateLimit(env.CLICK_RATE_LIMITER, clickKey, 60);
@@ -306,6 +335,22 @@ describe('Worker API', () => {
     expect(reportResponse.status).toBe(429);
     expect(reportResponse.headers.get('Retry-After')).toBe('60');
 
+    const locationIp = '192.0.2.12';
+    const locationKey = await sha256(`location:network:${locationIp}`);
+    await exhaustRateLimit(env.LOCATION_RATE_LIMITER, locationKey, 10);
+    const locationResponse = await exports.default.fetch(
+      new Request('https://example.com/api/locations/resolve', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': locationIp,
+        },
+        body: JSON.stringify({lat: 40.5, lng: -74}),
+      }),
+    );
+    expect(locationResponse.status).toBe(429);
+    expect(locationResponse.headers.get('Retry-After')).toBe('60');
+
     expect(await reportResponse.json()).toEqual({
       error: 'Too many requests. Try again shortly.',
     });
@@ -329,6 +374,7 @@ describe('Worker API', () => {
         imageUrl: `/api/pets/${petId}/image`,
         petCount: 0,
         expiresAt: expect.any(String),
+        location: null,
       },
     });
 
@@ -346,6 +392,105 @@ describe('Worker API', () => {
     );
     expect(clickResponse.status).toBe(200);
     expect(await clickResponse.json()).toMatchObject({petClicks: 1});
+  });
+
+  it('resolves only coarse coordinates and exposes located pets through the map', async () => {
+    const exact = await exports.default.fetch(
+      new Request('https://example.com/api/locations/resolve', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({lat: 40.7128, lng: -74.006}),
+      }),
+    );
+    expect(exact.status).toBe(400);
+    expect(await exact.json()).toEqual({
+      error: 'Location must use the privacy-preserving 0.5° grid',
+    });
+
+    const resolved = await exports.default.fetch(
+      new Request('https://example.com/api/locations/resolve', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({lat: 40.5, lng: -74}),
+      }),
+    );
+    expect(resolved.status).toBe(200);
+    const resolvedBody = (await resolved.json()) as {
+      location: PublicPetLocation;
+    };
+    expect(resolvedBody.location).toMatchObject({
+      id: expect.any(String),
+      city: 'New York City',
+      countryCode: 'US',
+      lat: expect.any(Number),
+      lng: expect.any(Number),
+    });
+
+    await env.COMMUNITY_DB.prepare(
+      "UPDATE pets SET expires_at = 0 WHERE status = 'approved'",
+    ).run();
+    const {petId} = await insertPet({location: resolvedBody.location});
+
+    const mapResponse = await exports.default.fetch(
+      new Request('https://example.com/api/pets/map'),
+    );
+    expect(mapResponse.status).toBe(200);
+    expect(await mapResponse.json()).toEqual({
+      locations: [
+        {
+          ...resolvedBody.location,
+          petCount: 1,
+          totalAffection: 0,
+        },
+      ],
+      truncated: false,
+    });
+
+    const nearbyPet = await exports.default.fetch(
+      new Request(
+        `https://example.com/api/pets/random?location=${resolvedBody.location.id}`,
+      ),
+    );
+    expect(nearbyPet.status).toBe(200);
+    expect(await nearbyPet.json()).toMatchObject({
+      pet: {id: petId, location: resolvedBody.location},
+    });
+  });
+
+  it('broadcasts a located pet click at the public city point', async () => {
+    const location: PublicPetLocation = {
+      id: 'test-city',
+      label: 'Test City, Test Region, Test Country',
+      city: 'Test City',
+      region: 'Test Region',
+      countryCode: 'TC',
+      lat: 12.5,
+      lng: -45.5,
+    };
+    const {petId} = await insertPet({location});
+    const response = await exports.default.fetch(
+      new Request('https://example.com/api/stream', {
+        headers: {Upgrade: 'websocket'},
+      }),
+    );
+    const socket = response.webSocket;
+    if (!socket) throw new Error('Missing WebSocket on upgrade response');
+    socket.accept();
+    await nextSocketMessage<InitialStateEvent>(socket);
+
+    const message = nextSocketMessage<ClickEvent>(socket);
+    const clickResponse = await exports.default.fetch(
+      clickRequest({...clickPayload(), petId}),
+    );
+    expect(clickResponse.status).toBe(200);
+    expect(await message).toMatchObject({
+      type: 'click',
+      petId,
+      locationId: location.id,
+      lat: location.lat,
+      lng: location.lng,
+    });
+    socket.close(1000, 'Test complete');
   });
 
   it('authenticates an anonymous owner and permanently deletes their pet', async () => {

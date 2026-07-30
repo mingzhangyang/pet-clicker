@@ -4,4 +4,5 @@ export interface MapEvent {
   lng: number;
   timestamp: number;
   isLocal?: boolean;
+  locationId?: string;
 }

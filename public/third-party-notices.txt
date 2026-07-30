@@ -23,3 +23,18 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 Natural Earth data is in the public domain:
 https://www.naturalearthdata.com/about/terms-of-use/
+
+Approximate city location data
+------------------------------
+The bundled location index is generated from the GeoNames cities15000,
+admin1CodesASCII, and countryInfo data extracts.
+
+GeoNames data is licensed under the Creative Commons Attribution 4.0
+International License:
+https://creativecommons.org/licenses/by/4.0/
+
+Source: https://www.geonames.org/
+
+Pet Clicker filters neighborhood entries and converts the source data into a
+compact lookup index. GeoNames provides the data "as is" without a warranty of
+accuracy, timeliness, or completeness.

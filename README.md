@@ -12,12 +12,13 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
 - React + Vite：多页面前端（游戏、隐私、条款、私密人工审核页）。
 - Durable Object：精确保存全局点击数，并通过可休眠 WebSocket 广播实时事件。
 - D1：保存匿名所有者、宠物资料、审核任务和举报记录。
+- GeoNames 本地索引：把浏览器端已降精度的坐标解析为可公开的近似城市，无运行时第三方请求。
 - R2：保存服务器移除元数据并重新编码后的 WebP 宠物图片。
 - Cloudflare Images binding：解码、校验并限制图片最大边长为 1024px。
 - Cloudflare Queue + Workers AI：异步执行多模态安全审核。
 - Cloudflare Email Service：把不确定的上传或举报发送给人工审核者。
 - Turnstile：保护上传和举报接口。
-- Workers Rate Limiting binding：在业务处理前分别限制点击、上传和举报。
+- Workers Rate Limiting binding：在业务处理前分别限制点击、上传、位置解析和举报。
 - Cron Trigger：每天清除过期、拒绝、替换或已删除的内容。
 
 匿名所有权通过浏览器生成的 256-bit 随机密钥实现。原始密钥只保存在该浏览器的
@@ -26,7 +27,8 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
 
 ## 内容生命周期
 
-1. 浏览器上传 JPEG、PNG、WebP 或 GIF（最大 10 MB）以及昵称、简介和发布同意。
+1. 浏览器上传 JPEG、PNG、WebP 或 GIF（最大 10 MB）以及昵称、简介和发布同意；
+   也可主动授权定位，浏览器先把坐标舍入到 0.5° 网格，再由本地 GeoNames 索引解析城市。
 2. Worker 验证 Turnstile 和输入，经 Images binding 解码并重新编码为静态 WebP，
    然后写入私有 R2 bucket；原文件不保留。
 3. Queue 调用 Workers AI 审核图片和文字。明确安全的内容自动发布，明确违规的内容
@@ -48,6 +50,9 @@ cp .dev.vars.example .dev.vars
 npm run dev
 ```
 
+`worker/location-data.generated.ts` 是已提交的运行时城市索引。需要更新 GeoNames
+快照时运行 `npm run locations:data`；普通构建与生产请求不会下载或调用 GeoNames。
+
 `.dev.vars.example` 使用 Cloudflare 官方的测试 Turnstile 密钥。它只能用于本地测试，
 不能用于生产。Images、Workers AI、Queue 和 Email 等托管绑定需要相应 Cloudflare
 资源；不测试上传时可以在 `wrangler.jsonc` 临时把 `COMMUNITY_PETS_ENABLED` 设为
@@ -63,7 +68,7 @@ npm run d1:migrations:apply:local
 ## 验证
 
 ```bash
-# 生成 binding 类型、三套 TypeScript 检查、17 个 Workers 测试、生产构建和资产审计
+# 生成 binding 类型、三套 TypeScript 检查、Workers 测试、生产构建和资产审计
 npm run verify
 
 # 单独执行测试
@@ -77,12 +82,11 @@ npm test
 
 当前 `wrangler.jsonc` 已绑定目标账号中的以下资源：
 
-- D1 `pet-clicker-community`（已记录 `database_id`，并已应用
-  `0001_community.sql`）；
+- D1 `pet-clicker-community`（已记录 `database_id`；部署前需应用全部 migrations）；
 - R2 bucket `pet-clicker-pets`；
 - Queues `pet-moderation` 和 `pet-moderation-dlq`；
 - 正式 Turnstile site key；`TURNSTILE_SECRET` 以 Worker secret 保存。
-- 三个 Rate Limiting namespace，分别用于点击、上传和举报。
+- 四个 Rate Limiting namespace，分别用于点击、上传、举报和位置解析。
 
 若要部署到另一个 Cloudflare 账号，先确认资源名称没有冲突，再重新创建：
 
@@ -117,7 +121,8 @@ npm run d1:migrations:apply:production
 4. 检查 `PUBLIC_BASE_URL` 与正式域名一致。
 5. 如果邮件或审核流程尚未就绪，先把 `COMMUNITY_PETS_ENABLED` 改为 `false`；
    完成部署冒烟测试后再切换为 `true` 开放社区上传。
-6. 使用一条 Cloudflare WAF Rate Limiting 规则合并保护 `/api/pets` 和
+6. `PET_LOCATIONS_ENABLED` 可独立控制新位置入口；迁移和法律页面部署完成前保持关闭。
+7. 使用一条 Cloudflare WAF Rate Limiting 规则合并保护 `/api/pets` 和
    `/api/pets/*/report`，作为 Turnstile 与应用校验之外的边缘防护；高频
    `/api/click` 由 Worker binding 单独处理。
 
@@ -125,7 +130,8 @@ npm run d1:migrations:apply:production
 
 - 点击：每个匿名浏览器 ID 每 10 秒 60 次；
 - 上传：每个网络摘要每分钟 5 次；
-- 举报：每个网络摘要每分钟 10 次。
+- 举报：每个网络摘要每分钟 10 次；
+- 位置解析：每个网络摘要每分钟 10 次。
 
 超限请求在进入 Durable Object、Turnstile、D1、R2 或 Queue 前返回 `429` 和
 `Retry-After`。Rate Limiting API 是按 Cloudflare 数据中心本地、最终一致的防滥用
@@ -141,10 +147,13 @@ npm run deploy
 ## API
 
 - `GET /api/config`：返回社区开关和公开 Turnstile site key。
+- `POST /api/locations/resolve`：把浏览器端 0.5° 网格坐标解析为本地城市 ID。
 - `POST /api/click`：接收 `{eventId, count: 1, lat, lng, petId?}`；更新全局计数，
   若宠物仍公开则同时更新该宠物计数。
 - `GET /api/stream`：WebSocket；发送当前全局计数并广播真实点击事件。
-- `GET /api/pets/random?exclude=<id>`：随机返回一个未过期的公开宠物。
+- `GET /api/pets/random?exclude=<id>&location=<id>`：随机返回未过期的公开宠物，
+  可按公开城市筛选。
+- `GET /api/pets/map`：返回已发布宠物按公开城市聚合的地图数据。
 - `GET /api/pets/:id/image`：返回公开宠物的 WebP 图片。
 - `POST /api/pets`：multipart 上传；需要 Turnstile，可携带匿名 owner bearer token
   替换已有宠物。
@@ -153,6 +162,7 @@ npm run deploy
 - `POST /api/pets/:id/report`：举报公开宠物，需要 Turnstile。
 - `/api/review/*`：一次性人工审核会话、私有图片和决策接口。
 
-地图坐标在每次打开页面时随机生成，只用于视觉效果；应用不会请求或展示用户真实位置。
+分享宠物时可选择城市级位置：精确浏览器坐标不会离开设备，D1 只保存规范化城市及城市点。
+点击访客不会被定位；无位置宠物的实时脉冲仍使用随机坐标。
 全局精确计数由固定的 `global-v1` Durable Object 串行协调。若未来需要极高写入吞吐，
 可改为分片计数与周期聚合，并接受短时间内的近似总数。

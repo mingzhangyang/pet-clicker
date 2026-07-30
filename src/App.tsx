@@ -36,6 +36,28 @@ import type {MapEvent} from './types';
 
 const PHRASES = ['Meow!', 'Purr...', 'Yay!', 'Happy!', 'More!', 'Pet me!', 'Bloop!'];
 const OWNER_TOKEN_KEY = 'pet-clicker-owner-token';
+const VISITOR_ID_KEY = 'pet-clicker-visitor-id';
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function browserVisitorId(): string {
+  try {
+    const stored = localStorage.getItem(VISITOR_ID_KEY);
+    if (stored && UUID_PATTERN.test(stored)) {
+      return stored;
+    }
+  } catch {
+    // A per-page ID still provides a useful soft limit without browser storage.
+  }
+
+  const visitorId = crypto.randomUUID();
+  try {
+    localStorage.setItem(VISITOR_ID_KEY, visitorId);
+  } catch {
+    // The in-memory value remains stable for this page.
+  }
+  return visitorId;
+}
 
 function storedOwnerToken(): string | null {
   try {
@@ -134,6 +156,7 @@ export default function App() {
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
   const [ownedPet, setOwnedPet] = useState<OwnedPet | null>(null);
   const [ownerToken, setOwnerToken] = useState<string | null>(storedOwnerToken);
+  const [visitorId] = useState(browserVisitorId);
   const [ownedImageUrl, setOwnedImageUrl] = useState<string | null>(null);
   const [showOwnedPet, setShowOwnedPet] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -439,7 +462,10 @@ export default function App() {
 
     void fetch('/api/click', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Pet-Visitor-Id': visitorId,
+      },
       body: JSON.stringify({
         eventId,
         count: 1,
@@ -466,7 +492,13 @@ export default function App() {
           }
         }
       })
-      .catch((error) => console.error('Failed to sync click', error));
+      .catch((error) => {
+        if (error instanceof Error && error.message.includes('status 429')) {
+          setCommunityMessage('A short click limit was reached. Try again in 10 seconds.');
+          return;
+        }
+        console.error('Failed to sync click', error);
+      });
   };
 
   const handleUploaded = (response: PetUploadResponse) => {

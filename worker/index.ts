@@ -24,6 +24,7 @@ import {PetClicker} from './pet-clicker';
 export {PetClicker};
 
 const GLOBAL_OBJECT_NAME = 'global-v1';
+const VISITOR_HEADER = 'X-Pet-Visitor-Id';
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -35,6 +36,70 @@ function errorResponse(error: string, status: number, headers?: HeadersInit) {
       'Cache-Control': 'no-store',
       ...headers,
     },
+  });
+}
+
+async function rateLimitKey(
+  request: Request,
+  category: 'click' | 'upload' | 'report',
+): Promise<string | null> {
+  const visitorId = request.headers.get(VISITOR_HEADER);
+  if (category === 'click' && visitorId && !UUID_PATTERN.test(visitorId)) {
+    return null;
+  }
+
+  const identity =
+    category === 'click' && visitorId
+      ? `visitor:${visitorId}`
+      : `network:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`;
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`${category}:${identity}`),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+}
+
+async function enforceRateLimit(
+  request: Request,
+  limiter: RateLimit,
+  category: 'click' | 'upload' | 'report',
+  retryAfter: 10 | 60,
+): Promise<Response | null> {
+  const key = await rateLimitKey(request, category);
+  if (!key) {
+    return errorResponse('Invalid visitor identity', 400);
+  }
+
+  try {
+    const {success} = await limiter.limit({key});
+    if (success) {
+      return null;
+    }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'rate_limiter_failed',
+        category,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    return errorResponse('Request protection is temporarily unavailable', 503, {
+      'Retry-After': String(retryAfter),
+    });
+  }
+
+  console.warn(
+    JSON.stringify({
+      level: 'warn',
+      message: 'request_rate_limited',
+      category,
+    }),
+  );
+  return errorResponse('Too many requests. Try again shortly.', 429, {
+    'Retry-After': String(retryAfter),
   });
 }
 
@@ -87,6 +152,16 @@ async function handleClick(request: Request, env: Env): Promise<Response> {
       .includes('application/json')
   ) {
     return errorResponse('Content-Type must be application/json', 415);
+  }
+
+  const limited = await enforceRateLimit(
+    request,
+    env.CLICK_RATE_LIMITER,
+    'click',
+    10,
+  );
+  if (limited) {
+    return limited;
   }
 
   let body: unknown;
@@ -166,6 +241,17 @@ export default {
       }
 
       if (url.pathname === '/api/pets') {
+        if (request.method === 'POST') {
+          const limited = await enforceRateLimit(
+            request,
+            env.UPLOAD_RATE_LIMITER,
+            'upload',
+            60,
+          );
+          if (limited) {
+            return limited;
+          }
+        }
         return await handlePetUpload(request, env);
       }
 
@@ -204,6 +290,17 @@ export default {
         /^\/api\/pets\/([0-9a-f-]+)\/report$/iu,
       );
       if (reportMatch && UUID_PATTERN.test(reportMatch[1])) {
+        if (request.method === 'POST') {
+          const limited = await enforceRateLimit(
+            request,
+            env.REPORT_RATE_LIMITER,
+            'report',
+            60,
+          );
+          if (limited) {
+            return limited;
+          }
+        }
         return await handlePetReport(request, env, reportMatch[1]);
       }
 

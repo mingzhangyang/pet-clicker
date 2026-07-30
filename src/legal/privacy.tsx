@@ -63,6 +63,14 @@ function PrivacyPolicy() {
           image. It is not an account and cannot be recovered if you clear
           browser storage or lose the device.
         </p>
+        <p>
+          The game also stores a random visitor ID in local storage to apply a
+          short per-browser click limit. It does not contain your name or
+          contact information. For upload and report limits, the Worker
+          transforms the connecting IP address into a SHA-256 digest before
+          passing it to Cloudflare&apos;s rate-limiting service. The digest is
+          not written to D1 or application logs.
+        </p>
 
         <h3>Safety review and reports</h3>
         <p>
@@ -153,11 +161,12 @@ function PrivacyPolicy() {
           profile of a person.
         </p>
         <p>
-          Pet Clicker stores the anonymous owner key in local storage until you
-          delete the pet or clear the browser data. It does not set application
-          cookies. Cloudflare may use strictly necessary security cookies when
-          its protections are activated. We will add any legally required
-          choices before introducing non-essential cookies or tracking.
+          Pet Clicker stores the anonymous owner key and random visitor ID in
+          local storage until you delete the pet or clear the browser data. It
+          does not set application cookies. Cloudflare may use strictly
+          necessary security cookies when its protections are activated. We
+          will add any legally required choices before introducing
+          non-essential cookies or tracking.
         </p>
       </section>
 

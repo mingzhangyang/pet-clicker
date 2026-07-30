@@ -17,6 +17,7 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
 - Cloudflare Queue + Workers AI：异步执行多模态安全审核。
 - Cloudflare Email Service：把不确定的上传或举报发送给人工审核者。
 - Turnstile：保护上传和举报接口。
+- Workers Rate Limiting binding：在业务处理前分别限制点击、上传和举报。
 - Cron Trigger：每天清除过期、拒绝、替换或已删除的内容。
 
 匿名所有权通过浏览器生成的 256-bit 随机密钥实现。原始密钥只保存在该浏览器的
@@ -62,7 +63,7 @@ npm run d1:migrations:apply:local
 ## 验证
 
 ```bash
-# 生成 binding 类型、三套 TypeScript 检查、16 个 Workers 测试、生产构建和资产审计
+# 生成 binding 类型、三套 TypeScript 检查、17 个 Workers 测试、生产构建和资产审计
 npm run verify
 
 # 单独执行测试
@@ -81,6 +82,7 @@ npm test
 - R2 bucket `pet-clicker-pets`；
 - Queues `pet-moderation` 和 `pet-moderation-dlq`；
 - 正式 Turnstile site key；`TURNSTILE_SECRET` 以 Worker secret 保存。
+- 三个 Rate Limiting namespace，分别用于点击、上传和举报。
 
 若要部署到另一个 Cloudflare 账号，先确认资源名称没有冲突，再重新创建：
 
@@ -115,8 +117,19 @@ npm run d1:migrations:apply:production
 4. 检查 `PUBLIC_BASE_URL` 与正式域名一致。
 5. 如果邮件或审核流程尚未就绪，先把 `COMMUNITY_PETS_ENABLED` 改为 `false`；
    完成部署冒烟测试后再切换为 `true` 开放社区上传。
-6. 在 Cloudflare WAF Rate Limiting 中分别限制 `/api/pets`、
-   `/api/pets/*/report` 和 `/api/click`，作为 Turnstile 与应用校验之外的边缘防护。
+6. 使用一条 Cloudflare WAF Rate Limiting 规则合并保护 `/api/pets` 和
+   `/api/pets/*/report`，作为 Turnstile 与应用校验之外的边缘防护；高频
+   `/api/click` 由 Worker binding 单独处理。
+
+项目内的 Workers Rate Limiting 配置为：
+
+- 点击：每个匿名浏览器 ID 每 10 秒 60 次；
+- 上传：每个网络摘要每分钟 5 次；
+- 举报：每个网络摘要每分钟 10 次。
+
+超限请求在进入 Durable Object、Turnstile、D1、R2 或 Queue 前返回 `429` 和
+`Retry-After`。Rate Limiting API 是按 Cloudflare 数据中心本地、最终一致的防滥用
+控制，不应被用于精确计费。
 
 资源就绪后可预览和部署：
 

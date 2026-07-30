@@ -42,6 +42,16 @@ async function sha256(value: string): Promise<string> {
   ).join('');
 }
 
+async function exhaustRateLimit(
+  limiter: RateLimit,
+  key: string,
+  limit: number,
+): Promise<void> {
+  for (let attempt = 0; attempt < limit; attempt += 1) {
+    expect(await limiter.limit({key})).toEqual({success: true});
+  }
+}
+
 async function insertPet(options?: {
   ownerToken?: string;
   status?: 'pending' | 'approved' | 'review';
@@ -250,6 +260,55 @@ describe('Worker API', () => {
       turnstileSiteKey: '1x00000000000000000000AA',
     });
     expect(JSON.stringify(body)).not.toContain('test-only');
+  });
+
+  it('rate limits clicks, uploads, and reports before protected work begins', async () => {
+    const visitorId = crypto.randomUUID();
+    const clickKey = await sha256(`click:visitor:${visitorId}`);
+    await exhaustRateLimit(env.CLICK_RATE_LIMITER, clickKey, 60);
+    const clickResponse = await exports.default.fetch(
+      new Request('https://example.com/api/click', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Pet-Visitor-Id': visitorId,
+        },
+        body: JSON.stringify(clickPayload()),
+      }),
+    );
+    expect(clickResponse.status).toBe(429);
+    expect(clickResponse.headers.get('Retry-After')).toBe('10');
+
+    const uploadIp = '192.0.2.10';
+    const uploadKey = await sha256(`upload:network:${uploadIp}`);
+    await exhaustRateLimit(env.UPLOAD_RATE_LIMITER, uploadKey, 5);
+    const uploadResponse = await exports.default.fetch(
+      new Request('https://example.com/api/pets', {
+        method: 'POST',
+        headers: {'CF-Connecting-IP': uploadIp},
+      }),
+    );
+    expect(uploadResponse.status).toBe(429);
+    expect(uploadResponse.headers.get('Retry-After')).toBe('60');
+
+    const reportIp = '192.0.2.11';
+    const reportKey = await sha256(`report:network:${reportIp}`);
+    await exhaustRateLimit(env.REPORT_RATE_LIMITER, reportKey, 10);
+    const reportResponse = await exports.default.fetch(
+      new Request(
+        `https://example.com/api/pets/${crypto.randomUUID()}/report`,
+        {
+          method: 'POST',
+          headers: {'CF-Connecting-IP': reportIp},
+        },
+      ),
+    );
+    expect(reportResponse.status).toBe(429);
+    expect(reportResponse.headers.get('Retry-After')).toBe('60');
+
+    expect(await reportResponse.json()).toEqual({
+      error: 'Too many requests. Try again shortly.',
+    });
   });
 
   it('serves an approved random pet and increments its pet count', async () => {

@@ -59,7 +59,14 @@ export default function PetReportDialog({
         body: JSON.stringify({reason, turnstileToken: token}),
       });
       if (!response.ok) {
-        throw new Error('The report could not be submitted.');
+        const body: unknown = await response.json();
+        const message =
+          typeof body === 'object' &&
+          body !== null &&
+          typeof (body as Record<string, unknown>).error === 'string'
+            ? String((body as Record<string, unknown>).error)
+            : 'The report could not be submitted.';
+        throw new Error(message);
       }
       setMessage('Thank you. This pet will be reviewed.');
       setSubmitted(true);

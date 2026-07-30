@@ -38,9 +38,9 @@ import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
 import type {MapEvent} from './types';
 
-const PHRASES = ['Meow!', 'Purr...', 'Yay!', 'Happy!', 'More!', 'Pet me!', 'Bloop!'];
 const OWNER_TOKEN_KEY = 'pet-clicker-owner-token';
 const VISITOR_ID_KEY = 'pet-clicker-visitor-id';
+const PET_SOUND_COOLDOWN_MS = 70;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -208,6 +208,8 @@ export default function App() {
   const [loadingPet, setLoadingPet] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const ownedImageUrlRef = useRef<string | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const lastPetSoundAtRef = useRef(0);
 
   const displayLocation = useRef({
     lat: (Math.random() - 0.5) * 80,
@@ -313,6 +315,9 @@ export default function App() {
     return () => {
       if (ownedImageUrlRef.current) {
         URL.revokeObjectURL(ownedImageUrlRef.current);
+      }
+      if (audioContextRef.current) {
+        void audioContextRef.current.close();
       }
     };
   }, []);
@@ -476,19 +481,73 @@ export default function App() {
     return () => window.clearTimeout(timeout);
   }, [floatingTexts]);
 
-  const triggerSound = useCallback(() => {
-    if (!soundEnabled || !window.speechSynthesis) {
+  const triggerSound = useCallback((kind: 'pet' | 'milestone') => {
+    if (!soundEnabled) {
       return;
     }
+
+    const now = performance.now();
+    if (
+      kind === 'pet' &&
+      now - lastPetSoundAtRef.current < PET_SOUND_COOLDOWN_MS
+    ) {
+      return;
+    }
+    lastPetSoundAtRef.current = now;
+
     try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(
-        PHRASES[Math.floor(Math.random() * PHRASES.length)],
-      );
-      utterance.pitch = 1.5 + Math.random() * 0.5;
-      utterance.rate = 1.2;
-      utterance.volume = 0.5;
-      window.speechSynthesis.speak(utterance);
+      const context = audioContextRef.current ?? new AudioContext();
+      audioContextRef.current = context;
+
+      const play = () => {
+        const start = context.currentTime;
+        const notes =
+          kind === 'milestone'
+            ? [
+                {frequency: 523.25, offset: 0},
+                {frequency: 659.25, offset: 0.07},
+                {frequency: 783.99, offset: 0.14},
+              ]
+            : [
+                {
+                  frequency: 280 + Math.random() * 70,
+                  offset: 0,
+                },
+              ];
+
+        for (const note of notes) {
+          const noteStart = start + note.offset;
+          const duration = kind === 'milestone' ? 0.18 : 0.13;
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+
+          oscillator.type = kind === 'milestone' ? 'sine' : 'triangle';
+          oscillator.frequency.setValueAtTime(note.frequency, noteStart);
+          oscillator.frequency.exponentialRampToValueAtTime(
+            note.frequency * (kind === 'milestone' ? 1.04 : 1.35),
+            noteStart + duration,
+          );
+          gain.gain.setValueAtTime(0.0001, noteStart);
+          gain.gain.exponentialRampToValueAtTime(
+            kind === 'milestone' ? 0.075 : 0.055,
+            noteStart + 0.01,
+          );
+          gain.gain.exponentialRampToValueAtTime(
+            0.0001,
+            noteStart + duration,
+          );
+
+          oscillator.connect(gain).connect(context.destination);
+          oscillator.start(noteStart);
+          oscillator.stop(noteStart + duration + 0.02);
+        }
+      };
+
+      if (context.state === 'suspended') {
+        void context.resume().then(play).catch(() => undefined);
+      } else {
+        play();
+      }
     } catch (error) {
       console.warn('Audio error', error);
     }
@@ -503,7 +562,10 @@ export default function App() {
     : publicPet?.id;
 
   const handlePet = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    triggerSound();
+    const affectionGain = Math.floor(Math.random() * 3) + 2;
+    triggerSound(
+      localAffection + affectionGain >= 100 ? 'milestone' : 'pet',
+    );
     const eventId = crypto.randomUUID();
     setFloatingTexts((current) => [
       ...current,
@@ -515,7 +577,7 @@ export default function App() {
       },
     ]);
     setLocalAffection((current) => {
-      const next = current + Math.floor(Math.random() * 3) + 2;
+      const next = current + affectionGain;
       if (next < 100) {
         return next;
       }

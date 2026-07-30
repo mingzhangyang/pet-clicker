@@ -8,3 +8,4 @@ coverage/
 !.env.example
 .wrangler/
 .dev.vars*
+!.dev.vars.example

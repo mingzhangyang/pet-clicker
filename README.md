@@ -1,43 +1,145 @@
 # Pet Clicker
 
-一个运行在 Cloudflare Workers 上的 React 点击小游戏。静态页面和 API 由同一个 Worker 应用发布，全局点击数存储在 SQLite-backed Durable Object 中，并通过可休眠 WebSocket 实时同步给所有在线浏览器。
+Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游戏。访问者可以随机
+遇见其他用户公开分享的宠物、为它增加互动数，也可以不注册账号直接提交自己的宠物。
+
+正式域名为 `https://petclicker.app`，运营者为
+[Orangely](https://orangely.xyz/)，隐私与内容处理邮箱为
+`privacy@petclicker.app`。
+
+## 架构
+
+- React + Vite：多页面前端（游戏、隐私、条款、私密人工审核页）。
+- Durable Object：精确保存全局点击数，并通过可休眠 WebSocket 广播实时事件。
+- D1：保存匿名所有者、宠物资料、审核任务和举报记录。
+- R2：保存服务器移除元数据并重新编码后的 WebP 宠物图片。
+- Cloudflare Images binding：解码、校验并限制图片最大边长为 1024px。
+- Cloudflare Queue + Workers AI：异步执行多模态安全审核。
+- Cloudflare Email Service：把不确定的上传或举报发送给人工审核者。
+- Turnstile：保护上传和举报接口。
+- Cron Trigger：每天清除过期、拒绝、替换或已删除的内容。
+
+匿名所有权通过浏览器生成的 256-bit 随机密钥实现。原始密钥只保存在该浏览器的
+`localStorage`，D1 仅保存 SHA-256 摘要。拥有密钥的浏览器可以查看审核状态、替换或
+永久删除宠物。
+
+## 内容生命周期
+
+1. 浏览器上传 JPEG、PNG、WebP 或 GIF（最大 10 MB）以及昵称、简介和发布同意。
+2. Worker 验证 Turnstile 和输入，经 Images binding 解码并重新编码为静态 WebP，
+   然后写入私有 R2 bucket；原文件不保留。
+3. Queue 调用 Workers AI 审核图片和文字。明确安全的内容自动发布，明确违规的内容
+   拒绝并删除图片，不确定内容进入人工审核。
+4. 人工审核邮件只包含一次性链接。令牌放在 URL fragment 中，不进入普通 HTTP
+   请求日志；链接七天过期，决策后立即失效。
+5. 公开宠物在 90 天后过期。提交者也可随时使用浏览器里的匿名密钥删除全部相关数据。
+
+一个匿名所有者同一时间最多有一个公开宠物和一个待审替换版本。替换版本通过审核前，
+旧宠物继续公开；新版本批准后旧图片才会被移除。
 
 ## 本地开发
 
-需要 Bun 1.3 或更高版本。
+需要 Node.js 22+。
 
 ```bash
-bun install
-bun run dev
+npm install
+cp .dev.vars.example .dev.vars
+npm run dev
 ```
 
-本地 Durable Object 数据保存在 `.wrangler/`，不会提交到 Git。
+`.dev.vars.example` 使用 Cloudflare 官方的测试 Turnstile 密钥。它只能用于本地测试，
+不能用于生产。Images、Workers AI、Queue 和 Email 等托管绑定需要相应 Cloudflare
+资源；不测试上传时可以在 `wrangler.jsonc` 临时把 `COMMUNITY_PETS_ENABLED` 设为
+`false`，游戏全局点击功能仍可运行。
 
-## 验证与部署
+本地 Durable Object、D1 和 R2 数据位于 `.wrangler/`，不会提交到 Git。应用 D1
+迁移：
 
 ```bash
-# 生成 Cloudflare bindings 类型、类型检查、运行 Workers 测试并生产构建
-bun run verify
-
-# 在 Cloudflare Workers 运行时预览生产构建
-bun run preview
-
-# 登录 Cloudflare 后发布
-bun run deploy
+npm run d1:migrations:apply:local
 ```
 
-若只需要验证部署包而不发布：
+## 验证
 
 ```bash
-bun run build
-bunx wrangler deploy --dry-run --config dist/pet_clicker/wrangler.json
+# 生成 binding 类型、三套 TypeScript 检查、16 个 Workers 测试、生产构建和资产审计
+npm run verify
+
+# 单独执行测试
+npm test
+```
+
+测试使用 `wrangler.test.jsonc`，在隔离的 Workers 运行时中自动应用 D1 migrations，
+不会调用远程 AI、Images 或邮件服务。
+
+## Cloudflare 资源
+
+当前 `wrangler.jsonc` 已绑定目标账号中的以下资源：
+
+- D1 `pet-clicker-community`（已记录 `database_id`，并已应用
+  `0001_community.sql`）；
+- R2 bucket `pet-clicker-pets`；
+- Queues `pet-moderation` 和 `pet-moderation-dlq`；
+- 正式 Turnstile site key；`TURNSTILE_SECRET` 以 Worker secret 保存。
+
+若要部署到另一个 Cloudflare 账号，先确认资源名称没有冲突，再重新创建：
+
+```bash
+npx wrangler login
+npx wrangler d1 create pet-clicker-community
+npx wrangler r2 bucket create pet-clicker-pets
+npx wrangler queues create pet-moderation
+npx wrangler queues create pet-moderation-dlq
+```
+
+把新账号中 `wrangler d1 create` 输出的 `database_id` 替换到 `wrangler.jsonc` 中
+`COMMUNITY_DB` 对应项，然后执行：
+
+```bash
+npm run d1:migrations:apply:production
+```
+
+正式开放社区功能前还需在 Cloudflare 控制台确认：
+
+1. Turnstile widget 允许 `petclicker.app`；若更换 widget，把新 site key 写入
+   `TURNSTILE_SITE_KEY`，并安全更新 secret：
+
+   ```bash
+   npx wrangler secret put TURNSTILE_SECRET
+   ```
+
+2. 启用 Cloudflare Images 和 Workers AI。
+3. 为域名启用 Email Routing / Email Service，验证 `review@petclicker.app` 发件地址
+   和 `privacy@petclicker.app` 收件地址。若使用其他地址，同时修改
+   `REVIEW_SENDER`、`REVIEW_DESTINATION` 及 `send_email` allowlist。
+4. 检查 `PUBLIC_BASE_URL` 与正式域名一致。
+5. 如果邮件或审核流程尚未就绪，先把 `COMMUNITY_PETS_ENABLED` 改为 `false`；
+   完成部署冒烟测试后再切换为 `true` 开放社区上传。
+6. 在 Cloudflare WAF Rate Limiting 中分别限制 `/api/pets`、
+   `/api/pets/*/report` 和 `/api/click`，作为 Turnstile 与应用校验之外的边缘防护。
+
+资源就绪后可预览和部署：
+
+```bash
+npm run preview
+npm run deploy
 ```
 
 ## API
 
-- `POST /api/click`：接收 `{ eventId, count: 1, lat, lng }`，持久化点击并返回最新全局计数。
-- `GET /api/stream`：WebSocket Upgrade；连接后发送当前计数，之后广播真实点击事件。
+- `GET /api/config`：返回社区开关和公开 Turnstile site key。
+- `POST /api/click`：接收 `{eventId, count: 1, lat, lng, petId?}`；更新全局计数，
+  若宠物仍公开则同时更新该宠物计数。
+- `GET /api/stream`：WebSocket；发送当前全局计数并广播真实点击事件。
+- `GET /api/pets/random?exclude=<id>`：随机返回一个未过期的公开宠物。
+- `GET /api/pets/:id/image`：返回公开宠物的 WebP 图片。
+- `POST /api/pets`：multipart 上传；需要 Turnstile，可携带匿名 owner bearer token
+  替换已有宠物。
+- `GET|DELETE /api/my-pet`：使用 owner bearer token 查看状态或永久删除。
+- `GET /api/my-pet/image`：使用 owner bearer token读取自己的待审或公开图片。
+- `POST /api/pets/:id/report`：举报公开宠物，需要 Turnstile。
+- `/api/review/*`：一次性人工审核会话、私有图片和决策接口。
 
-应用不会生成模拟用户或伪造全球点击。自定义宠物图片及其本地点击数只保存在当前页面内存中。
-
-全局精确计数由固定的 `global-v1` Durable Object 串行协调，适合当前应用规模。若未来需要极高写入吞吐，应改用分片计数与周期聚合，并接受短时间内的近似总数。
+地图坐标在每次打开页面时随机生成，只用于视觉效果；应用不会请求或展示用户真实位置。
+全局精确计数由固定的 `global-v1` Durable Object 串行协调。若未来需要极高写入吞吐，
+可改为分片计数与周期聚合，并接受短时间内的近似总数。

@@ -1,0 +1,85 @@
+import {access, readFile, readdir} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import sharp from 'sharp';
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const rootDirectory = path.resolve(scriptDirectory, '..');
+const clientDirectory = path.join(rootDirectory, 'dist', 'client');
+
+const requiredFiles = [
+  'index.html',
+  'privacy/index.html',
+  'terms/index.html',
+  'review/index.html',
+  '404.html',
+  'robots.txt',
+  'sitemap.xml',
+  'site.webmanifest',
+  'favicon.svg',
+  'favicon.ico',
+  'apple-touch-icon.png',
+  'icon-192.png',
+  'icon-512.png',
+  'icon-maskable-512.png',
+  'og-card.png',
+  'map/countries-110m.json',
+  'third-party-notices.txt',
+  '_headers',
+];
+
+await Promise.all(
+  requiredFiles.map((relativePath) =>
+    access(path.join(clientDirectory, relativePath)),
+  ),
+);
+
+const homepage = await readFile(
+  path.join(clientDirectory, 'index.html'),
+  'utf8',
+);
+for (const expected of [
+  'rel="canonical" href="https://petclicker.app/"',
+  'Pet Clicker — A Global Petting Game',
+  'https://petclicker.app/og-card.png',
+  '"@type": "WebSite"',
+]) {
+  if (!homepage.includes(expected)) {
+    throw new Error(`Homepage is missing expected metadata: ${expected}`);
+  }
+}
+
+for (const legalPage of ['privacy/index.html', 'terms/index.html']) {
+  const html = await readFile(path.join(clientDirectory, legalPage), 'utf8');
+  if (!html.includes('name="robots" content="noindex,follow"')) {
+    throw new Error(`${legalPage} must remain noindex,follow`);
+  }
+}
+
+const reviewPage = await readFile(
+  path.join(clientDirectory, 'review/index.html'),
+  'utf8',
+);
+if (!reviewPage.includes('name="robots" content="noindex,nofollow,noarchive"')) {
+  throw new Error('review/index.html must remain private from search indexes');
+}
+
+const ogMetadata = await sharp(
+  path.join(clientDirectory, 'og-card.png'),
+).metadata();
+if (ogMetadata.width !== 1200 || ogMetadata.height !== 630) {
+  throw new Error('OG image must be exactly 1200x630');
+}
+
+const assetDirectory = path.join(clientDirectory, 'assets');
+const builtAssets = await readdir(assetDirectory);
+const searchable = await Promise.all(
+  builtAssets
+    .filter((filename) => filename.endsWith('.js'))
+    .map((filename) => readFile(path.join(assetDirectory, filename), 'utf8')),
+);
+if (searchable.some((content) => content.includes('cdn.jsdelivr.net'))) {
+  throw new Error('Production JavaScript still references jsDelivr');
+}
+
+console.log('Verified production pages, metadata, icons, OG image, and map.');

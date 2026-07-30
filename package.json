@@ -8,12 +8,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
+    "assets:brand": "node scripts/generate-brand-assets.mjs",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json",
     "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json && vitest run && vite build"
+    "d1:migrations:apply:local": "wrangler d1 migrations apply pet-clicker-community --local",
+    "d1:migrations:apply:production": "wrangler d1 migrations apply pet-clicker-community --remote",
+    "verify": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json && vitest run && vite build && node scripts/verify-site-build.mjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

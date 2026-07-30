@@ -5,7 +5,8 @@ import type {
   InitialStateEvent,
 } from '../shared/types';
 
-export const INITIAL_GLOBAL_CLICKS = 142_083;
+export const INITIAL_GLOBAL_CLICKS = 0;
+const LEGACY_DEMO_CLICK_BASELINE = 142_083;
 
 export class PetClicker extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -38,6 +39,15 @@ export class PetClicker extends DurableObject<Env> {
         );
         INSERT OR IGNORE INTO counters (id, value) VALUES (1, ${INITIAL_GLOBAL_CLICKS});
         INSERT INTO _sql_schema_migrations (id) VALUES (1);
+      `);
+    }
+
+    if (currentVersion < 2) {
+      this.ctx.storage.sql.exec(`
+        UPDATE counters
+        SET value = MAX(value - ${LEGACY_DEMO_CLICK_BASELINE}, 0)
+        WHERE id = 1;
+        INSERT INTO _sql_schema_migrations (id) VALUES (2);
       `);
     }
   }

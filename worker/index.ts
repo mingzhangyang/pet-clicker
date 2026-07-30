@@ -2,7 +2,23 @@ import type {
   ApiError,
   ClickResponse,
   ClickSubmission,
+  ModerationQueueMessage,
 } from '../shared/types';
+import {
+  cleanupExpiredPets,
+  communityConfig,
+  handleMyPet,
+  handleMyPetImage,
+  handlePetReport,
+  handlePetUpload,
+  handlePublicPetImage,
+  handleRandomPet,
+  handleReviewImage,
+  handleReviewResolution,
+  handleReviewSession,
+  incrementPetCount,
+  processModerationMessage,
+} from './community';
 import {PetClicker} from './pet-clicker';
 
 export {PetClicker};
@@ -39,7 +55,10 @@ function parseClickSubmission(value: unknown): ClickSubmission | null {
     typeof candidate.lng !== 'number' ||
     !Number.isFinite(candidate.lng) ||
     candidate.lng < -180 ||
-    candidate.lng > 180
+    candidate.lng > 180 ||
+    (candidate.petId !== undefined &&
+      (typeof candidate.petId !== 'string' ||
+        !UUID_PATTERN.test(candidate.petId)))
   ) {
     return null;
   }
@@ -49,6 +68,10 @@ function parseClickSubmission(value: unknown): ClickSubmission | null {
     count: 1,
     lat: candidate.lat,
     lng: candidate.lng,
+    ...(typeof candidate.petId === 'string' &&
+    UUID_PATTERN.test(candidate.petId)
+      ? {petId: candidate.petId}
+      : {}),
   };
 }
 
@@ -86,6 +109,22 @@ async function handleClick(request: Request, env: Env): Promise<Response> {
     success: true,
     globalClicks: event.globalClicks,
   };
+
+  if (click.petId) {
+    try {
+      clickResponse.petClicks = await incrementPetCount(click.petId, env);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          message: 'pet_count_increment_failed',
+          petId: click.petId,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
+
   return Response.json(clickResponse, {
     headers: {
       'Cache-Control': 'no-store',
@@ -112,12 +151,60 @@ export default {
     const url = new URL(request.url);
 
     try {
+      if (url.pathname === '/api/config' && request.method === 'GET') {
+        return Response.json(communityConfig(env), {
+          headers: {'Cache-Control': 'no-store'},
+        });
+      }
+
       if (url.pathname === '/api/click') {
         return await handleClick(request, env);
       }
 
       if (url.pathname === '/api/stream') {
         return await handleStream(request, env);
+      }
+
+      if (url.pathname === '/api/pets') {
+        return await handlePetUpload(request, env);
+      }
+
+      if (url.pathname === '/api/pets/random') {
+        return await handleRandomPet(request, env);
+      }
+
+      if (url.pathname === '/api/my-pet') {
+        return await handleMyPet(request, env);
+      }
+
+      if (url.pathname === '/api/my-pet/image') {
+        return await handleMyPetImage(request, env);
+      }
+
+      if (url.pathname === '/api/review/session') {
+        return await handleReviewSession(request, env);
+      }
+
+      if (url.pathname === '/api/review/image') {
+        return await handleReviewImage(request, env);
+      }
+
+      if (url.pathname === '/api/review/resolve') {
+        return await handleReviewResolution(request, env);
+      }
+
+      const imageMatch = url.pathname.match(
+        /^\/api\/pets\/([0-9a-f-]+)\/image$/iu,
+      );
+      if (imageMatch && UUID_PATTERN.test(imageMatch[1])) {
+        return await handlePublicPetImage(request, env, imageMatch[1]);
+      }
+
+      const reportMatch = url.pathname.match(
+        /^\/api\/pets\/([0-9a-f-]+)\/report$/iu,
+      );
+      if (reportMatch && UUID_PATTERN.test(reportMatch[1])) {
+        return await handlePetReport(request, env, reportMatch[1]);
       }
 
       return errorResponse('Not found', 404);
@@ -134,4 +221,44 @@ export default {
       return errorResponse('Internal server error', 500);
     }
   },
-} satisfies ExportedHandler<Env>;
+
+  async queue(
+    batch: MessageBatch<ModerationQueueMessage>,
+    env: Env,
+  ): Promise<void> {
+    for (const message of batch.messages) {
+      try {
+        await processModerationMessage(message.body, env);
+        message.ack();
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            level: 'error',
+            message: 'moderation_queue_failed',
+            queueMessageId: message.id,
+            petId: message.body.petId,
+            attempt: message.attempts,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        message.retry({
+          delaySeconds: Math.min(30 * 2 ** message.attempts, 15 * 60),
+        });
+      }
+    }
+  },
+
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+  ): Promise<void> {
+    const deleted = await cleanupExpiredPets(env);
+    console.log(
+      JSON.stringify({
+        level: 'info',
+        message: 'pet_cleanup_complete',
+        deleted,
+      }),
+    );
+  },
+} satisfies ExportedHandler<Env, ModerationQueueMessage>;

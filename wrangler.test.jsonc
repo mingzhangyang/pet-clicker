@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "pet-clicker-test",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-07-29",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "vars": {
+    "COMMUNITY_PETS_ENABLED": "true",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "PUBLIC_BASE_URL": "https://example.com",
+    "REVIEW_DESTINATION": "reviewer@example.com",
+    "REVIEW_SENDER": "review@example.com"
+  },
+  "d1_databases": [
+    {
+      "binding": "COMMUNITY_DB",
+      "database_name": "pet-clicker-community-test",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PET_IMAGES",
+      "bucket_name": "pet-clicker-pets-test"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PET_CLICKER",
+        "class_name": "PetClicker"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "PetClicker"
+      ]
+    }
+  ]
+}

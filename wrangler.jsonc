@@ -1,43 +1,117 @@
 {
-  "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "pet-clicker",
-  "main": "./worker/index.ts",
-  "compatibility_date": "2026-07-29",
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
-  "assets": {
-    "not_found_handling": "single-page-application",
-    "run_worker_first": [
-      "/api/*"
-    ]
-  },
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "PET_CLICKER",
-        "class_name": "PetClicker"
-      }
-    ]
-  },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": [
-        "PetClicker"
-      ]
-    }
-  ],
-  "observability": {
-    "enabled": true,
-    "logs": {
-      "enabled": true,
-      "head_sampling_rate": 0.1,
-      "invocation_logs": true
-    },
-    "traces": {
-      "enabled": true,
-      "head_sampling_rate": 0.01
-    }
-  }
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "pet-clicker",
+	"main": "./worker/index.ts",
+	"compatibility_date": "2026-07-29",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"workers_dev": false,
+	"preview_urls": false,
+	"routes": [
+		{
+			"pattern": "petclicker.app",
+			"custom_domain": true
+		}
+	],
+	"assets": {
+		"html_handling": "auto-trailing-slash",
+		"not_found_handling": "404-page",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	"vars": {
+		"COMMUNITY_PETS_ENABLED": "true",
+		"TURNSTILE_SITE_KEY": "0x4AAAAAAEBkSaBZIP95hJUU",
+		"PUBLIC_BASE_URL": "https://petclicker.app",
+		"REVIEW_DESTINATION": "privacy@petclicker.app",
+		"REVIEW_SENDER": "review@petclicker.app"
+	},
+	"secrets": {
+		"required": [
+			"TURNSTILE_SECRET"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "COMMUNITY_DB",
+			"database_name": "pet-clicker-community",
+			"database_id": "f8642708-c5d8-4bc7-ac3e-703cd5a4bacf",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "PET_IMAGES",
+			"bucket_name": "pet-clicker-pets"
+		}
+	],
+	"images": {
+		"binding": "IMAGES"
+	},
+	"ai": {
+		"binding": "AI"
+	},
+	"queues": {
+		"producers": [
+			{
+				"binding": "PET_MODERATION_QUEUE",
+				"queue": "pet-moderation"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "pet-moderation",
+				"max_batch_size": 5,
+				"max_batch_timeout": 5,
+				"max_retries": 3,
+				"dead_letter_queue": "pet-moderation-dlq",
+				"max_concurrency": 2
+			}
+		]
+	},
+	"send_email": [
+		{
+			"name": "REVIEW_EMAIL",
+			"allowed_destination_addresses": [
+				"privacy@petclicker.app"
+			],
+			"allowed_sender_addresses": [
+				"review@petclicker.app"
+			]
+		}
+	],
+	"triggers": {
+		"crons": [
+			"17 3 * * *"
+		]
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "PET_CLICKER",
+				"class_name": "PetClicker"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"PetClicker"
+			]
+		}
+	],
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"invocation_logs": false
+		},
+		"traces": {
+			"enabled": false
+		}
+	}
 }

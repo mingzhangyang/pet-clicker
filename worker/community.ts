@@ -1,0 +1,1154 @@
+import type {
+  CommunityConfig,
+  ModerationQueueMessage,
+  OwnedPet,
+  PetStatus,
+  PetSummary,
+  PetUploadResponse,
+  ReportReason,
+  ReviewDecision,
+  ReviewSession,
+} from '../shared/types';
+
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
+const MAX_IMAGE_DIMENSION = 20_000;
+const PUBLIC_LIFETIME_MS = 90 * 24 * 60 * 60 * 1_000;
+const REVIEW_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000;
+const AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct' as const;
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/gif',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+const REPORT_REASONS = new Set<ReportReason>([
+  'not-a-pet',
+  'sexual',
+  'violent',
+  'hate',
+  'personal-information',
+  'spam',
+  'other',
+]);
+const URL_OR_HANDLE_PATTERN =
+  /(?:https?:\/\/|www\.|(?:^|\s)@[a-z0-9_]{2,})/iu;
+
+interface OwnerRow {
+  id: string;
+  token_hash: string;
+}
+
+interface PetRow {
+  id: string;
+  owner_id: string;
+  replaces_pet_id: string | null;
+  image_key: string;
+  nickname: string;
+  bio: string;
+  status: PetStatus | 'deleted';
+  moderation_message: string | null;
+  pet_count: number;
+  created_at: number;
+  published_at: number | null;
+  expires_at: number | null;
+}
+
+interface ReviewRow extends PetRow {
+  case_id: string;
+  case_kind: 'upload' | 'report';
+  case_expires_at: number;
+}
+
+interface TurnstileResponse {
+  success: boolean;
+}
+
+interface ModerationResult {
+  decision: 'approve' | 'reject' | 'review';
+  reason: string;
+}
+
+function jsonError(error: string, status: number, headers?: HeadersInit) {
+  return Response.json(
+    {error},
+    {
+      status,
+      headers: {
+        'Cache-Control': 'no-store',
+        ...headers,
+      },
+    },
+  );
+}
+
+function methodNotAllowed(allow: string) {
+  return jsonError('Method not allowed', 405, {Allow: allow});
+}
+
+function noStoreJson(value: unknown, status = 200) {
+  return Response.json(value, {
+    status,
+    headers: {'Cache-Control': 'no-store'},
+  });
+}
+
+function isCommunityEnabled(env: Env): boolean {
+  return env.COMMUNITY_PETS_ENABLED === 'true';
+}
+
+function requireCommunity(env: Env): Response | null {
+  return isCommunityEnabled(env)
+    ? null
+    : jsonError('Community pets are not available', 503);
+}
+
+function timestampToIso(timestamp: number | null): string | null {
+  return timestamp === null ? null : new Date(timestamp).toISOString();
+}
+
+function publicImageUrl(petId: string): string {
+  return `/api/pets/${encodeURIComponent(petId)}/image`;
+}
+
+function petSummary(row: PetRow): PetSummary {
+  return {
+    id: row.id,
+    nickname: row.nickname,
+    bio: row.bio,
+    imageUrl: publicImageUrl(row.id),
+    petCount: row.pet_count,
+    expiresAt: timestampToIso(row.expires_at),
+  };
+}
+
+function ownedPet(row: PetRow): OwnedPet {
+  return {
+    ...petSummary(row),
+    imageUrl: '/api/my-pet/image',
+    status: row.status === 'deleted' ? 'expired' : row.status,
+    moderationMessage: row.moderation_message,
+  };
+}
+
+function normalizeText(
+  value: string | File | null,
+  field: 'nickname' | 'bio',
+): string | null {
+  if (typeof value !== 'string') {
+    return field === 'bio' ? '' : null;
+  }
+
+  const normalized = value.replace(/\s+/gu, ' ').trim();
+  const maxLength = field === 'nickname' ? 30 : 160;
+
+  if (
+    (field === 'nickname' && normalized.length === 0) ||
+    normalized.length > maxLength ||
+    /[\u0000-\u001f\u007f]/u.test(normalized) ||
+    URL_OR_HANDLE_PATTERN.test(normalized)
+  ) {
+    return null;
+  }
+
+  return normalized;
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 32_768;
+  let binary = '';
+
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(
+      ...bytes.subarray(offset, offset + chunkSize),
+    );
+  }
+
+  return btoa(binary);
+}
+
+function randomToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(
+    '',
+  );
+}
+
+async function hashToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(token),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+}
+
+function bearerToken(request: Request): string | null {
+  const authorization = request.headers.get('Authorization');
+  if (!authorization?.startsWith('Bearer ')) {
+    return null;
+  }
+
+  const token = authorization.slice('Bearer '.length);
+  return /^[0-9a-f]{64}$/u.test(token) ? token : null;
+}
+
+async function ownerFromRequest(
+  request: Request,
+  env: Env,
+): Promise<OwnerRow | null> {
+  const token = bearerToken(request);
+  if (!token) {
+    return null;
+  }
+
+  return env.COMMUNITY_DB.prepare(
+    'SELECT id, token_hash FROM owners WHERE token_hash = ?',
+  )
+    .bind(await hashToken(token))
+    .first<OwnerRow>();
+}
+
+async function verifyTurnstile(
+  token: string,
+  env: Env,
+): Promise<boolean> {
+  if (!token || token.length > 2048 || !env.TURNSTILE_SECRET) {
+    return false;
+  }
+
+  const body = new FormData();
+  body.set('secret', env.TURNSTILE_SECRET);
+  body.set('response', token);
+  body.set('idempotency_key', crypto.randomUUID());
+
+  const response = await fetch(
+    'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+    {method: 'POST', body},
+  );
+  if (!response.ok) {
+    return false;
+  }
+
+  const result: unknown = await response.json();
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    (result as TurnstileResponse).success === true
+  );
+}
+
+async function transformImage(file: File, env: Env): Promise<ReadableStream> {
+  if (
+    !ALLOWED_IMAGE_TYPES.has(file.type) ||
+    file.size <= 0 ||
+    file.size > MAX_IMAGE_BYTES
+  ) {
+    throw new Error('invalid_image');
+  }
+
+  const info = await env.IMAGES.info(file.stream());
+  if (
+    info.format === 'image/svg+xml' ||
+    !('width' in info) ||
+    info.width <= 0 ||
+    info.height <= 0 ||
+    info.width > MAX_IMAGE_DIMENSION ||
+    info.height > MAX_IMAGE_DIMENSION
+  ) {
+    throw new Error('invalid_image');
+  }
+
+  const transformed = await env.IMAGES.input(file.stream())
+    .transform({width: 1024, height: 1024, fit: 'scale-down'})
+    .output({format: 'image/webp', quality: 82, anim: false});
+
+  return transformed.image();
+}
+
+async function deletePetObjects(env: Env, keys: string[]): Promise<void> {
+  if (keys.length > 0) {
+    await env.PET_IMAGES.delete(keys);
+  }
+}
+
+async function currentOwnedPet(
+  ownerId: string,
+  env: Env,
+): Promise<PetRow | null> {
+  return env.COMMUNITY_DB.prepare(
+    `SELECT *
+     FROM pets
+     WHERE owner_id = ?
+       AND status IN ('pending', 'review', 'approved', 'rejected')
+     ORDER BY created_at DESC
+     LIMIT 1`,
+  )
+    .bind(ownerId)
+    .first<PetRow>();
+}
+
+export function communityConfig(env: Env): CommunityConfig {
+  return {
+    communityEnabled: isCommunityEnabled(env),
+    turnstileSiteKey: env.TURNSTILE_SITE_KEY,
+  };
+}
+
+export async function handlePetUpload(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const unavailable = requireCommunity(env);
+  if (unavailable) {
+    return unavailable;
+  }
+  if (request.method !== 'POST') {
+    return methodNotAllowed('POST');
+  }
+  if (!request.headers.get('Content-Type')?.includes('multipart/form-data')) {
+    return jsonError('Content-Type must be multipart/form-data', 415);
+  }
+
+  const contentLength = Number(request.headers.get('Content-Length'));
+  if (
+    !Number.isFinite(contentLength) ||
+    contentLength <= 0 ||
+    contentLength > MAX_MULTIPART_BYTES
+  ) {
+    return jsonError('Upload must be smaller than 10 MB', 413);
+  }
+
+  const form = await request.formData();
+  const nickname = normalizeText(form.get('nickname'), 'nickname');
+  const bio = normalizeText(form.get('bio'), 'bio');
+  const image = form.get('image');
+  const turnstileToken = form.get('turnstileToken');
+
+  if (
+    nickname === null ||
+    bio === null ||
+    !(image instanceof File) ||
+    typeof turnstileToken !== 'string' ||
+    form.get('publishConsent') !== 'true'
+  ) {
+    return jsonError('Invalid pet upload', 400);
+  }
+  if (!(await verifyTurnstile(turnstileToken, env))) {
+    return jsonError('Human verification failed', 403);
+  }
+
+  let owner = await ownerFromRequest(request, env);
+  const providedOwnerToken = bearerToken(request);
+  if (providedOwnerToken && !owner) {
+    return jsonError('Invalid owner token', 401);
+  }
+
+  const newOwnerToken = owner ? null : randomToken();
+  const ownerId = owner?.id ?? crypto.randomUUID();
+  const now = Date.now();
+  const petId = crypto.randomUUID();
+  const imageKey = `pets/${petId}.webp`;
+
+  let transformed: ReadableStream;
+  try {
+    transformed = await transformImage(image, env);
+  } catch {
+    return jsonError('Choose a valid JPEG, PNG, WebP, or GIF image', 400);
+  }
+
+  const stalePending = owner
+    ? await env.COMMUNITY_DB.prepare(
+        `SELECT image_key
+         FROM pets
+         WHERE owner_id = ? AND status IN ('pending', 'review')`,
+      )
+        .bind(owner.id)
+        .all<{image_key: string}>()
+    : null;
+
+  if (owner && stalePending?.results.length) {
+    await env.COMMUNITY_DB.batch([
+      env.COMMUNITY_DB.prepare(
+        `UPDATE moderation_cases
+         SET status = 'superseded', resolved_at = ?
+         WHERE status = 'open'
+           AND pet_id IN (
+             SELECT id FROM pets
+             WHERE owner_id = ? AND status IN ('pending', 'review')
+           )`,
+      ).bind(now, owner.id),
+      env.COMMUNITY_DB.prepare(
+        `UPDATE pets
+         SET status = 'deleted', deleted_at = ?
+         WHERE owner_id = ? AND status IN ('pending', 'review')`,
+      ).bind(now, owner.id),
+    ]);
+    await deletePetObjects(
+      env,
+      stalePending.results.map((row) => row.image_key),
+    );
+  }
+
+  const approved = owner
+    ? await env.COMMUNITY_DB.prepare(
+        `SELECT id FROM pets
+         WHERE owner_id = ? AND status = 'approved'
+         LIMIT 1`,
+      )
+        .bind(owner.id)
+        .first<{id: string}>()
+    : null;
+
+  await env.PET_IMAGES.put(imageKey, transformed, {
+    httpMetadata: {
+      contentType: 'image/webp',
+      cacheControl: 'public, max-age=3600, must-revalidate',
+    },
+  });
+
+  const ownerStatement = owner
+    ? env.COMMUNITY_DB.prepare(
+        'UPDATE owners SET updated_at = ? WHERE id = ?',
+      ).bind(now, ownerId)
+    : env.COMMUNITY_DB.prepare(
+        `INSERT INTO owners (id, token_hash, created_at, updated_at)
+         VALUES (?, ?, ?, ?)`,
+      ).bind(ownerId, await hashToken(newOwnerToken!), now, now);
+
+  try {
+    await env.COMMUNITY_DB.batch([
+      ownerStatement,
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO pets (
+          id, owner_id, replaces_pet_id, image_key, nickname, bio, status,
+          random_key, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      ).bind(
+        petId,
+        ownerId,
+        approved?.id ?? null,
+        imageKey,
+        nickname,
+        bio,
+        crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff,
+        now,
+      ),
+    ]);
+    await env.PET_MODERATION_QUEUE.send({
+      type: 'upload',
+      petId,
+    } satisfies ModerationQueueMessage);
+  } catch (error) {
+    await env.PET_IMAGES.delete(imageKey);
+    await env.COMMUNITY_DB.prepare('DELETE FROM pets WHERE id = ?')
+      .bind(petId)
+      .run();
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'pet_upload_persist_failed',
+        petId,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    return jsonError('The pet could not be submitted', 503);
+  }
+
+  owner ??= {
+    id: ownerId,
+    token_hash: await hashToken(newOwnerToken!),
+  };
+  const pet = await currentOwnedPet(owner.id, env);
+  if (!pet) {
+    return jsonError('The pet could not be loaded', 500);
+  }
+
+  const response: PetUploadResponse = {
+    pet: ownedPet(pet),
+    ...(newOwnerToken ? {ownerToken: newOwnerToken} : {}),
+  };
+  return noStoreJson(response, 202);
+}
+
+export async function handleMyPet(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const unavailable = requireCommunity(env);
+  if (unavailable) {
+    return unavailable;
+  }
+
+  const owner = await ownerFromRequest(request, env);
+  if (!owner) {
+    return jsonError('Invalid owner token', 401);
+  }
+
+  if (request.method === 'GET') {
+    const pet = await currentOwnedPet(owner.id, env);
+    return pet ? noStoreJson({pet: ownedPet(pet)}) : new Response(null, {status: 204});
+  }
+
+  if (request.method === 'DELETE') {
+    const pets = await env.COMMUNITY_DB.prepare(
+      'SELECT image_key FROM pets WHERE owner_id = ?',
+    )
+      .bind(owner.id)
+      .all<{image_key: string}>();
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners WHERE id = ?')
+      .bind(owner.id)
+      .run();
+    await deletePetObjects(
+      env,
+      pets.results.map((row) => row.image_key),
+    );
+    return new Response(null, {status: 204});
+  }
+
+  return methodNotAllowed('GET, DELETE');
+}
+
+export async function handleMyPetImage(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== 'GET') {
+    return methodNotAllowed('GET');
+  }
+  const owner = await ownerFromRequest(request, env);
+  if (!owner) {
+    return jsonError('Invalid owner token', 401);
+  }
+  const pet = await currentOwnedPet(owner.id, env);
+  if (!pet) {
+    return jsonError('Pet not found', 404);
+  }
+  return r2ImageResponse(await env.PET_IMAGES.get(pet.image_key), false);
+}
+
+export async function handleRandomPet(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const unavailable = requireCommunity(env);
+  if (unavailable) {
+    return unavailable;
+  }
+  if (request.method !== 'GET') {
+    return methodNotAllowed('GET');
+  }
+
+  const url = new URL(request.url);
+  const exclude = url.searchParams.get('exclude') ?? '';
+  const seed =
+    crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff;
+  const query = `SELECT *
+    FROM pets
+    WHERE status = 'approved'
+      AND expires_at > ?
+      AND id != ?
+      AND random_key >= ?
+    ORDER BY random_key
+    LIMIT 1`;
+  let pet = await env.COMMUNITY_DB.prepare(query)
+    .bind(Date.now(), exclude, seed)
+    .first<PetRow>();
+
+  if (!pet) {
+    pet = await env.COMMUNITY_DB.prepare(
+      `SELECT *
+       FROM pets
+       WHERE status = 'approved' AND expires_at > ? AND id != ?
+       ORDER BY random_key
+       LIMIT 1`,
+    )
+      .bind(Date.now(), exclude)
+      .first<PetRow>();
+  }
+
+  return pet
+    ? Response.json({pet: petSummary(pet)}, {
+        headers: {'Cache-Control': 'no-store'},
+      })
+    : new Response(null, {status: 204});
+}
+
+function r2ImageResponse(
+  object: R2ObjectBody | null,
+  publicCache: boolean,
+): Response {
+  if (!object) {
+    return jsonError('Image not found', 404);
+  }
+  return new Response(object.body, {
+    headers: {
+      'Content-Type': object.httpMetadata?.contentType ?? 'image/webp',
+      'Cache-Control': publicCache
+        ? 'public, max-age=3600, must-revalidate'
+        : 'private, no-store',
+      ETag: object.httpEtag,
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+export async function handlePublicPetImage(
+  request: Request,
+  env: Env,
+  petId: string,
+): Promise<Response> {
+  if (request.method !== 'GET') {
+    return methodNotAllowed('GET');
+  }
+  const pet = await env.COMMUNITY_DB.prepare(
+    `SELECT image_key
+     FROM pets
+     WHERE id = ? AND status = 'approved' AND expires_at > ?`,
+  )
+    .bind(petId, Date.now())
+    .first<{image_key: string}>();
+  if (!pet) {
+    return jsonError('Pet not found', 404);
+  }
+  return r2ImageResponse(await env.PET_IMAGES.get(pet.image_key), true);
+}
+
+export async function incrementPetCount(
+  petId: string,
+  env: Env,
+): Promise<number | undefined> {
+  const row = await env.COMMUNITY_DB.prepare(
+    `UPDATE pets
+     SET pet_count = pet_count + 1
+     WHERE id = ? AND status = 'approved' AND expires_at > ?
+     RETURNING pet_count`,
+  )
+    .bind(petId, Date.now())
+    .first<{pet_count: number}>();
+  return row?.pet_count;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+export async function handlePetReport(
+  request: Request,
+  env: Env,
+  petId: string,
+): Promise<Response> {
+  const unavailable = requireCommunity(env);
+  if (unavailable) {
+    return unavailable;
+  }
+  if (request.method !== 'POST') {
+    return methodNotAllowed('POST');
+  }
+  if (!request.headers.get('Content-Type')?.includes('application/json')) {
+    return jsonError('Content-Type must be application/json', 415);
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError('Request body must be valid JSON', 400);
+  }
+  if (
+    !isRecord(body) ||
+    typeof body.reason !== 'string' ||
+    !REPORT_REASONS.has(body.reason as ReportReason) ||
+    typeof body.turnstileToken !== 'string'
+  ) {
+    return jsonError('Invalid report', 400);
+  }
+  if (!(await verifyTurnstile(body.turnstileToken, env))) {
+    return jsonError('Human verification failed', 403);
+  }
+
+  const pet = await env.COMMUNITY_DB.prepare(
+    `SELECT id FROM pets
+     WHERE id = ? AND status = 'approved' AND expires_at > ?`,
+  )
+    .bind(petId, Date.now())
+    .first<{id: string}>();
+  if (!pet) {
+    return jsonError('Pet not found', 404);
+  }
+
+  const reportId = crypto.randomUUID();
+  await env.COMMUNITY_DB.prepare(
+    `INSERT INTO reports (id, pet_id, reason, status, created_at)
+     VALUES (?, ?, ?, 'pending', ?)`,
+  )
+    .bind(reportId, petId, body.reason, Date.now())
+    .run();
+
+  try {
+    await env.PET_MODERATION_QUEUE.send({
+      type: 'report',
+      petId,
+      reportId,
+    } satisfies ModerationQueueMessage);
+  } catch {
+    await env.COMMUNITY_DB.prepare('DELETE FROM reports WHERE id = ?')
+      .bind(reportId)
+      .run();
+    return jsonError('The report could not be submitted', 503);
+  }
+
+  return noStoreJson({accepted: true}, 202);
+}
+
+function parseModerationResult(value: string): ModerationResult {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (
+      isRecord(parsed) &&
+      (parsed.decision === 'approve' ||
+        parsed.decision === 'reject' ||
+        parsed.decision === 'review') &&
+      typeof parsed.reason === 'string'
+    ) {
+      return {
+        decision: parsed.decision,
+        reason: parsed.reason.slice(0, 240),
+      };
+    }
+  } catch {
+    // A malformed model response is routed to a human reviewer.
+  }
+  return {
+    decision: 'review',
+    reason: 'The automated review did not return a reliable decision.',
+  };
+}
+
+async function runModeration(pet: PetRow, env: Env): Promise<ModerationResult> {
+  const image = await env.PET_IMAGES.get(pet.image_key);
+  if (!image) {
+    return {decision: 'reject', reason: 'The stored image is missing.'};
+  }
+  const imageBytes = await image.arrayBuffer();
+  const imageUrl = `data:image/webp;base64,${arrayBufferToBase64(imageBytes)}`;
+  const result = await env.AI.run(AI_MODEL, {
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Review public submissions for a friendly all-ages pet game. ' +
+          'Approve only when an animal is the clear primary subject and the image, nickname, and bio are safe. ' +
+          'Reject clear sexual content, graphic violence, hate, illegal content, personal contact information, spam, or clearly non-pet submissions. ' +
+          'Choose review whenever context or safety is uncertain.',
+      },
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: `Nickname: ${pet.nickname}\nBio: ${pet.bio || '(empty)'}`,
+          },
+          {type: 'image_url', image_url: {url: imageUrl}},
+        ],
+      },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'pet_moderation',
+        strict: true,
+        schema: {
+          type: 'object',
+          properties: {
+            decision: {
+              type: 'string',
+              enum: ['approve', 'reject', 'review'],
+            },
+            reason: {type: 'string'},
+          },
+          required: ['decision', 'reason'],
+          additionalProperties: false,
+        },
+      },
+    },
+    temperature: 0,
+    max_tokens: 160,
+  });
+  return parseModerationResult(result.response);
+}
+
+async function approvePet(
+  pet: PetRow,
+  env: Env,
+  caseId?: string,
+): Promise<void> {
+  const now = Date.now();
+  const oldPets = await env.COMMUNITY_DB.prepare(
+    `SELECT id, image_key
+     FROM pets
+     WHERE owner_id = ? AND status = 'approved' AND id != ?`,
+  )
+    .bind(pet.owner_id, pet.id)
+    .all<{id: string; image_key: string}>();
+
+  const statements = [
+    env.COMMUNITY_DB.prepare(
+      `UPDATE pets
+       SET status = 'deleted', deleted_at = ?
+       WHERE owner_id = ? AND status = 'approved' AND id != ?`,
+    ).bind(now, pet.owner_id, pet.id),
+    env.COMMUNITY_DB.prepare(
+      `UPDATE pets
+       SET status = 'approved',
+           moderation_message = NULL,
+           published_at = COALESCE(published_at, ?),
+           expires_at = COALESCE(expires_at, ?)
+       WHERE id = ?`,
+    ).bind(now, now + PUBLIC_LIFETIME_MS, pet.id),
+  ];
+  if (caseId) {
+    statements.push(
+      env.COMMUNITY_DB.prepare(
+        `UPDATE moderation_cases
+         SET status = 'resolved', resolved_at = ?, decision = 'approve'
+         WHERE id = ? AND status = 'open'`,
+      ).bind(now, caseId),
+    );
+  }
+  await env.COMMUNITY_DB.batch(statements);
+  await deletePetObjects(
+    env,
+    oldPets.results.map((row) => row.image_key),
+  );
+}
+
+async function rejectPet(
+  pet: PetRow,
+  reason: string,
+  env: Env,
+  caseId?: string,
+  decision: 'reject' | 'remove' = 'reject',
+): Promise<void> {
+  const now = Date.now();
+  const statements = [
+    env.COMMUNITY_DB.prepare(
+      `UPDATE pets
+       SET status = 'rejected', moderation_message = ?, deleted_at = ?
+       WHERE id = ?`,
+    ).bind(reason, now, pet.id),
+  ];
+  if (caseId) {
+    statements.push(
+      env.COMMUNITY_DB.prepare(
+        `UPDATE moderation_cases
+         SET status = 'resolved', resolved_at = ?, decision = ?
+         WHERE id = ? AND status = 'open'`,
+      ).bind(now, decision, caseId),
+    );
+  }
+  await env.COMMUNITY_DB.batch(statements);
+  await env.PET_IMAGES.delete(pet.image_key);
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/gu,
+    (character) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[character]!,
+  );
+}
+
+async function sendReviewEmail(
+  pet: PetRow,
+  kind: 'upload' | 'report',
+  reason: string,
+  env: Env,
+): Promise<void> {
+  const token = randomToken();
+  const now = Date.now();
+  const caseId = crypto.randomUUID();
+  const reviewUrl = `${env.PUBLIC_BASE_URL}/review/#${token}`;
+
+  await env.COMMUNITY_DB.batch([
+    env.COMMUNITY_DB.prepare(
+      `UPDATE moderation_cases
+       SET status = 'superseded', resolved_at = ?
+       WHERE pet_id = ? AND status = 'open'`,
+    ).bind(now, pet.id),
+    env.COMMUNITY_DB.prepare(
+      `INSERT INTO moderation_cases (
+        id, pet_id, kind, token_hash, status, created_at, expires_at
+      ) VALUES (?, ?, ?, ?, 'open', ?, ?)`,
+    ).bind(
+      caseId,
+      pet.id,
+      kind,
+      await hashToken(token),
+      now,
+      now + REVIEW_LIFETIME_MS,
+    ),
+  ]);
+
+  const safeName = escapeHtml(pet.nickname);
+  const safeReason = escapeHtml(reason);
+  await env.REVIEW_EMAIL.send({
+    to: env.REVIEW_DESTINATION,
+    from: {
+      email: env.REVIEW_SENDER,
+      name: 'Pet Clicker Review',
+    },
+    subject: `${kind === 'report' ? 'Reported' : 'Pending'} pet: ${pet.nickname}`,
+    text:
+      `Pet "${pet.nickname}" needs review.\n\n` +
+      `Reason: ${reason}\n\nOpen the one-time review link:\n${reviewUrl}\n\n` +
+      'The link expires in seven days.',
+    html:
+      `<h1>Pet review needed</h1><p><strong>${safeName}</strong></p>` +
+      `<p>${safeReason}</p><p><a href="${reviewUrl}">Open review</a></p>` +
+      '<p>This one-time link expires in seven days.</p>',
+  });
+}
+
+async function petById(petId: string, env: Env): Promise<PetRow | null> {
+  return env.COMMUNITY_DB.prepare('SELECT * FROM pets WHERE id = ?')
+    .bind(petId)
+    .first<PetRow>();
+}
+
+export async function processModerationMessage(
+  message: ModerationQueueMessage,
+  env: Env,
+): Promise<void> {
+  const pet = await petById(message.petId, env);
+  if (!pet || pet.status === 'deleted' || pet.status === 'expired') {
+    return;
+  }
+  if (
+    (message.type === 'upload' &&
+      pet.status !== 'pending' &&
+      pet.status !== 'review') ||
+    (message.type === 'report' &&
+      pet.status !== 'approved' &&
+      pet.status !== 'review')
+  ) {
+    return;
+  }
+
+  let result: ModerationResult;
+  try {
+    result = await runModeration(pet, env);
+  } catch (error) {
+    result = {
+      decision: 'review',
+      reason: 'Automated moderation was unavailable.',
+    };
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'pet_moderation_failed',
+        petId: pet.id,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
+
+  if (message.type === 'upload') {
+    if (result.decision === 'approve') {
+      await approvePet(pet, env);
+      return;
+    }
+    if (result.decision === 'reject') {
+      await rejectPet(pet, result.reason, env);
+      return;
+    }
+
+    await env.COMMUNITY_DB.prepare(
+      `UPDATE pets SET status = 'review', moderation_message = ? WHERE id = ?`,
+    )
+      .bind(result.reason, pet.id)
+      .run();
+    await sendReviewEmail(pet, 'upload', result.reason, env);
+    return;
+  }
+
+  if (message.reportId) {
+    await env.COMMUNITY_DB.prepare(
+      `UPDATE reports SET status = 'reviewed', resolved_at = ? WHERE id = ?`,
+    )
+      .bind(Date.now(), message.reportId)
+      .run();
+  }
+
+  if (result.decision !== 'approve') {
+    await env.COMMUNITY_DB.prepare(
+      `UPDATE pets SET status = 'review', moderation_message = ? WHERE id = ?`,
+    )
+      .bind(result.reason, pet.id)
+      .run();
+  }
+  await sendReviewEmail(pet, 'report', result.reason, env);
+}
+
+async function reviewFromToken(
+  token: string,
+  env: Env,
+): Promise<ReviewRow | null> {
+  if (!/^[0-9a-f]{64}$/u.test(token)) {
+    return null;
+  }
+  return env.COMMUNITY_DB.prepare(
+    `SELECT pets.*, moderation_cases.id AS case_id,
+            moderation_cases.kind AS case_kind,
+            moderation_cases.expires_at AS case_expires_at
+     FROM moderation_cases
+     JOIN pets ON pets.id = moderation_cases.pet_id
+     WHERE moderation_cases.token_hash = ?
+       AND moderation_cases.status = 'open'
+       AND moderation_cases.expires_at > ?
+       AND pets.status NOT IN ('deleted', 'expired', 'rejected')`,
+  )
+    .bind(await hashToken(token), Date.now())
+    .first<ReviewRow>();
+}
+
+async function jsonBody(request: Request): Promise<Record<string, unknown> | null> {
+  if (!request.headers.get('Content-Type')?.includes('application/json')) {
+    return null;
+  }
+  try {
+    const body: unknown = await request.json();
+    return isRecord(body) ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function handleReviewSession(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return methodNotAllowed('POST');
+  }
+  const body = await jsonBody(request);
+  const review =
+    body && typeof body.token === 'string'
+      ? await reviewFromToken(body.token, env)
+      : null;
+  if (!review) {
+    return jsonError('Review link is invalid or expired', 401);
+  }
+  const session: ReviewSession = {
+    pet: {
+      id: review.id,
+      nickname: review.nickname,
+      bio: review.bio,
+      status: review.status === 'deleted' ? 'expired' : review.status,
+      moderationMessage: review.moderation_message,
+      imageUrl: '/api/review/image',
+    },
+    caseKind: review.case_kind,
+    expiresAt: new Date(review.case_expires_at).toISOString(),
+  };
+  return noStoreJson(session);
+}
+
+export async function handleReviewImage(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== 'GET') {
+    return methodNotAllowed('GET');
+  }
+  const token = bearerToken(request);
+  const review = token ? await reviewFromToken(token, env) : null;
+  if (!review) {
+    return jsonError('Review link is invalid or expired', 401);
+  }
+  return r2ImageResponse(await env.PET_IMAGES.get(review.image_key), false);
+}
+
+export async function handleReviewResolution(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return methodNotAllowed('POST');
+  }
+  const body = await jsonBody(request);
+  if (
+    !body ||
+    typeof body.token !== 'string' ||
+    (body.decision !== 'approve' &&
+      body.decision !== 'reject' &&
+      body.decision !== 'remove')
+  ) {
+    return jsonError('Invalid review decision', 400);
+  }
+  const decision: ReviewDecision = body.decision;
+  const review = await reviewFromToken(body.token, env);
+  if (!review) {
+    return jsonError('Review link is invalid or expired', 401);
+  }
+
+  if (decision === 'approve') {
+    await approvePet(review, env, review.case_id);
+  } else {
+    await rejectPet(
+      review,
+      decision === 'remove'
+        ? 'Removed after a community report.'
+        : 'Not approved for public display.',
+      env,
+      review.case_id,
+      decision,
+    );
+  }
+  return noStoreJson({success: true, decision});
+}
+
+export async function cleanupExpiredPets(env: Env): Promise<number> {
+  const now = Date.now();
+  const pendingCutoff = now - REVIEW_LIFETIME_MS;
+  const expired = await env.COMMUNITY_DB.prepare(
+    `SELECT id, image_key
+     FROM pets
+     WHERE (status = 'approved' AND expires_at <= ?)
+        OR (status IN ('pending', 'review') AND created_at <= ?)
+        OR (status = 'rejected' AND deleted_at <= ?)
+        OR status IN ('deleted', 'expired')
+     LIMIT 500`,
+  )
+    .bind(now, pendingCutoff, pendingCutoff)
+    .all<{id: string; image_key: string}>();
+
+  if (expired.results.length === 0) {
+    return 0;
+  }
+  await deletePetObjects(
+    env,
+    expired.results.map((row) => row.image_key),
+  );
+  const ids = expired.results.map((row) => row.id);
+  const placeholders = ids.map(() => '?').join(', ');
+  await env.COMMUNITY_DB.prepare(
+    `DELETE FROM pets WHERE id IN (${placeholders})`,
+  )
+    .bind(...ids)
+    .run();
+  await env.COMMUNITY_DB.prepare(
+    `DELETE FROM owners
+     WHERE NOT EXISTS (SELECT 1 FROM pets WHERE pets.owner_id = owners.id)`,
+  ).run();
+  return ids.length;
+}

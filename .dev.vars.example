@@ -1,0 +1,2 @@
+# Cloudflare's always-pass test secret. Replace it before production use.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA

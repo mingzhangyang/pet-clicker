@@ -1,0 +1,207 @@
+import {StrictMode} from 'react';
+import {createRoot} from 'react-dom/client';
+import LegalLayout from './LegalLayout';
+import '../index.css';
+
+function PrivacyPolicy() {
+  return (
+    <LegalLayout
+      eyebrow="Your privacy"
+      title="Privacy Policy"
+      description="Pet Clicker lets people share pets without creating an account. This policy explains what is uploaded, published, moderated, and retained."
+    >
+      <section>
+        <h2>Who operates Pet Clicker</h2>
+        <p>
+          Pet Clicker is operated by{' '}
+          <a href="https://orangely.xyz/">Orangely</a> (“we”, “us”, or “our”),
+          an independent web project. For privacy questions or requests, email{' '}
+          <a href="mailto:privacy@petclicker.app">
+            privacy@petclicker.app
+          </a>
+          .
+        </p>
+      </section>
+
+      <section>
+        <h2>What the game handles</h2>
+        <h3>Clicks and randomized map markers</h3>
+        <p>
+          When you pet the animal, the game sends a random event ID, a count of
+          one, and randomly generated latitude and longitude values. These
+          coordinates are only visual markers for the shared map. They are not
+          your location and Pet Clicker does not request location permission.
+        </p>
+        <p>
+          Click details are broadcast briefly to connected players and are not
+          stored as an event history. We keep only the combined global click
+          count, which does not identify a person.
+        </p>
+
+        <h3>Shared pet profiles</h3>
+        <p>
+          If you choose to share a pet, your photo, pet nickname, and optional
+          introduction are uploaded to Pet Clicker. The server validates the
+          image, removes embedded metadata by decoding and re-encoding it as a
+          smaller WebP file, and stores that copy in Cloudflare R2. Profile
+          details, moderation status, publication dates, and the pet&apos;s
+          combined interaction count are stored in Cloudflare D1.
+        </p>
+        <p>
+          Approved profiles are available publicly to other visitors for up to
+          90 days. A shared profile does not show your name, email address, or
+          real location. Do not include people, contact details, addresses, or
+          other personal information in a photo, nickname, or introduction.
+        </p>
+
+        <h3>Anonymous owner key</h3>
+        <p>
+          When you first submit a pet, Pet Clicker creates a random owner key
+          and saves it in local storage in that browser. The server stores only
+          a cryptographic hash of the key. The key lets the browser check
+          review status, replace the pet, or permanently delete the profile and
+          image. It is not an account and cannot be recovered if you clear
+          browser storage or lose the device.
+        </p>
+
+        <h3>Safety review and reports</h3>
+        <p>
+          Uploaded images and profile text are checked by Cloudflare Workers AI
+          to decide whether they are suitable for a friendly, all-ages pet
+          gallery. Uncertain uploads and community reports may be sent to an
+          authorized human reviewer through Cloudflare&apos;s email service.
+          Review emails contain the pet nickname, moderation reason, and a
+          private one-time link that expires after seven days. Reports store the
+          pet identifier, selected reason, status, and timestamps.
+        </p>
+        <p>
+          Cloudflare Turnstile processes security signals when you submit or
+          report a pet to distinguish people from abusive automation.
+        </p>
+
+        <h3>Technical service data</h3>
+        <p>
+          Pet Clicker runs on Cloudflare. Like most internet infrastructure,
+          Cloudflare may process limited request metadata such as an IP
+          address, browser and network information, timestamps, requested
+          paths, and security signals to deliver and protect the service.
+        </p>
+        <p>
+          Worker invocation logs and automatic traces are disabled.
+          Application logs do not intentionally include request bodies, pet
+          photos, raw owner keys, review links, or IP addresses. Cloudflare
+          retains enabled application logs according to the configured Workers
+          Logs limits.
+        </p>
+
+        <h3>Privacy-first analytics</h3>
+        <p>
+          We may use Cloudflare Web Analytics to understand aggregate page
+          views, performance, device types, and countries. It does not use
+          cookies, local storage, or fingerprinting to recognize you across
+          visits, and we do not use advertising analytics.
+        </p>
+      </section>
+
+      <section>
+        <h2>Why we process this data</h2>
+        <p>We use the limited data described above to:</p>
+        <ul>
+          <li>operate the real-time global counter and interaction map;</li>
+          <li>publish, replace, and delete community pet profiles;</li>
+          <li>moderate uploads, investigate reports, and prevent abuse;</li>
+          <li>keep the service secure, reliable, and responsive;</li>
+          <li>diagnose errors and measure aggregate site performance; and</li>
+          <li>prevent abuse, automated clicking, and service disruption.</li>
+        </ul>
+        <p>
+          Where a legal basis is required, this processing is based on our
+          legitimate interests in providing and protecting a lightweight web
+          service and, for a voluntary public submission, your request that we
+          publish it. We do not sell personal data or use it for targeted
+          advertising.
+        </p>
+      </section>
+
+      <section>
+        <h2>Service providers and international processing</h2>
+        <p>
+          Cloudflare provides hosting, networking, security, real-time
+          infrastructure, R2 object storage, D1 database storage, image
+          transformation, Workers AI moderation, email delivery, Turnstile,
+          logs, and optional aggregate analytics. Cloudflare operates a global
+          network and may process service data in countries outside your own,
+          including the United States and the European Economic Area. Read{' '}
+          <a href="https://www.cloudflare.com/privacypolicy/">
+            Cloudflare&apos;s Privacy Policy
+          </a>{' '}
+          for more information.
+        </p>
+      </section>
+
+      <section>
+        <h2>Storage and retention</h2>
+        <p>
+          Approved pet profiles and images expire after 90 days. Pending or
+          human-review submissions expire after seven days. Rejected images
+          are removed immediately, while rejection status may remain available
+          to the submitting browser for up to seven days. Replaced, deleted,
+          and expired image objects are removed by the service&apos;s cleanup
+          process. Deleting your pet removes its stored profile, image,
+          moderation cases, reports, and anonymous owner record. The combined
+          global click count is retained as game state and is not linked to a
+          profile of a person.
+        </p>
+        <p>
+          Pet Clicker stores the anonymous owner key in local storage until you
+          delete the pet or clear the browser data. It does not set application
+          cookies. Cloudflare may use strictly necessary security cookies when
+          its protections are activated. We will add any legally required
+          choices before introducing non-essential cookies or tracking.
+        </p>
+      </section>
+
+      <section>
+        <h2>Children</h2>
+        <p>
+          Pet Clicker is a general-audience service and is not directed to
+          children under 13, and people under 13 must not submit photos or
+          profile text. We do not knowingly create accounts for or collect
+          personal data from children. A parent or guardian who believes a
+          child submitted content can delete it from the submitting browser or
+          contact us at the address above.
+        </p>
+      </section>
+
+      <section>
+        <h2>Your choices and rights</h2>
+        <p>
+          Depending on where you live, you may have rights to ask about,
+          access, correct, delete, restrict, or object to processing of
+          personal data. The browser holding an anonymous owner key can delete
+          its pet immediately with the “Delete” control. Pet Clicker has no
+          accounts and generally cannot link a click or aggregate counter to a
+          particular person. If you no longer have the key, contact us with the
+          pet nickname and enough detail to locate the submission; we may ask
+          for information needed to prevent unauthorized deletion.
+        </p>
+      </section>
+
+      <section>
+        <h2>Changes to this policy</h2>
+        <p>
+          We may update this policy when the game or its service providers
+          change. We will update the date at the top and, for material changes,
+          provide a clear notice in the game before the new practices take
+          effect.
+        </p>
+      </section>
+    </LegalLayout>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <PrivacyPolicy />
+  </StrictMode>,
+);

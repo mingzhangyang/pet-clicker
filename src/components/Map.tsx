@@ -1,27 +1,69 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { geoMercator, geoPath } from 'd3-geo';
-import { feature } from 'topojson-client';
-import { MapEvent } from '../types';
+import {useEffect, useMemo, useState} from 'react';
+import {geoMercator, geoPath} from 'd3-geo';
+import {feature} from 'topojson-client';
+import type {Feature, Geometry} from 'geojson';
+import type {
+  GeometryCollection,
+  Objects,
+  Properties,
+  Topology,
+} from 'topojson-specification';
+import type {MapEvent} from '../types';
 
 interface WorldMapProps {
   events: MapEvent[];
 }
 
-export default function WorldMap({ events }: WorldMapProps) {
-  const [geographies, setGeographies] = useState<any[]>([]);
+interface CountryObjects extends Objects<Properties> {
+  countries: GeometryCollection;
+}
+
+type WorldTopology = Topology<CountryObjects>;
+
+function isWorldTopology(value: unknown): value is WorldTopology {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  if (candidate.type !== 'Topology' || !Array.isArray(candidate.arcs)) {
+    return false;
+  }
+
+  const objects = candidate.objects;
+  return (
+    typeof objects === 'object' &&
+    objects !== null &&
+    'countries' in objects &&
+    typeof objects.countries === 'object' &&
+    objects.countries !== null
+  );
+}
+
+export default function WorldMap({events}: WorldMapProps) {
+  const [geographies, setGeographies] = useState<Feature<Geometry>[]>([]);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    // Fetch a lightweight topology of the world
-    fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
-      .then((res) => res.json())
-      .then((topojsonData) => {
-        const { features } = feature(
-          topojsonData,
-          topojsonData.objects.countries
-        ) as any;
+    fetch('/map/countries-110m.json')
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Map request failed with status ${response.status}`);
+        }
+        return response.json() as Promise<unknown>;
+      })
+      .then((topology) => {
+        if (!isWorldTopology(topology)) {
+          throw new Error('Map data is invalid');
+        }
+
+        const {features} = feature(topology, topology.objects.countries);
         setGeographies(features);
       })
-      .catch((err) => console.error('Failed to load map data', err));
+      .catch((err) => {
+        setFailed(true);
+        console.error('Failed to load map data', err);
+      });
   }, []);
 
   // Use a standard mercator projection
@@ -36,8 +78,17 @@ export default function WorldMap({ events }: WorldMapProps) {
   return (
     <div className="w-full max-w-4xl mx-auto overflow-hidden rounded-2xl bg-slate-800/50 shadow-xl border border-white/10 relative">
       <div className="absolute top-4 left-4 z-10 text-slate-400 text-sm font-medium">
-        🌍 Global Interactions
+        Global interactions
       </div>
+      <p className="sr-only">
+        This map uses randomized display positions and does not show anyone's
+        real location.
+      </p>
+      {failed && (
+        <p className="absolute inset-0 flex items-center justify-center text-sm text-slate-400">
+          The interaction map is temporarily unavailable.
+        </p>
+      )}
       <svg
         viewBox="0 0 800 450"
         className="w-full h-auto drop-shadow-md"

@@ -43,6 +43,14 @@ describe('product analytics reports', () => {
         },
         {event: 'pet_click_accepted', source: '', outcome: '', total: 25},
         {event: 'share_dialog_opened', source: '', outcome: '', total: 10},
+        {event: 'publish_dialog_opened', source: '', outcome: '', total: 2},
+        {event: 'pet_share_started', source: 'home', outcome: '', total: 8},
+        {
+          event: 'pet_share_completed',
+          source: 'home',
+          outcome: 'native',
+          total: 4,
+        },
         {event: 'upload_accepted', source: '', outcome: '', total: 5},
       ],
       previousTotalsRows: [
@@ -57,7 +65,9 @@ describe('product analytics reports', () => {
 
     expect(report.data.rates.mapReach).toBe(0.4);
     expect(report.data.rates.clickThrough).toBe(0.25);
-    expect(report.data.rates.uploadCompletion).toBe(0.5);
+    expect(report.data.rates.uploadCompletion).toBe(5 / 12);
+    expect(report.data.rates.publishIntent).toBe(0.12);
+    expect(report.data.rates.shareCompletion).toBe(0.5);
     expect(report.data.rates.topTenShare).toBe(1);
     expect(report.data.topPets[0]).toEqual({
       petId: 'pet-a',
@@ -65,6 +75,8 @@ describe('product analytics reports', () => {
       clicks: 15,
     });
     expect(report.text).toContain('App loads: 100 · +25.0%');
+    expect(report.text).toContain('Publish dialog opens: 12');
+    expect(report.text).toContain('Completed pet shares / share starts: 50.0%');
   });
 
   it('queries both periods and sends a report even when all rows are empty', async () => {

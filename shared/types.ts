@@ -56,6 +56,10 @@ export interface PetUploadResponse {
   ownerToken?: string;
 }
 
+export interface PetResponse {
+  pet: PetSummary;
+}
+
 export interface CommunityConfig {
   communityEnabled: boolean;
   petLocationsEnabled: boolean;

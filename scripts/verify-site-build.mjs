@@ -9,6 +9,7 @@ const clientDirectory = path.join(rootDirectory, 'dist', 'client');
 
 const requiredFiles = [
   'index.html',
+  'pet/index.html',
   'privacy/index.html',
   'terms/index.html',
   'review/index.html',
@@ -62,6 +63,22 @@ const reviewPage = await readFile(
 );
 if (!reviewPage.includes('name="robots" content="noindex,nofollow,noarchive"')) {
   throw new Error('review/index.html must remain private from search indexes');
+}
+
+const petPage = await readFile(
+  path.join(clientDirectory, 'pet/index.html'),
+  'utf8',
+);
+for (const expected of [
+  'name="robots" content="noindex,nofollow"',
+  'property="og:image:width" content="1200"',
+  'property="og:image:height" content="630"',
+  'property="og:image:type" content="image/png"',
+  'Pet unavailable — Pet Clicker',
+]) {
+  if (!petPage.includes(expected)) {
+    throw new Error(`Pet share page is missing expected metadata: ${expected}`);
+  }
 }
 
 const ogMetadata = await sharp(

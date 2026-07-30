@@ -10,8 +10,10 @@ import {
   handleMyPet,
   handleMyPetImage,
   handlePetReport,
+  handlePetShareImage,
   handlePetMap,
   handlePetUpload,
+  handlePublicPetDetail,
   handlePublicPetImage,
   handleRandomPet,
   handleReviewImage,
@@ -27,6 +29,7 @@ import {
   recordProductEvent,
 } from './product-analytics';
 import {sendWeeklyProductReport} from './product-report';
+import {handlePetPage} from './pet-page';
 
 export {PetClicker};
 
@@ -344,6 +347,20 @@ export default {
         return await handlePublicPetImage(request, env, imageMatch[1]);
       }
 
+      const shareImageMatch = url.pathname.match(
+        /^\/api\/pets\/([0-9a-f-]+)\/share-image$/iu,
+      );
+      if (shareImageMatch && UUID_PATTERN.test(shareImageMatch[1])) {
+        return await handlePetShareImage(request, env, shareImageMatch[1]);
+      }
+
+      const petDetailMatch = url.pathname.match(
+        /^\/api\/pets\/([0-9a-f-]+)$/iu,
+      );
+      if (petDetailMatch && UUID_PATTERN.test(petDetailMatch[1])) {
+        return await handlePublicPetDetail(request, env, petDetailMatch[1]);
+      }
+
       const reportMatch = url.pathname.match(
         /^\/api\/pets\/([0-9a-f-]+)\/report$/iu,
       );
@@ -360,6 +377,13 @@ export default {
           }
         }
         return await handlePetReport(request, env, reportMatch[1]);
+      }
+
+      if (url.pathname.startsWith('/pet/')) {
+        const pageMatch = url.pathname.match(
+          /^\/pet\/([0-9a-f-]+)\/?$/iu,
+        );
+        return await handlePetPage(request, env, pageMatch?.[1] ?? null);
       }
 
       return errorResponse('Not found', 404);

@@ -4,9 +4,12 @@ const EVENT_LABELS = {
   app_loaded: 'App loads',
   map_viewed: 'Map views',
   meet_another_clicked: 'Meet another clicks',
-  share_dialog_opened: 'Share dialog opens',
+  publish_dialog_opened: 'Publish dialog opens',
   owned_pet_viewed: 'Owned pet views',
   pet_impression: 'Pet impressions',
+  pet_page_viewed: 'Shared pet page views',
+  pet_share_started: 'Pet share starts',
+  pet_share_completed: 'Pet share completions',
   pet_click_accepted: 'Accepted pet clicks',
   upload_accepted: 'Accepted uploads',
   pet_published: 'Published pets',
@@ -64,6 +67,15 @@ function totalsByEvent(rows) {
     totals[row.event] = (totals[row.event] ?? 0) + finiteCount(row.total);
   }
   return totals;
+}
+
+function mergeLegacyPublishEvents(totals) {
+  const merged = {...totals};
+  merged.publish_dialog_opened =
+    (merged.publish_dialog_opened ?? 0) +
+    (merged.share_dialog_opened ?? 0);
+  delete merged.share_dialog_opened;
+  return merged;
 }
 
 function totalsBySource(rows, event) {
@@ -147,8 +159,8 @@ export function buildProductReport({
   previousTotalsRows,
   currentPetRows,
 }) {
-  const current = totalsByEvent(currentTotalsRows);
-  const previous = totalsByEvent(previousTotalsRows);
+  const current = mergeLegacyPublishEvents(totalsByEvent(currentTotalsRows));
+  const previous = mergeLegacyPublishEvents(totalsByEvent(previousTotalsRows));
   const sources = totalsBySource(currentTotalsRows, 'pet_impression');
   const pets = topPets(currentPetRows);
   const impressions = current.pet_impression ?? 0;
@@ -160,13 +172,17 @@ export function buildProductReport({
     mapReach: rate(current.map_viewed ?? 0, current.app_loaded ?? 0),
     impressionsPerLoad: rate(impressions, current.app_loaded ?? 0),
     clickThrough: rate(current.pet_click_accepted ?? 0, impressions),
-    shareIntent: rate(
-      current.share_dialog_opened ?? 0,
+    publishIntent: rate(
+      current.publish_dialog_opened ?? 0,
       current.app_loaded ?? 0,
     ),
     uploadCompletion: rate(
       current.upload_accepted ?? 0,
-      current.share_dialog_opened ?? 0,
+      current.publish_dialog_opened ?? 0,
+    ),
+    shareCompletion: rate(
+      current.pet_share_completed ?? 0,
+      current.pet_share_started ?? 0,
     ),
     publication: rate(
       current.pet_published ?? 0,
@@ -198,8 +214,9 @@ export function buildProductReport({
         : rates.impressionsPerLoad.toFixed(2)
     }`,
     `Accepted clicks / pet impressions: ${percent(rates.clickThrough)}`,
-    `Share intent / app loads: ${percent(rates.shareIntent)}`,
-    `Accepted uploads / share opens: ${percent(rates.uploadCompletion)}`,
+    `Publish intent / app loads: ${percent(rates.publishIntent)}`,
+    `Accepted uploads / publish opens: ${percent(rates.uploadCompletion)}`,
+    `Completed pet shares / share starts: ${percent(rates.shareCompletion)}`,
     `Published pets / accepted uploads: ${percent(rates.publication)}`,
     `Top 10 pet share of impressions: ${percent(rates.topTenShare)}`,
     '',
@@ -207,6 +224,7 @@ export function buildProductReport({
     `Initial: ${integer(sources.initial ?? 0)}`,
     `Meet another: ${integer(sources.meet_another ?? 0)}`,
     `Map location: ${integer(sources.map_location ?? 0)}`,
+    `Shared link: ${integer(sources.shared_link ?? 0)}`,
     '',
     'Top pets by impressions',
     ...(pets.length
@@ -259,11 +277,14 @@ export function buildProductReport({
     `<li>Accepted clicks / pet impressions: ${escapeHtml(
       percent(rates.clickThrough),
     )}</li>` +
-    `<li>Share intent / app loads: ${escapeHtml(
-      percent(rates.shareIntent),
+    `<li>Publish intent / app loads: ${escapeHtml(
+      percent(rates.publishIntent),
     )}</li>` +
-    `<li>Accepted uploads / share opens: ${escapeHtml(
+    `<li>Accepted uploads / publish opens: ${escapeHtml(
       percent(rates.uploadCompletion),
+    )}</li>` +
+    `<li>Completed pet shares / share starts: ${escapeHtml(
+      percent(rates.shareCompletion),
     )}</li>` +
     `<li>Published pets / accepted uploads: ${escapeHtml(
       percent(rates.publication),
@@ -278,6 +299,9 @@ export function buildProductReport({
     )}</li>` +
     `<li>Map location: ${escapeHtml(
       integer(sources.map_location ?? 0),
+    )}</li>` +
+    `<li>Shared link: ${escapeHtml(
+      integer(sources.shared_link ?? 0),
     )}</li></ul>` +
     '<h2>Top pets by impressions</h2><table><thead><tr><th>Pet ID</th><th>Impressions</th><th>Clicks</th></tr></thead>' +
     `<tbody>${petRows}</tbody></table>` +

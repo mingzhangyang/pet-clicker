@@ -58,6 +58,14 @@ function PrivacyPolicy() {
           addresses, or other personal information in a photo, nickname, or
           introduction.
         </p>
+        <p>
+          Each approved profile has a public link that the submitter or another
+          visitor may share. The link is not intended for search indexing. If
+          you choose the system share control, your browser or operating system
+          sends the public link, title, and short description to the app you
+          select. That app or service may fetch and cache the public pet photo
+          to create a preview under its own terms and privacy policy.
+        </p>
 
         <h3>Optional approximate pet location</h3>
         <p>
@@ -136,11 +144,12 @@ function PrivacyPolicy() {
         <p>
           We also use Cloudflare Workers Analytics Engine to count limited
           product events, such as loading the game, reaching the map, opening
-          the sharing form, loading a public pet image, clicking a pet, and the
-          result of a submission or safety review. These events contain an
-          event type, limited context, and a count. Pet-related events may
-          include the pet&apos;s random public identifier so we can check
-          whether pets receive a reasonably fair share of displays.
+          publishing form, loading a public pet image, opening a shared pet
+          page, starting or completing use of the share control, clicking a
+          pet, and the result of a submission or safety review. These events
+          contain an event type, limited context, and a count. Pet-related
+          events may include the pet&apos;s random public identifier so we can
+          check whether pets receive a reasonably fair share of displays.
         </p>
         <p>
           Product analytics do not contain the browser&apos;s random visitor
@@ -157,7 +166,7 @@ function PrivacyPolicy() {
         <p>We use the limited data described above to:</p>
         <ul>
           <li>operate the global counter, public pet map, and live pulses;</li>
-          <li>publish, replace, and delete community pet profiles;</li>
+          <li>publish, share, replace, and delete community pet profiles;</li>
           <li>moderate uploads, investigate reports, and prevent abuse;</li>
           <li>keep the service secure, reliable, and responsive;</li>
           <li>diagnose errors and measure aggregate site performance;</li>
@@ -212,6 +221,13 @@ function PrivacyPolicy() {
           public identifier may remain until that analytics retention period
           ends. Those events do not contain the pet&apos;s photo, nickname,
           introduction, owner key, or an owner or visitor identifier.
+        </p>
+        <p>
+          When a pet is replaced, deleted, removed, or expires, Pet Clicker
+          stops serving its profile and preview image. A recipient or
+          third-party sharing service may retain a copy or cached preview that
+          it obtained while the profile was public; Pet Clicker cannot directly
+          remove copies controlled by those third parties.
         </p>
         <p>
           Pet Clicker stores the anonymous owner key and random visitor ID in

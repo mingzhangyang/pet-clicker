@@ -1,7 +1,12 @@
 import {
   CLIENT_PRODUCT_EVENTS,
   PET_IMPRESSION_SOURCES,
+  PET_SHARE_OUTCOMES,
+  PET_SHARE_SOURCES,
+  SIMPLE_CLIENT_PRODUCT_EVENTS,
   type PetImpressionSource,
+  type PetShareOutcome,
+  type PetShareSource,
   type ProductEvent,
   type ProductMetricSubmission,
 } from '../shared/product-analytics';
@@ -81,10 +86,67 @@ export function parseProductMetric(
     };
   }
 
-  if (Object.keys(value).some((key) => key !== 'event')) {
+  if (value.event === 'pet_page_viewed') {
+    if (
+      Object.keys(value).some(
+        (key) => key !== 'event' && key !== 'petId',
+      ) ||
+      typeof value.petId !== 'string' ||
+      !UUID_PATTERN.test(value.petId)
+    ) {
+      return null;
+    }
+    return {event: 'pet_page_viewed', petId: value.petId};
+  }
+
+  if (
+    value.event === 'pet_share_started' ||
+    value.event === 'pet_share_completed'
+  ) {
+    const completed = value.event === 'pet_share_completed';
+    if (
+      Object.keys(value).some(
+        (key) =>
+          key !== 'event' &&
+          key !== 'petId' &&
+          key !== 'source' &&
+          (!completed || key !== 'outcome'),
+      ) ||
+      typeof value.petId !== 'string' ||
+      !UUID_PATTERN.test(value.petId) ||
+      typeof value.source !== 'string' ||
+      !PET_SHARE_SOURCES.includes(value.source as PetShareSource) ||
+      (completed &&
+        (typeof value.outcome !== 'string' ||
+          !PET_SHARE_OUTCOMES.includes(value.outcome as PetShareOutcome)))
+    ) {
+      return null;
+    }
+    return completed
+      ? {
+          event: 'pet_share_completed',
+          petId: value.petId,
+          source: value.source as PetShareSource,
+          outcome: value.outcome as PetShareOutcome,
+        }
+      : {
+          event: 'pet_share_started',
+          petId: value.petId,
+          source: value.source as PetShareSource,
+        };
+  }
+
+  if (
+    Object.keys(value).some((key) => key !== 'event') ||
+    !SIMPLE_CLIENT_PRODUCT_EVENTS.includes(
+      value.event as (typeof SIMPLE_CLIENT_PRODUCT_EVENTS)[number],
+    )
+  ) {
     return null;
   }
-  return {event: value.event as Exclude<ProductMetricSubmission['event'], 'pet_impression'>};
+  return {
+    event: value.event as (typeof SIMPLE_CLIENT_PRODUCT_EVENTS)[number],
+  };
 }
 
 function metricsOriginAllowed(request: Request): boolean {
@@ -192,13 +254,26 @@ export async function handleProductMetric(
     );
   }
 
-  if (metric.event === 'pet_impression') {
-    recordProductEvent(env, metric.event, {
-      petId: metric.petId,
-      source: metric.source,
-    });
-  } else {
-    recordProductEvent(env, metric.event);
+  switch (metric.event) {
+    case 'pet_impression':
+    case 'pet_share_started':
+      recordProductEvent(env, metric.event, {
+        petId: metric.petId,
+        source: metric.source,
+      });
+      break;
+    case 'pet_share_completed':
+      recordProductEvent(env, metric.event, {
+        petId: metric.petId,
+        source: metric.source,
+        outcome: metric.outcome,
+      });
+      break;
+    case 'pet_page_viewed':
+      recordProductEvent(env, metric.event, {petId: metric.petId});
+      break;
+    default:
+      recordProductEvent(env, metric.event);
   }
   return new Response(null, {
     status: 204,

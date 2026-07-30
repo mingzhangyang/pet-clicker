@@ -30,14 +30,22 @@ Dataset：`pet_clicker_product_events`
 | `double1` | 固定为 `1` |
 
 客户端事件：`app_loaded`、`map_viewed`、`meet_another_clicked`、
-`share_dialog_opened`、`owned_pet_viewed`、`pet_impression`。
+`publish_dialog_opened`、`owned_pet_viewed`、`pet_impression`、
+`pet_page_viewed`、`pet_share_started`、`pet_share_completed`。
+
+`share_dialog_opened` 是 `publish_dialog_opened` 上线前使用的旧名称。周报会把两者合并，
+但新客户端不得继续发送旧事件。
 
 服务端事件：`pet_click_accepted`、`upload_accepted`、`pet_published`、
 `pet_rejected`、`pet_sent_to_review`、`report_accepted`。
 
 `pet_impression` 仅在公开宠物图片加载完成后记录，来源为 `initial`、
-`meet_another` 或 `map_location`。地图至少 50% 可见并持续一秒才记录
+`meet_another`、`map_location` 或 `shared_link`。地图至少 50% 可见并持续一秒才记录
 `map_viewed`，每次页面加载最多一次。
+
+分享事件携带公开随机 `petId` 和来源 `home` 或 `pet_page`。
+`pet_share_completed` 的结果只能是 `native` 或 `clipboard`。用户取消系统分享以及手动
+复制链接不会记录为完成，指标不得解释为收件人实际打开了链接。
 
 ## 查询
 
@@ -65,8 +73,8 @@ SUM(_sample_interval * double1)
 - Cron：`0 13 * * MON`，即每周一 13:00 UTC。
 - 收件人与发件人：`reports@petclicker.app`。
 - 范围：过去 7 天，与此前 7 天比较。
-- 内容：活动量、地图到达、分享/上传漏斗、曝光来源、点击/曝光、审核结果、Top 10
-  宠物和曝光集中度。
+- 内容：活动量、地图到达、发布/上传漏斗、宠物分享完成率、分享页访问、曝光来源、
+  点击/曝光、审核结果、Top 10 宠物和曝光集中度。
 - 指标为空时仍发送零数据报告，便于确认调度正常。
 - 任一 SQL 查询失败时不发送残缺报告，只记录结构化错误。
 

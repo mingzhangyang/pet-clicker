@@ -3,6 +3,7 @@ import type {
   ModerationQueueMessage,
   OwnedPet,
   PetMapResponse,
+  PetResponse,
   PetStatus,
   PetSummary,
   PetUploadResponse,
@@ -151,6 +152,27 @@ function petSummary(row: PetRow): PetSummary {
     expiresAt: timestampToIso(row.expires_at),
     location: rowLocation(row),
   };
+}
+
+async function publicPetRow(
+  petId: string,
+  env: Env,
+): Promise<PetRow | null> {
+  return env.COMMUNITY_DB.prepare(
+    `SELECT *
+     FROM pets
+     WHERE id = ? AND status = 'approved' AND expires_at > ?`,
+  )
+    .bind(petId, Date.now())
+    .first<PetRow>();
+}
+
+export async function publicPetSummary(
+  petId: string,
+  env: Env,
+): Promise<PetSummary | null> {
+  const pet = await publicPetRow(petId, env);
+  return pet ? petSummary(pet) : null;
 }
 
 function ownedPet(row: PetRow): OwnedPet {
@@ -754,6 +776,87 @@ export async function handlePublicPetImage(
     return jsonError('Pet not found', 404);
   }
   return r2ImageResponse(await env.PET_IMAGES.get(pet.image_key), true);
+}
+
+export async function handlePublicPetDetail(
+  request: Request,
+  env: Env,
+  petId: string,
+): Promise<Response> {
+  const unavailable = requireCommunity(env);
+  if (unavailable) return unavailable;
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return methodNotAllowed('GET, HEAD');
+  }
+
+  const pet = await publicPetSummary(petId, env);
+  if (!pet) {
+    return jsonError('Pet not found', 404);
+  }
+  const response: PetResponse = {pet};
+  const headers = {
+    'Cache-Control': 'no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+  };
+  return request.method === 'HEAD'
+    ? new Response(null, {headers})
+    : Response.json(response, {headers});
+}
+
+export async function handlePetShareImage(
+  request: Request,
+  env: Env,
+  petId: string,
+): Promise<Response> {
+  const unavailable = requireCommunity(env);
+  if (unavailable) return unavailable;
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return methodNotAllowed('GET, HEAD');
+  }
+
+  const pet = await publicPetRow(petId, env);
+  if (!pet) {
+    return jsonError('Pet not found', 404);
+  }
+  if (request.method === 'HEAD') {
+    if (!(await env.PET_IMAGES.head(pet.image_key))) {
+      return jsonError('Image not found', 404);
+    }
+    return new Response(null, {
+      headers: {
+        'Cache-Control': 'no-store',
+        'Content-Type': 'image/jpeg',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  const object = await env.PET_IMAGES.get(pet.image_key);
+  if (!object) {
+    return jsonError('Image not found', 404);
+  }
+
+  const transformed = await env.IMAGES.input(object.body)
+    .transform({
+      width: 1_200,
+      height: 630,
+      fit: 'pad',
+      background: '#020617',
+    })
+    .output({
+      format: 'image/jpeg',
+      quality: 85,
+      background: '#020617',
+      anim: false,
+    });
+
+  return new Response(transformed.image(), {
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Type': transformed.contentType(),
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
 }
 
 export async function incrementPetCount(

@@ -83,6 +83,13 @@ function TermsOfUse() {
           except for limited backups or legal obligations.
         </p>
         <p>
+          Approved pet profiles receive a public link. You and other visitors
+          may share that link while the profile remains public. Replacing,
+          deleting, removing, or expiring a pet disables its Pet Clicker link,
+          but third-party recipients or services may retain copies or cached
+          previews obtained while it was public.
+        </p>
+        <p>
           Submit only genuine pet or animal content suitable for a friendly,
           all-ages audience. Do not submit people as the primary subject,
           sexual or graphic content, hate, harassment, illegal content,

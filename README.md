@@ -36,7 +36,10 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
    拒绝并删除图片，不确定内容进入人工审核。
 4. 人工审核邮件只包含一次性链接。令牌放在 URL fragment 中，不进入普通 HTTP
    请求日志；链接七天过期，决策后立即失效。
-5. 公开宠物在 90 天后过期。提交者也可随时使用浏览器里的匿名密钥删除全部相关数据。
+5. 审核通过的宠物拥有不被搜索引擎收录的公开分享页；主人或访客可以通过系统分享面板
+   或复制链接发送给他人。
+6. 公开宠物在 90 天后过期。提交者也可随时使用浏览器里的匿名密钥删除全部相关数据；
+   替换、删除、移除或过期后，旧分享链接不再显示宠物资料。
 
 一个匿名所有者同一时间最多有一个公开宠物和一个待审替换版本。替换版本通过审核前，
 旧宠物继续公开；新版本批准后旧图片才会被移除。
@@ -175,12 +178,15 @@ npm run deploy
 - `GET /api/pets/random?exclude=<id>&location=<id>`：随机返回未过期的公开宠物，
   可按公开城市筛选。
 - `GET /api/pets/map`：返回已发布宠物按公开城市聚合的地图数据。
+- `GET /api/pets/:id`：返回一只未过期公开宠物的资料。
 - `GET /api/pets/:id/image`：返回公开宠物的 WebP 图片。
+- `GET /api/pets/:id/share-image`：返回用于社交预览的 1200×630 JPEG。
 - `POST /api/pets`：multipart 上传；需要 Turnstile，可携带匿名 owner bearer token
   替换已有宠物。
 - `GET|DELETE /api/my-pet`：使用 owner bearer token 查看状态或永久删除。
 - `GET /api/my-pet/image`：使用 owner bearer token读取自己的待审或公开图片。
 - `POST /api/pets/:id/report`：举报公开宠物，需要 Turnstile。
+- `GET /pet/:id/`：宠物专属互动与分享页面，使用动态 Open Graph 元数据并禁止搜索收录。
 - `/api/review/*`：一次性人工审核会话、私有图片和决策接口。
 
 分享宠物时可选择城市级位置：精确浏览器坐标不会离开设备，D1 只保存规范化城市及城市点。

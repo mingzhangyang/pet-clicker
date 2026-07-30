@@ -28,44 +28,26 @@ import type {
   PetMapResponse,
   PetSummary,
   PetUploadResponse,
-  PublicPetLocation,
   StreamData,
 } from '../shared/types';
-import type {
-  PetImpressionSource,
-  ProductMetricSubmission,
-} from '../shared/product-analytics';
+import type {PetImpressionSource} from '../shared/product-analytics';
 import Brand from './components/Brand';
 import WorldMap from './components/Map';
 import PetReportDialog from './components/PetReportDialog';
+import PetShareButton from './components/PetShareButton';
 import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
+import usePetSound from './hooks/usePetSound';
+import {
+  isPetSummary,
+  isPublicPetLocation,
+  isRecord,
+} from './lib/pet-guards';
+import {recordProductMetric} from './lib/product-metrics';
+import {browserVisitorId} from './lib/visitor';
 import type {MapEvent} from './types';
 
 const OWNER_TOKEN_KEY = 'pet-clicker-owner-token';
-const VISITOR_ID_KEY = 'pet-clicker-visitor-id';
-const PET_SOUND_COOLDOWN_MS = 70;
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function browserVisitorId(): string {
-  try {
-    const stored = localStorage.getItem(VISITOR_ID_KEY);
-    if (stored && UUID_PATTERN.test(stored)) {
-      return stored;
-    }
-  } catch {
-    // A per-page ID still provides a useful soft limit without browser storage.
-  }
-
-  const visitorId = crypto.randomUUID();
-  try {
-    localStorage.setItem(VISITOR_ID_KEY, visitorId);
-  } catch {
-    // The in-memory value remains stable for this page.
-  }
-  return visitorId;
-}
 
 function storedOwnerToken(): string | null {
   try {
@@ -81,19 +63,6 @@ function forgetOwnerToken(): void {
   } catch {
     // The in-memory owner state can still be cleared.
   }
-}
-
-function recordProductMetric(metric: ProductMetricSubmission): void {
-  void fetch('/api/metrics', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(metric),
-    keepalive: true,
-  }).catch(() => undefined);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 function isStreamData(value: unknown): value is StreamData {
@@ -120,33 +89,6 @@ function isClickResponse(value: unknown): value is ClickResponse {
     value.success === true &&
     typeof value.globalClicks === 'number' &&
     Number.isFinite(value.globalClicks)
-  );
-}
-
-function isPublicPetLocation(value: unknown): value is PublicPetLocation {
-  return (
-    isRecord(value) &&
-    typeof value.id === 'string' &&
-    typeof value.label === 'string' &&
-    typeof value.city === 'string' &&
-    (value.region === null || typeof value.region === 'string') &&
-    typeof value.countryCode === 'string' &&
-    typeof value.lat === 'number' &&
-    Number.isFinite(value.lat) &&
-    typeof value.lng === 'number' &&
-    Number.isFinite(value.lng)
-  );
-}
-
-function isPetSummary(value: unknown): value is PetSummary {
-  return (
-    isRecord(value) &&
-    typeof value.id === 'string' &&
-    typeof value.nickname === 'string' &&
-    typeof value.bio === 'string' &&
-    typeof value.imageUrl === 'string' &&
-    typeof value.petCount === 'number' &&
-    (value.location === null || isPublicPetLocation(value.location))
   );
 }
 
@@ -224,11 +166,10 @@ export default function App() {
   const [publicPetImpressionKey, setPublicPetImpressionKey] = useState('');
   const prefersReducedMotion = useReducedMotion();
   const ownedImageUrlRef = useRef<string | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const lastPetSoundAtRef = useRef(0);
   const recordedImpressionRef = useRef('');
   const mapSectionRef = useRef<HTMLElement | null>(null);
   const mapViewedRef = useRef(false);
+  const triggerSound = usePetSound(soundEnabled);
 
   const displayLocation = useRef({
     lat: (Math.random() - 0.5) * 80,
@@ -377,9 +318,6 @@ export default function App() {
     return () => {
       if (ownedImageUrlRef.current) {
         URL.revokeObjectURL(ownedImageUrlRef.current);
-      }
-      if (audioContextRef.current) {
-        void audioContextRef.current.close();
       }
     };
   }, []);
@@ -543,78 +481,6 @@ export default function App() {
     return () => window.clearTimeout(timeout);
   }, [floatingTexts]);
 
-  const triggerSound = useCallback((kind: 'pet' | 'milestone') => {
-    if (!soundEnabled) {
-      return;
-    }
-
-    const now = performance.now();
-    if (
-      kind === 'pet' &&
-      now - lastPetSoundAtRef.current < PET_SOUND_COOLDOWN_MS
-    ) {
-      return;
-    }
-    lastPetSoundAtRef.current = now;
-
-    try {
-      const context = audioContextRef.current ?? new AudioContext();
-      audioContextRef.current = context;
-
-      const play = () => {
-        const start = context.currentTime;
-        const notes =
-          kind === 'milestone'
-            ? [
-                {frequency: 523.25, offset: 0},
-                {frequency: 659.25, offset: 0.07},
-                {frequency: 783.99, offset: 0.14},
-              ]
-            : [
-                {
-                  frequency: 280 + Math.random() * 70,
-                  offset: 0,
-                },
-              ];
-
-        for (const note of notes) {
-          const noteStart = start + note.offset;
-          const duration = kind === 'milestone' ? 0.18 : 0.13;
-          const oscillator = context.createOscillator();
-          const gain = context.createGain();
-
-          oscillator.type = kind === 'milestone' ? 'sine' : 'triangle';
-          oscillator.frequency.setValueAtTime(note.frequency, noteStart);
-          oscillator.frequency.exponentialRampToValueAtTime(
-            note.frequency * (kind === 'milestone' ? 1.04 : 1.35),
-            noteStart + duration,
-          );
-          gain.gain.setValueAtTime(0.0001, noteStart);
-          gain.gain.exponentialRampToValueAtTime(
-            kind === 'milestone' ? 0.075 : 0.055,
-            noteStart + 0.01,
-          );
-          gain.gain.exponentialRampToValueAtTime(
-            0.0001,
-            noteStart + duration,
-          );
-
-          oscillator.connect(gain).connect(context.destination);
-          oscillator.start(noteStart);
-          oscillator.stop(noteStart + duration + 0.02);
-        }
-      };
-
-      if (context.state === 'suspended') {
-        void context.resume().then(play).catch(() => undefined);
-      } else {
-        play();
-      }
-    } catch (error) {
-      console.warn('Audio error', error);
-    }
-  }, [soundEnabled]);
-
   const visiblePet = showOwnedPet ? ownedPet : publicPet;
   const visibleImage = showOwnedPet ? ownedImageUrl : publicPet?.imageUrl ?? null;
   const clickablePetId = showOwnedPet
@@ -752,7 +618,7 @@ export default function App() {
     setShowOwnedPet(true);
     setCommunityMessage(
       ownerKeySaved
-        ? 'Your pet was submitted for safety review.'
+        ? 'Your pet was submitted for safety review. Once approved, you can share its public link.'
         : 'Your pet was submitted, but this browser could not save its owner key.',
     );
     if (token) {
@@ -922,13 +788,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    recordProductMetric({event: 'share_dialog_opened'});
+                    recordProductMetric({event: 'publish_dialog_opened'});
                     setUploadOpen(true);
                   }}
                   className="flex items-center gap-2 rounded-full bg-pink-500 px-4 py-2 text-sm font-black text-white transition hover:bg-pink-400"
                 >
                   <ImagePlus className="h-4 w-4" />
-                  {ownerToken ? 'Replace my pet' : 'Share my pet'}
+                  {ownerToken ? 'Replace my pet' : 'Publish my pet'}
                 </button>
               </>
             )}
@@ -940,6 +806,9 @@ export default function App() {
               >
                 {showOwnedPet ? 'Show community pet' : 'View my pet'}
               </button>
+            )}
+            {visiblePet && clickablePetId && (
+              <PetShareButton pet={visiblePet} source="home" />
             )}
             {!showOwnedPet && publicPet && (
               <button

@@ -5,8 +5,8 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
 公开界面支持 English / 中文切换；语言、声音和本机 Level/Affection 进度只保存在当前
 浏览器的 `localStorage` 中。
 
-正式域名为 `https://petclicker.app`，运营者为
-[Orangely](https://orangely.xyz/)，隐私与内容处理邮箱为
+正式域名为 `https://petclicker.app`，由 Lingming 以
+[Orangely](https://orangely.xyz/) 品牌运营，隐私与内容处理邮箱为
 `privacy@petclicker.app`。
 
 ## 架构

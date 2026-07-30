@@ -11,7 +11,7 @@ export default function SiteFooter() {
             href="https://orangely.xyz/"
             className="font-semibold text-slate-200 underline decoration-slate-600 underline-offset-4 transition-colors hover:text-pink-300"
           >
-            Orangely
+            {t('footer.brand')}
           </a>
           .
         </p>

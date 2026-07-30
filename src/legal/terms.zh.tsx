@@ -6,7 +6,8 @@ export default function TermsOfUseZh() {
         <p>
           访问 petclicker.app 即表示你同意本使用条款及我们的{' '}
           <a href="/privacy/">隐私政策</a>。服务由{' '}
-          <a href="https://orangely.xyz/">Orangely</a> 运营；若不同意，请不要使用。
+          Lingming 运营；Lingming 以{' '}
+          <a href="https://orangely.xyz/">Orangely</a> 品牌发布独立项目。若不同意，请不要使用。
         </p>
       </section>
 
@@ -46,7 +47,7 @@ export default function TermsOfUseZh() {
       <section>
         <h2>宠物投稿</h2>
         <p>
-          投稿照片、昵称或介绍时，你声明自己拥有内容或有权公开分享。你保留内容所有权，并授予 Orangely
+          投稿照片、昵称或介绍时，你声明自己拥有内容或有权公开分享。你保留内容所有权，并授予 Pet Clicker 运营者
           全球、非独占、免版税的许可，仅在运营和推广 Pet Clicker 所需范围内托管、转换、审核、展示和分发内容。
           删除后许可终止，但必要备份或法律义务除外。
         </p>
@@ -70,7 +71,7 @@ export default function TermsOfUseZh() {
       <section>
         <h2>所有权与第三方材料</h2>
         <p>
-          Pet Clicker 的原创设计、代码、品牌和文字由 Orangely 或贡献者拥有，除法律或项目许可允许外不得复制发布。
+          Pet Clicker 的原创设计、代码、品牌和文字由 Pet Clicker 运营者或贡献者拥有，除法律或项目许可允许外不得复制发布。
           开源软件及地理数据受各自许可约束；地图边界来自 Natural Earth/world-atlas，城市数据来自 GeoNames。
           详见<a href="/third-party-notices.txt">第三方声明</a>。
         </p>
@@ -80,7 +81,7 @@ export default function TermsOfUseZh() {
         <h2>可用性、免责声明与联系</h2>
         <p>
           在法律允许的最大范围内，服务按“现状”和“可用状态”提供，不保证不中断、准确、适合特定目的或永久保存进度。
-          Orangely 不对因使用或无法使用服务造成的间接、附带、特殊、后果性或惩罚性损失负责；
+          Pet Clicker 运营者不对因使用或无法使用服务造成的间接、附带、特殊、后果性或惩罚性损失负责；
           本条不排除法律不得排除的权利或责任。
         </p>
         <p>

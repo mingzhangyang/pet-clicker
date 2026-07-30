@@ -24,9 +24,9 @@ function PrivacyPolicy() {
       <section>
         <h2>Who operates Pet Clicker</h2>
         <p>
-          Pet Clicker is operated by{' '}
-          <a href="https://orangely.xyz/">Orangely</a> (“we”, “us”, or “our”),
-          an independent web project. For privacy questions or requests, email{' '}
+          Pet Clicker is operated by Lingming, an independent creator publishing
+          projects under <a href="https://orangely.xyz/">Orangely</a> (“we”, “us”,
+          or “our”). For privacy questions or requests, email{' '}
           <a href="mailto:privacy@petclicker.app">
             privacy@petclicker.app
           </a>

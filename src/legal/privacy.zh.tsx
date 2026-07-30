@@ -4,9 +4,9 @@ export default function PrivacyPolicyZh() {
       <section>
         <h2>运营者与联系方式</h2>
         <p>
-          Pet Clicker 由独立网络项目{' '}
+          Pet Clicker 由 Lingming 运营；Lingming 以{' '}
           <a href="https://orangely.xyz/">Orangely</a>{' '}
-          运营。如有隐私问题、内容删除或权利请求，请发送邮件至{' '}
+          品牌发布独立网络项目。如有隐私问题、内容删除或权利请求，请发送邮件至{' '}
           <a href="mailto:privacy@petclicker.app">privacy@petclicker.app</a>。
         </p>
       </section>

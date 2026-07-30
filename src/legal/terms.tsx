@@ -25,8 +25,9 @@ function TermsOfUse() {
         <h2>Agreement</h2>
         <p>
           These Terms of Use apply when you access Pet Clicker at
-          petclicker.app. The service is operated by{' '}
-          <a href="https://orangely.xyz/">Orangely</a>. By using the game, you
+          petclicker.app. The service is operated by Lingming, an independent
+          creator publishing projects under <a href="https://orangely.xyz/">Orangely</a>.
+          By using the game, you
           agree to these terms and our <a href="/privacy/">Privacy Policy</a>.
           If you do not agree, please do not use the service.
         </p>
@@ -87,7 +88,7 @@ function TermsOfUse() {
         <p>
           When you submit a photo, nickname, or introduction, you represent
           that you own it or have permission to share it publicly. You keep
-          ownership of your content and grant Orangely a worldwide,
+          ownership of your content and grant the Pet Clicker operator a worldwide,
           non-exclusive, royalty-free license to host, transform, moderate,
           display, and distribute it only as needed to operate and promote the
           Pet Clicker service. This license ends when the content is deleted,
@@ -131,7 +132,7 @@ function TermsOfUse() {
         <h2>Ownership and third-party materials</h2>
         <p>
           Pet Clicker&apos;s original design, code, branding, and written
-          content are owned by Orangely or its contributors and may not be
+          content are owned by the Pet Clicker operator or its contributors and may not be
           copied or republished except as allowed by applicable law or the
           project&apos;s stated license.
         </p>
@@ -152,7 +153,7 @@ function TermsOfUse() {
           extent allowed by law.
         </p>
         <p>
-          To the fullest extent allowed by applicable law, Orangely will not be
+          To the fullest extent allowed by applicable law, the Pet Clicker operator will not be
           liable for indirect, incidental, special, consequential, or
           exemplary losses arising from your use of or inability to use Pet
           Clicker. Nothing in these terms excludes rights or liability that

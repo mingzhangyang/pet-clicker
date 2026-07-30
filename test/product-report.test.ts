@@ -44,6 +44,28 @@ describe('product analytics reports', () => {
         {event: 'pet_click_accepted', source: '', outcome: '', total: 25},
         {event: 'share_dialog_opened', source: '', outcome: '', total: 10},
         {event: 'publish_dialog_opened', source: '', outcome: '', total: 2},
+        {event: 'first_pet_interaction', source: '', outcome: '', total: 60},
+        {event: 'level_completed', source: '', outcome: '', total: 12},
+        {event: 'empty_state_viewed', source: '', outcome: '', total: 20},
+        {
+          event: 'empty_state_publish_clicked',
+          source: '',
+          outcome: '',
+          total: 5,
+        },
+        {event: 'publish_form_started', source: '', outcome: '', total: 9},
+        {
+          event: 'publish_form_submit_attempted',
+          source: '',
+          outcome: '',
+          total: 6,
+        },
+        {
+          event: 'publish_form_failed',
+          source: '',
+          outcome: 'validation',
+          total: 3,
+        },
         {event: 'pet_share_started', source: 'home', outcome: '', total: 8},
         {
           event: 'pet_share_completed',
@@ -65,7 +87,12 @@ describe('product analytics reports', () => {
 
     expect(report.data.rates.mapReach).toBe(0.4);
     expect(report.data.rates.clickThrough).toBe(0.25);
-    expect(report.data.rates.uploadCompletion).toBe(5 / 12);
+    expect(report.data.rates.firstInteraction).toBe(0.6);
+    expect(report.data.rates.levelsPerFirstInteraction).toBe(0.2);
+    expect(report.data.rates.emptyStatePublish).toBe(0.25);
+    expect(report.data.rates.formStart).toBe(9 / 12);
+    expect(report.data.rates.formSubmit).toBe(6 / 9);
+    expect(report.data.rates.uploadCompletion).toBe(5 / 6);
     expect(report.data.rates.publishIntent).toBe(0.12);
     expect(report.data.rates.shareCompletion).toBe(0.5);
     expect(report.data.rates.topTenShare).toBe(1);
@@ -77,6 +104,7 @@ describe('product analytics reports', () => {
     expect(report.text).toContain('App loads: 100 · +25.0%');
     expect(report.text).toContain('Publish dialog opens: 12');
     expect(report.text).toContain('Completed pet shares / share starts: 50.0%');
+    expect(report.text).toContain('Validation: 3');
   });
 
   it('queries both periods and sends a report even when all rows are empty', async () => {

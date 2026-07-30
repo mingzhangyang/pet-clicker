@@ -6,6 +6,13 @@ const EVENT_LABELS = {
   meet_another_clicked: 'Meet another clicks',
   publish_dialog_opened: 'Publish dialog opens',
   owned_pet_viewed: 'Owned pet views',
+  first_pet_interaction: 'First pet interactions',
+  level_completed: 'Levels completed',
+  empty_state_viewed: 'Empty-state views',
+  empty_state_publish_clicked: 'Empty-state publish clicks',
+  publish_form_started: 'Publish forms started',
+  publish_form_submit_attempted: 'Publish submit attempts',
+  publish_form_failed: 'Publish form failures',
   pet_impression: 'Pet impressions',
   pet_page_viewed: 'Shared pet page views',
   pet_share_started: 'Pet share starts',
@@ -88,6 +95,16 @@ function totalsBySource(rows, event) {
   return totals;
 }
 
+function totalsByOutcome(rows, event) {
+  const totals = {};
+  for (const row of rows) {
+    if (!row || row.event !== event || typeof row.outcome !== 'string') continue;
+    const outcome = row.outcome || 'unspecified';
+    totals[outcome] = (totals[outcome] ?? 0) + finiteCount(row.total);
+  }
+  return totals;
+}
+
 function topPets(rows) {
   const pets = new Map();
   for (const row of rows) {
@@ -162,6 +179,10 @@ export function buildProductReport({
   const current = mergeLegacyPublishEvents(totalsByEvent(currentTotalsRows));
   const previous = mergeLegacyPublishEvents(totalsByEvent(previousTotalsRows));
   const sources = totalsBySource(currentTotalsRows, 'pet_impression');
+  const publishFailures = totalsByOutcome(
+    currentTotalsRows,
+    'publish_form_failed',
+  );
   const pets = topPets(currentPetRows);
   const impressions = current.pet_impression ?? 0;
   const topTenImpressions = pets.reduce(
@@ -170,6 +191,18 @@ export function buildProductReport({
   );
   const rates = {
     mapReach: rate(current.map_viewed ?? 0, current.app_loaded ?? 0),
+    firstInteraction: rate(
+      current.first_pet_interaction ?? 0,
+      current.app_loaded ?? 0,
+    ),
+    levelsPerFirstInteraction: rate(
+      current.level_completed ?? 0,
+      current.first_pet_interaction ?? 0,
+    ),
+    emptyStatePublish: rate(
+      current.empty_state_publish_clicked ?? 0,
+      current.empty_state_viewed ?? 0,
+    ),
     impressionsPerLoad: rate(impressions, current.app_loaded ?? 0),
     clickThrough: rate(current.pet_click_accepted ?? 0, impressions),
     publishIntent: rate(
@@ -178,7 +211,15 @@ export function buildProductReport({
     ),
     uploadCompletion: rate(
       current.upload_accepted ?? 0,
+      current.publish_form_submit_attempted ?? 0,
+    ),
+    formStart: rate(
+      current.publish_form_started ?? 0,
       current.publish_dialog_opened ?? 0,
+    ),
+    formSubmit: rate(
+      current.publish_form_submit_attempted ?? 0,
+      current.publish_form_started ?? 0,
     ),
     shareCompletion: rate(
       current.pet_share_completed ?? 0,
@@ -207,6 +248,13 @@ export function buildProductReport({
     ),
     '',
     'Funnel and quality signals',
+    `First interactions / app loads: ${percent(rates.firstInteraction)}`,
+    `Levels completed / first interactions: ${percent(
+      rates.levelsPerFirstInteraction,
+    )}`,
+    `Empty-state publish clicks / empty-state views: ${percent(
+      rates.emptyStatePublish,
+    )}`,
     `Map reach: ${percent(rates.mapReach)}`,
     `Pet impressions per app load: ${
       rates.impressionsPerLoad === null
@@ -215,10 +263,19 @@ export function buildProductReport({
     }`,
     `Accepted clicks / pet impressions: ${percent(rates.clickThrough)}`,
     `Publish intent / app loads: ${percent(rates.publishIntent)}`,
-    `Accepted uploads / publish opens: ${percent(rates.uploadCompletion)}`,
+    `Publish form starts / publish opens: ${percent(rates.formStart)}`,
+    `Publish submit attempts / form starts: ${percent(rates.formSubmit)}`,
+    `Accepted uploads / submit attempts: ${percent(rates.uploadCompletion)}`,
     `Completed pet shares / share starts: ${percent(rates.shareCompletion)}`,
     `Published pets / accepted uploads: ${percent(rates.publication)}`,
     `Top 10 pet share of impressions: ${percent(rates.topTenShare)}`,
+    '',
+    'Publish form failure outcomes',
+    `Validation: ${integer(publishFailures.validation ?? 0)}`,
+    `Turnstile: ${integer(publishFailures.turnstile ?? 0)}`,
+    `Rate limited: ${integer(publishFailures.rate_limited ?? 0)}`,
+    `Network: ${integer(publishFailures.network ?? 0)}`,
+    `Server: ${integer(publishFailures.server ?? 0)}`,
     '',
     'Pet impression sources',
     `Initial: ${integer(sources.initial ?? 0)}`,
@@ -268,6 +325,15 @@ export function buildProductReport({
     '<h2>Activity</h2><table><thead><tr><th>Metric</th><th>Current</th><th>WoW</th></tr></thead>' +
     `<tbody>${activityRows}</tbody></table>` +
     '<h2>Funnel and quality signals</h2><ul>' +
+    `<li>First interactions / app loads: ${escapeHtml(
+      percent(rates.firstInteraction),
+    )}</li>` +
+    `<li>Levels completed / first interactions: ${escapeHtml(
+      percent(rates.levelsPerFirstInteraction),
+    )}</li>` +
+    `<li>Empty-state publish clicks / empty-state views: ${escapeHtml(
+      percent(rates.emptyStatePublish),
+    )}</li>` +
     `<li>Map reach: ${escapeHtml(percent(rates.mapReach))}</li>` +
     `<li>Pet impressions per app load: ${escapeHtml(
       rates.impressionsPerLoad === null
@@ -280,7 +346,13 @@ export function buildProductReport({
     `<li>Publish intent / app loads: ${escapeHtml(
       percent(rates.publishIntent),
     )}</li>` +
-    `<li>Accepted uploads / publish opens: ${escapeHtml(
+    `<li>Publish form starts / publish opens: ${escapeHtml(
+      percent(rates.formStart),
+    )}</li>` +
+    `<li>Publish submit attempts / form starts: ${escapeHtml(
+      percent(rates.formSubmit),
+    )}</li>` +
+    `<li>Accepted uploads / submit attempts: ${escapeHtml(
       percent(rates.uploadCompletion),
     )}</li>` +
     `<li>Completed pet shares / share starts: ${escapeHtml(
@@ -292,6 +364,12 @@ export function buildProductReport({
     `<li>Top 10 pet share of impressions: ${escapeHtml(
       percent(rates.topTenShare),
     )}</li></ul>` +
+    '<h2>Publish form failure outcomes</h2><ul>' +
+    `<li>Validation: ${escapeHtml(integer(publishFailures.validation ?? 0))}</li>` +
+    `<li>Turnstile: ${escapeHtml(integer(publishFailures.turnstile ?? 0))}</li>` +
+    `<li>Rate limited: ${escapeHtml(integer(publishFailures.rate_limited ?? 0))}</li>` +
+    `<li>Network: ${escapeHtml(integer(publishFailures.network ?? 0))}</li>` +
+    `<li>Server: ${escapeHtml(integer(publishFailures.server ?? 0))}</li></ul>` +
     '<h2>Pet impression sources</h2><ul>' +
     `<li>Initial: ${escapeHtml(integer(sources.initial ?? 0))}</li>` +
     `<li>Meet another: ${escapeHtml(
@@ -319,6 +397,7 @@ export function buildProductReport({
       current,
       previous,
       sources,
+      publishFailures,
       rates,
       topPets: pets,
     },

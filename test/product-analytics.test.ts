@@ -51,6 +51,15 @@ describe('product analytics event schema', () => {
     });
     expect(
       parseProductMetric({
+        event: 'publish_form_failed',
+        outcome: 'rate_limited',
+      }),
+    ).toEqual({
+      event: 'publish_form_failed',
+      outcome: 'rate_limited',
+    });
+    expect(
+      parseProductMetric({
         event: 'pet_page_viewed',
         petId: '659407d6-a2d6-44b6-bf86-86d86b8c8161',
       }),
@@ -86,6 +95,12 @@ describe('product analytics event schema', () => {
       parseProductMetric({
         event: 'app_loaded',
         visitorId: crypto.randomUUID(),
+      }),
+    ).toBeNull();
+    expect(
+      parseProductMetric({
+        event: 'publish_form_failed',
+        outcome: 'timeout',
       }),
     ).toBeNull();
     expect(

@@ -3,6 +3,8 @@ import {Check, Copy, Share2, X} from 'lucide-react';
 import type {PetSummary} from '../../shared/types';
 import type {PetShareSource} from '../../shared/product-analytics';
 import {recordProductMetric} from '../lib/product-metrics';
+import {useI18n} from '../lib/i18n';
+import AppDialog from './AppDialog';
 
 interface PetShareButtonProps {
   pet: PetSummary;
@@ -24,6 +26,7 @@ export default function PetShareButton({
   source,
   className,
 }: PetShareButtonProps) {
+  const {t} = useI18n();
   const [status, setStatus] = useState('');
   const [manualUrl, setManualUrl] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -53,10 +56,10 @@ export default function PetShareButton({
     try {
       await navigator.clipboard.writeText(url);
       complete('clipboard');
-      setStatus('Link copied.');
+      setStatus(t('share.copied'));
     } catch {
       setManualUrl(url);
-      setStatus('Copy the link from the dialog.');
+      setStatus(t('share.manual'));
     }
   };
 
@@ -77,7 +80,7 @@ export default function PetShareButton({
           url,
         });
         complete('native');
-        setStatus('Shared.');
+        setStatus(t('share.shared'));
         return;
       } catch (error) {
         if (isShareCanceled(error)) return;
@@ -94,12 +97,13 @@ export default function PetShareButton({
           type="button"
           onClick={() => void handleShare()}
           className={
-            className ??
-            'flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-slate-300 transition hover:bg-sky-500/10 hover:text-sky-200'
+            className
+              ? `min-h-11 ${className}`
+              : 'flex min-h-11 items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-slate-300 transition hover:bg-sky-500/10 hover:text-sky-200'
           }
         >
           <Share2 className="h-4 w-4" />
-          Share this pet
+          {t('game.share')}
         </button>
         {status && (
           <span className="mt-1 text-xs font-semibold text-sky-200" role="status">
@@ -108,29 +112,28 @@ export default function PetShareButton({
         )}
       </span>
 
-      {manualUrl && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="manual-share-title"
-        >
-          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-slate-900 p-6 shadow-2xl">
+      <AppDialog
+        open={manualUrl !== null}
+        onClose={() => setManualUrl(null)}
+        title={t('share.title')}
+        className="w-full max-w-md"
+      >
+        {manualUrl && (
+          <section className="dialog-panel">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 id="manual-share-title" className="text-xl font-black text-white">
-                  Copy this pet&apos;s link
+                <h2 className="text-xl font-black text-white">
+                  {t('share.title')}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-slate-400">
-                  Your browser could not copy automatically. Select the link
-                  below and copy it manually.
+                  {t('share.description')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setManualUrl(null)}
-                className="rounded-full p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
-                aria-label="Close share dialog"
+                className="icon-control"
+                aria-label={t('share.close')}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -141,7 +144,8 @@ export default function PetShareButton({
               value={manualUrl}
               onFocus={(event) => event.currentTarget.select()}
               className="mt-5 w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-200 outline-none focus:border-sky-400"
-              aria-label="Pet share link"
+              aria-label={t('share.link')}
+              data-dialog-autofocus
             />
             <div className="mt-4 flex justify-end gap-3">
               <button
@@ -150,23 +154,23 @@ export default function PetShareButton({
                   inputRef.current?.focus();
                   inputRef.current?.select();
                 }}
-                className="flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-sm font-bold text-slate-200 hover:bg-slate-800"
+                className="button-secondary"
               >
                 <Copy className="h-4 w-4" />
-                Select link
+                {t('share.select')}
               </button>
               <button
                 type="button"
                 onClick={() => setManualUrl(null)}
-                className="flex items-center gap-2 rounded-full bg-sky-500 px-4 py-2 text-sm font-black text-slate-950 hover:bg-sky-400"
+                className="button-primary bg-sky-400 text-slate-950 hover:bg-sky-300"
               >
                 <Check className="h-4 w-4" />
-                Done
+                {t('share.done')}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </section>
+        )}
+      </AppDialog>
     </>
   );
 }

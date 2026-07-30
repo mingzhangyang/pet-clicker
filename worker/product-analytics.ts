@@ -3,12 +3,14 @@ import {
   PET_IMPRESSION_SOURCES,
   PET_SHARE_OUTCOMES,
   PET_SHARE_SOURCES,
+  PUBLISH_FORM_FAILURE_OUTCOMES,
   SIMPLE_CLIENT_PRODUCT_EVENTS,
   type PetImpressionSource,
   type PetShareOutcome,
   type PetShareSource,
   type ProductEvent,
   type ProductMetricSubmission,
+  type PublishFormFailureOutcome,
 } from '../shared/product-analytics';
 
 const GLOBAL_INDEX = 'global';
@@ -63,6 +65,24 @@ export function parseProductMetric(
     )
   ) {
     return null;
+  }
+
+  if (value.event === 'publish_form_failed') {
+    if (
+      Object.keys(value).some(
+        (key) => key !== 'event' && key !== 'outcome',
+      ) ||
+      typeof value.outcome !== 'string' ||
+      !PUBLISH_FORM_FAILURE_OUTCOMES.includes(
+        value.outcome as PublishFormFailureOutcome,
+      )
+    ) {
+      return null;
+    }
+    return {
+      event: 'publish_form_failed',
+      outcome: value.outcome as PublishFormFailureOutcome,
+    };
   }
 
   if (value.event === 'pet_impression') {
@@ -271,6 +291,9 @@ export async function handleProductMetric(
       break;
     case 'pet_page_viewed':
       recordProductEvent(env, metric.event, {petId: metric.petId});
+      break;
+    case 'publish_form_failed':
+      recordProductEvent(env, metric.event, {outcome: metric.outcome});
       break;
     default:
       recordProductEvent(env, metric.event);

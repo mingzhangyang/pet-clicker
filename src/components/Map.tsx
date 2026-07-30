@@ -10,6 +10,7 @@ import type {
 } from 'topojson-specification';
 import type {MapEvent} from '../types';
 import type {PetMapLocation} from '../../shared/types';
+import {useI18n} from '../lib/i18n';
 
 interface WorldMapProps {
   events: MapEvent[];
@@ -52,6 +53,7 @@ export default function WorldMap({
   selectedLocationId,
   onSelectLocation,
 }: WorldMapProps) {
+  const {t, formatNumber} = useI18n();
   const [geographies, setGeographies] = useState<Feature<Geometry>[]>([]);
   const [failed, setFailed] = useState(false);
 
@@ -90,27 +92,31 @@ export default function WorldMap({
     <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-slate-800/50 shadow-xl">
       <div className="relative">
         <div className="absolute left-4 top-4 z-10 rounded-full border border-white/10 bg-slate-950/75 px-3 py-1.5 text-sm font-bold text-slate-200 backdrop-blur">
-          Pets around the world
+          {t('map.title')}
         </div>
         <p className="sr-only">
-          Persistent markers show optional approximate pet cities. Animated
-          pulses show live affection and never reveal a visitor&apos;s location.
+          {t('map.description')}
         </p>
         {failed && (
           <p className="absolute inset-0 flex items-center justify-center text-sm text-slate-400">
-            The pet map is temporarily unavailable.
+            {t('map.failed')}
           </p>
         )}
         {!failed && loadingLocations && locations.length === 0 && (
           <p className="absolute right-4 top-4 z-10 text-xs font-semibold text-slate-400">
-            Loading pet cities…
+            {t('map.loading')}
+          </p>
+        )}
+        {!failed && !loadingLocations && locations.length === 0 && (
+          <p className="absolute inset-x-4 bottom-5 z-10 text-center text-sm font-semibold text-slate-300">
+            {t('map.empty')}
           </p>
         )}
         <svg
           viewBox="0 0 800 450"
           className="h-auto w-full drop-shadow-md"
           style={{fill: '#334155'}}
-          aria-label="Approximate locations of community pets"
+          aria-label={t('map.description')}
         >
           <g className="countries">
             {geographies.map((geo, i) => (
@@ -122,7 +128,7 @@ export default function WorldMap({
             ))}
           </g>
 
-          <g className="pet-locations">
+          <g className="pet-locations" aria-hidden="true">
             {locations.map((location) => {
               const coords = projection([location.lng, location.lat]);
               if (!coords) return null;
@@ -130,25 +136,10 @@ export default function WorldMap({
               const radius =
                 4 + Math.min(Math.log2(location.petCount + 1) * 1.5, 7);
               const selected = location.id === selectedLocationId;
-              const label = `${location.label}: ${location.petCount} ${
-                location.petCount === 1 ? 'pet' : 'pets'
-              }, ${location.totalAffection.toLocaleString()} affection.`;
               return (
                 <g
                   key={location.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${label} Meet a pet here.`}
-                  onClick={() => onSelectLocation(location)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onSelectLocation(location);
-                    }
-                  }}
-                  className="cursor-pointer outline-none"
                 >
-                  <title>{label}</title>
                   <circle
                     cx={cx}
                     cy={cy}
@@ -225,10 +216,45 @@ export default function WorldMap({
             })}
           </g>
         </svg>
+        <div className="absolute inset-0">
+          {locations.map((location) => {
+            const coords = projection([location.lng, location.lat]);
+            if (!coords) return null;
+            const [cx, cy] = coords;
+            const selected = location.id === selectedLocationId;
+            const label = t('map.markerLabel', {
+              location: location.label,
+              pets: formatNumber(location.petCount),
+              affection: formatNumber(location.totalAffection),
+            });
+            return (
+              <button
+                key={location.id}
+                type="button"
+                onClick={() => onSelectLocation(location)}
+                className={`group absolute z-20 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-white ${
+                  selected ? 'bg-pink-400/20' : 'bg-transparent'
+                }`}
+                style={{left: `${(cx / 800) * 100}%`, top: `${(cy / 450) * 100}%`}}
+                aria-label={label}
+                title={label}
+              >
+                <span
+                  className={`h-3 w-3 rounded-full border ${
+                    selected
+                      ? 'border-white bg-pink-400'
+                      : 'border-sky-100 bg-sky-400'
+                  } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-125`}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-slate-950/45 px-4 py-3 text-xs leading-5 text-slate-400">
         <span>
-          Markers show public city-level locations, never exact addresses.
+          {t('map.privacy')}
         </span>
         <a
           href="https://www.geonames.org/"
@@ -236,7 +262,7 @@ export default function WorldMap({
           rel="noreferrer"
           className="footer-link"
         >
-          Location data © GeoNames
+          {t('map.dataCredit')}
         </a>
       </div>
     </div>

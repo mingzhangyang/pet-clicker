@@ -1,12 +1,13 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import confetti from 'canvas-confetti';
-import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {
   Flag,
   Globe2,
@@ -15,7 +16,6 @@ import {
   PawPrint,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
@@ -32,22 +32,28 @@ import type {
 } from '../shared/types';
 import type {PetImpressionSource} from '../shared/product-analytics';
 import Brand from './components/Brand';
-import WorldMap from './components/Map';
+import ConfirmDialog from './components/ConfirmDialog';
+import GameProgress from './components/GameProgress';
+import LanguageToggle from './components/LanguageToggle';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
+import useGameProgress from './hooks/useGameProgress';
 import usePetSound from './hooks/usePetSound';
+import useStoredSound from './hooks/useStoredSound';
 import {
   isPetSummary,
   isPublicPetLocation,
   isRecord,
 } from './lib/pet-guards';
 import {recordProductMetric} from './lib/product-metrics';
+import {useI18n, type TranslationKey} from './lib/i18n';
 import {browserVisitorId} from './lib/visitor';
 import type {MapEvent} from './types';
 
 const OWNER_TOKEN_KEY = 'pet-clicker-owner-token';
+const WorldMap = lazy(() => import('./components/Map'));
 
 function storedOwnerToken(): string | null {
   try {
@@ -122,34 +128,40 @@ function isOwnedPet(value: unknown): value is OwnedPet {
   );
 }
 
-function statusCopy(pet: OwnedPet): string {
+function statusCopy(
+  pet: OwnedPet,
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
+  formatDate: (value: string | number | Date) => string,
+): string {
   switch (pet.status) {
     case 'pending':
-      return 'Automated safety review is in progress.';
+      return t('game.status.pending');
     case 'review':
-      return 'A human reviewer is taking a closer look.';
+      return t('game.status.review');
     case 'rejected':
-      return pet.moderationMessage || 'This submission could not be published.';
+      return pet.moderationMessage || t('game.status.rejected');
     case 'expired':
-      return 'This pet is no longer public.';
+      return t('game.status.expired');
     case 'approved':
       return pet.expiresAt
-        ? `Public until ${new Date(pet.expiresAt).toLocaleDateString()}.`
-        : 'Published to the community.';
+        ? t('game.status.publicUntil', {date: formatDate(pet.expiresAt)})
+        : t('game.status.approved');
   }
 }
 
 export default function App() {
   const [globalClicks, setGlobalClicks] = useState(0);
-  const [localAffection, setLocalAffection] = useState(0);
-  const [level, setLevel] = useState(1);
   const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
   const [mapLocations, setMapLocations] = useState<PetMapLocation[]>([]);
   const [loadingMapLocations, setLoadingMapLocations] = useState(false);
   const [floatingTexts, setFloatingTexts] = useState<
     Array<{id: string; x: number; y: number; text: string}>
   >([]);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const {soundEnabled, setSoundEnabled} = useStoredSound();
+  const {progress, advance} = useGameProgress();
+  const {t, formatNumber, formatDate, locale} = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [config, setConfig] = useState<CommunityConfig | null>(null);
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
   const [ownedPet, setOwnedPet] = useState<OwnedPet | null>(null);
@@ -161,12 +173,16 @@ export default function App() {
   const [reportPet, setReportPet] = useState<PetSummary | null>(null);
   const [communityMessage, setCommunityMessage] = useState<string | null>(null);
   const [loadingPet, setLoadingPet] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletingPet, setDeletingPet] = useState(false);
+  const [levelAnnouncement, setLevelAnnouncement] = useState('');
   const [publicPetSource, setPublicPetSource] =
     useState<PetImpressionSource>('initial');
   const [publicPetImpressionKey, setPublicPetImpressionKey] = useState('');
-  const prefersReducedMotion = useReducedMotion();
   const ownedImageUrlRef = useRef<string | null>(null);
   const recordedImpressionRef = useRef('');
+  const firstInteractionRecordedRef = useRef(false);
+  const emptyStateRecordedRef = useRef(false);
   const mapSectionRef = useRef<HTMLElement | null>(null);
   const mapViewedRef = useRef(false);
   const triggerSound = usePetSound(soundEnabled);
@@ -202,14 +218,18 @@ export default function App() {
         setPublicPet(null);
         setCommunityMessage(
           locationId
-            ? 'No public pet is available near this city right now.'
-            : 'No community pets are available yet. Be the first!',
+            ? tRef.current('game.noPetsAtLocation')
+            : `${tRef.current('game.noPets')} ${tRef.current('game.beFirst')}`,
         );
+        if (!locationId && !emptyStateRecordedRef.current) {
+          emptyStateRecordedRef.current = true;
+          recordProductMetric({event: 'empty_state_viewed'});
+        }
         return;
       }
       const data: unknown = await response.json();
       if (!response.ok || !isRecord(data) || !isPetSummary(data.pet)) {
-        throw new Error('A community pet could not be loaded.');
+        throw new Error(tRef.current('game.loadFailed'));
       }
       setPublicPet(data.pet);
       setPublicPetSource(source);
@@ -217,7 +237,7 @@ export default function App() {
       setShowOwnedPet(false);
     } catch (error) {
       setCommunityMessage(
-        error instanceof Error ? error.message : 'A community pet could not be loaded.',
+        error instanceof Error ? error.message : tRef.current('game.loadFailed'),
       );
     } finally {
       setLoadingPet(false);
@@ -227,6 +247,16 @@ export default function App() {
   useEffect(() => {
     recordProductMetric({event: 'app_loaded'});
   }, []);
+
+  useEffect(() => {
+    document.title =
+      locale === 'zh'
+        ? 'Pet Clicker — 全球宠物互动小游戏'
+        : 'Pet Clicker — A Global Petting Game';
+    document
+      .querySelector<HTMLMetaElement>('meta[name="description"]')
+      ?.setAttribute('content', `${t('game.description')} ${t('game.noAccount')}`);
+  }, [locale, t]);
 
   useEffect(() => {
     const section = mapSectionRef.current;
@@ -295,7 +325,7 @@ export default function App() {
       }
       const data: unknown = await response.json();
       if (!response.ok || !isRecord(data) || !isOwnedPet(data.pet)) {
-        throw new Error('Your pet could not be loaded.');
+        throw new Error(tRef.current('game.ownerLoadFailed'));
       }
       setOwnedPet(data.pet);
       if (data.pet.status === 'rejected' || data.pet.status === 'expired') {
@@ -345,6 +375,8 @@ export default function App() {
           setConfig(nextConfig);
           if (nextConfig.communityEnabled) {
             void loadRandomPet();
+          } else {
+            setCommunityMessage(tRef.current('game.communityUnavailable'));
           }
         }
       })
@@ -355,6 +387,7 @@ export default function App() {
             petLocationsEnabled: false,
             turnstileSiteKey: '',
           });
+          setCommunityMessage(tRef.current('game.communityUnavailable'));
         }
       });
     return () => {
@@ -383,7 +416,9 @@ export default function App() {
       } catch (error) {
         if (!disposed) {
           setCommunityMessage(
-            error instanceof Error ? error.message : 'Your pet could not be loaded.',
+            error instanceof Error
+              ? error.message
+              : tRef.current('game.ownerLoadFailed'),
           );
         }
       }
@@ -513,10 +548,28 @@ export default function App() {
   };
 
   const handlePet = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    const affectionGain = Math.floor(Math.random() * 3) + 2;
-    triggerSound(
-      localAffection + affectionGain >= 100 ? 'milestone' : 'pet',
-    );
+    const advancement = advance();
+    triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
+    if (!firstInteractionRecordedRef.current) {
+      firstInteractionRecordedRef.current = true;
+      recordProductMetric({event: 'first_pet_interaction'});
+    }
+    if (advancement.leveledUp) {
+      recordProductMetric({event: 'level_completed'});
+      setLevelAnnouncement(
+        t('game.levelUp', {level: advancement.progress.level}),
+      );
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        void import('canvas-confetti').then(({default: confetti}) => {
+          void confetti({
+            particleCount: 100,
+            spread: 70,
+            origin: {y: 0.6},
+            colors: ['#ffb7b2', '#ff9a9e', '#fecfef'],
+          });
+        });
+      }
+    }
     const eventId = crypto.randomUUID();
     setFloatingTexts((current) => [
       ...current,
@@ -524,32 +577,9 @@ export default function App() {
         id: eventId,
         x: event.clientX - 20 + Math.random() * 40,
         y: event.clientY - 40,
-        text: '+1',
+        text: t('game.affectionGain'),
       },
     ]);
-    setLocalAffection((current) => {
-      const next = current + affectionGain;
-      if (next < 100) {
-        return next;
-      }
-      if (!prefersReducedMotion) {
-        confetti({
-          particleCount: 100,
-          spread: 70,
-          origin: {y: 0.6},
-          colors: ['#ffb7b2', '#ff9a9e', '#fecfef'],
-        });
-      }
-      setLevel((currentLevel) => currentLevel + 1);
-      return 0;
-    });
-    if (clickablePetId) {
-      if (showOwnedPet) {
-        setOwnedPet((pet) => (pet ? {...pet, petCount: pet.petCount + 1} : pet));
-      } else {
-        setPublicPet((pet) => (pet ? {...pet, petCount: pet.petCount + 1} : pet));
-      }
-    }
     const publicEventLocation = clickablePetId ? visiblePet?.location : null;
     const eventLocation = publicEventLocation ?? displayLocation.current;
     const mapEvent: MapEvent = {
@@ -596,9 +626,10 @@ export default function App() {
       })
       .catch((error) => {
         if (error instanceof Error && error.message.includes('status 429')) {
-          setCommunityMessage('A short click limit was reached. Try again in 10 seconds.');
+          setCommunityMessage(t('game.rateLimited'));
           return;
         }
+        setCommunityMessage(t('game.syncFailed'));
         console.error('Failed to sync click', error);
       });
   };
@@ -618,23 +649,21 @@ export default function App() {
     setShowOwnedPet(true);
     setCommunityMessage(
       ownerKeySaved
-        ? 'Your pet was submitted for safety review. Once approved, you can share its public link.'
-        : 'Your pet was submitted, but this browser could not save its owner key.',
+        ? t('game.submitted')
+        : t('game.submittedNoKey'),
     );
     if (token) {
       void loadOwnedPet(token).catch(() => {
-        setCommunityMessage('Your pet was submitted, but its status could not be refreshed yet.');
+        setCommunityMessage(t('game.statusRefreshFailed'));
       });
     }
   };
 
   const deleteOwnedPet = async () => {
-    if (
-      !ownerToken ||
-      !window.confirm('Delete your pet, its image, and your anonymous owner key?')
-    ) {
+    if (!ownerToken) {
       return;
     }
+    setDeletingPet(true);
     let response: Response;
     try {
       response = await fetch('/api/my-pet', {
@@ -642,11 +671,13 @@ export default function App() {
         headers: {Authorization: `Bearer ${ownerToken}`},
       });
     } catch {
-      setCommunityMessage('Your pet could not be deleted. Please try again.');
+      setCommunityMessage(t('game.deleteFailed'));
+      setDeletingPet(false);
       return;
     }
     if (!response.ok && response.status !== 204) {
-      setCommunityMessage('Your pet could not be deleted. Please try again.');
+      setCommunityMessage(t('game.deleteFailed'));
+      setDeletingPet(false);
       return;
     }
     forgetOwnerToken();
@@ -654,95 +685,107 @@ export default function App() {
     setOwnedPet(null);
     setOwnedImage(null);
     setShowOwnedPet(false);
-    setCommunityMessage('Your pet and owner key were deleted.');
+    setDeleteConfirmOpen(false);
+    setDeletingPet(false);
+    setCommunityMessage(t('game.deleted'));
   };
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-slate-950 font-sans text-slate-100 selection:bg-pink-500/30">
-      <header className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-5 p-6 md:flex-row">
-        <div className="flex items-center gap-4">
-          <Brand />
-          <span className="rounded-full border border-pink-400/20 bg-pink-500/10 px-3 py-1 text-xs font-bold tracking-wide text-pink-300">
-            LEVEL {level}
-          </span>
-        </div>
-        <div className="flex items-center gap-6">
+      <header className="border-b border-white/10 px-4 py-4 sm:px-6">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
+          <Brand compact />
+          <div className="flex items-center gap-1.5 sm:gap-3">
+            <LanguageToggle />
           <button
+            type="button"
             onClick={() => setSoundEnabled((enabled) => !enabled)}
-            className="rounded-full p-3 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
-            aria-label={soundEnabled ? 'Mute sound' : 'Turn on sound'}
+              className="icon-control"
+            aria-label={soundEnabled ? t('sound.mute') : t('sound.enable')}
             aria-pressed={soundEnabled}
           >
             {soundEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
           </button>
-          <div className="flex flex-col items-end">
-            <span className="flex items-center gap-1.5 text-sm font-medium uppercase tracking-wider text-slate-400">
-              <Globe2 className="h-4 w-4" /> Global pets
+            <div className="flex min-w-[4.5rem] flex-col items-end">
+              <span className="flex items-center gap-1 text-[0.65rem] font-bold uppercase tracking-wider text-slate-300">
+                <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('game.globalAffection')}</span>
             </span>
-            <span className="bg-gradient-to-r from-sky-400 to-indigo-400 bg-clip-text text-3xl font-black text-transparent tabular-nums">
-              {globalClicks.toLocaleString()}
+              <span
+                className="bg-gradient-to-r from-sky-300 to-indigo-300 bg-clip-text text-2xl font-black text-transparent tabular-nums"
+                aria-label={`${t('game.globalAffection')}: ${formatNumber(globalClicks)}`}
+              >
+                {formatNumber(globalClicks)}
             </span>
+            </div>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center gap-9 p-6">
+      <main className="relative z-10 flex flex-1 flex-col items-center gap-7 px-6 py-8 sm:gap-9 sm:py-12">
         <section className="mx-auto w-full max-w-2xl text-center" aria-labelledby="game-title">
           <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-sky-400">
-            Meet a pet from somewhere in the world
+            {t('game.eyebrow')}
           </p>
           <h1 id="game-title" className="text-3xl font-black tracking-tight text-white sm:text-5xl">
-            Pet an animal. Make their day.
+            {t('game.title')}
           </h1>
-          <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">
-            Tap a community pet, grow the shared counter, or publish your own
-            companion after a safety review. No account or location is required.
+          <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-slate-300 sm:text-lg sm:leading-7">
+            {t('game.description')}{' '}
+            <span className="text-slate-200">{t('game.noAccount')}</span>
           </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3 text-xs font-semibold text-slate-300">
-            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">No sign-up</span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">Moderated uploads</span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">90-day sharing</span>
-          </div>
         </section>
 
-        <AnimatePresence>
-          {floatingTexts.map((item) => (
-            <motion.div
+        {floatingTexts.map((item) => (
+            <div
               key={item.id}
-              initial={{opacity: 1, y: item.y, x: item.x, scale: 0.5}}
-              animate={{opacity: 0, y: item.y - 100, scale: 1.5}}
-              exit={{opacity: 0}}
-              transition={{duration: 0.8, ease: 'easeOut'}}
-              className="pointer-events-none fixed left-0 top-0 z-50 text-2xl font-black text-pink-400 drop-shadow-md"
+              className="pet-feedback text-lg font-black text-pink-300 drop-shadow-md"
+              style={{
+                '--feedback-x': `${item.x}px`,
+                '--feedback-y': `${item.y}px`,
+              } as CSSProperties}
+              aria-hidden="true"
             >
               {item.text}
-            </motion.div>
+            </div>
           ))}
-        </AnimatePresence>
 
-        <section className="flex w-full max-w-lg flex-col items-center gap-5" aria-live="polite">
+        <section className="flex w-full max-w-lg flex-col items-center gap-5">
           <div className="group relative">
-            <motion.button
-              whileHover={{scale: 1.05}}
-              whileTap={{scale: 0.9, rotate: -5}}
+            <button
+              type="button"
               onClick={handlePet}
-              className="relative z-10 flex h-56 w-56 cursor-pointer select-none items-center justify-center overflow-hidden rounded-full border-4 border-slate-700/50 bg-slate-800/50 text-[160px] leading-none drop-shadow-2xl transition-transform focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-500 group-hover:border-pink-500/50 sm:h-64 sm:w-64"
-              aria-label={visiblePet ? `Pet ${visiblePet.nickname}` : 'Pet the cat'}
+              className="pet-button relative z-10 flex h-52 w-52 cursor-pointer select-none items-center justify-center overflow-hidden rounded-full border-4 border-slate-700/60 bg-slate-800/50 text-[145px] leading-none drop-shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-400 sm:h-64 sm:w-64 sm:text-[160px]"
+              aria-label={
+                visiblePet
+                  ? t('game.petNamed', {name: visiblePet.nickname})
+                  : t('game.petDefault')
+              }
             >
               {visibleImage ? (
                 <img
                   src={visibleImage}
-                  alt={visiblePet ? `${visiblePet.nickname}, a community pet` : 'Pet'}
+                  alt={
+                    visiblePet
+                      ? t('game.imageAlt', {name: visiblePet.nickname})
+                      : ''
+                  }
                   className="h-full w-full object-cover"
                   draggable={false}
+                  decoding="async"
+                  fetchPriority="high"
                   onLoad={recordVisiblePetImpression}
                 />
               ) : (
-                <span>🐱</span>
+                <span aria-hidden="true" style={{fontSize: '9rem', lineHeight: 1}}>
+                  🐱
+                </span>
               )}
-            </motion.button>
+            </button>
             <div className="absolute inset-0 z-0 rounded-full bg-pink-500/20 blur-[100px] transition-colors duration-500 group-hover:bg-pink-500/30" />
           </div>
+
+          <GameProgress progress={progress} />
 
           {visiblePet && (
             <div className="w-full rounded-2xl border border-white/10 bg-slate-900/70 p-5 text-center">
@@ -754,14 +797,16 @@ export default function App() {
               {visiblePet.location && (
                 <p className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-400/10 px-3 py-1.5 text-xs font-bold text-sky-100">
                   <MapPin className="h-3.5 w-3.5" />
-                  Near {visiblePet.location.label}
+                  {t('game.near', {location: visiblePet.location.label})}
                 </p>
               )}
               <p className="mt-3 text-sm font-bold text-pink-300">
-                {visiblePet.petCount.toLocaleString()} community pets
+                {t('game.timesPetted', {count: formatNumber(visiblePet.petCount)})}
               </p>
               {showOwnedPet && ownedPet && (
-                <p className="mt-2 text-xs leading-5 text-slate-400">{statusCopy(ownedPet)}</p>
+                <p className="mt-2 text-xs leading-5 text-slate-300">
+                  {statusCopy(ownedPet, t, formatDate)}
+                </p>
               )}
             </div>
           )}
@@ -769,7 +814,8 @@ export default function App() {
           <div className="flex flex-wrap justify-center gap-3">
             {config?.communityEnabled && (
               <>
-                <button
+                {publicPet && (
+                  <button
                   type="button"
                   disabled={loadingPet}
                   onClick={() => {
@@ -780,21 +826,25 @@ export default function App() {
                       'meet_another',
                     );
                   }}
-                  className="flex items-center gap-2 rounded-full bg-sky-500 px-4 py-2 text-sm font-black text-slate-950 transition hover:bg-sky-400 disabled:opacity-60"
+                    className="button-secondary border-sky-300/30 bg-sky-400 text-slate-950 hover:bg-sky-300"
                 >
                   <RefreshCw className={`h-4 w-4 ${loadingPet ? 'animate-spin' : ''}`} />
-                  Meet another
+                    {t('game.meetAnother')}
                 </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
+                    if (!publicPet) {
+                      recordProductMetric({event: 'empty_state_publish_clicked'});
+                    }
                     recordProductMetric({event: 'publish_dialog_opened'});
                     setUploadOpen(true);
                   }}
-                  className="flex items-center gap-2 rounded-full bg-pink-500 px-4 py-2 text-sm font-black text-white transition hover:bg-pink-400"
+                  className="button-primary"
                 >
                   <ImagePlus className="h-4 w-4" />
-                  {ownerToken ? 'Replace my pet' : 'Publish my pet'}
+                  {ownerToken ? t('game.replace') : t('game.publish')}
                 </button>
               </>
             )}
@@ -802,9 +852,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowOwnedPet((shown) => !shown)}
-                className="rounded-full border border-white/10 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-200 hover:bg-slate-700"
+                className="button-secondary"
               >
-                {showOwnedPet ? 'Show community pet' : 'View my pet'}
+                {showOwnedPet ? t('game.showCommunity') : t('game.viewMine')}
               </button>
             )}
             {visiblePet && clickablePetId && (
@@ -814,65 +864,62 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setReportPet(publicPet)}
-                className="flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-slate-400 hover:bg-slate-800 hover:text-amber-300"
+                className="button-secondary bg-transparent text-slate-300 hover:text-amber-200"
               >
-                <Flag className="h-4 w-4" /> Report
+                <Flag className="h-4 w-4" /> {t('game.report')}
               </button>
             )}
             {showOwnedPet && ownerToken && (
               <button
                 type="button"
-                onClick={() => void deleteOwnedPet()}
-                className="flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-slate-400 hover:bg-rose-500/10 hover:text-rose-300"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="button-secondary bg-transparent text-slate-300 hover:border-rose-400/40 hover:text-rose-200"
               >
-                <Trash2 className="h-4 w-4" /> Delete
+                <Trash2 className="h-4 w-4" /> {t('game.delete')}
               </button>
             )}
           </div>
 
-          <div className="flex max-w-md items-start gap-2 text-center text-xs leading-5 text-slate-400">
+          <div className="flex max-w-md items-start gap-2 text-left text-xs leading-5 text-slate-300">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-            Shared photos are stripped of metadata, re-encoded, moderated, and
-            removed after 90 days. Your anonymous owner key stays in this browser.
+            <span>
+              {t('game.trust')} {t('game.ownerKey')}
+            </span>
           </div>
-          <p className="min-h-5 text-center text-sm font-semibold text-slate-300" role="status">
+          <p
+            className="min-h-5 text-center text-sm font-semibold text-slate-200"
+            role="status"
+            aria-live="polite"
+          >
             {communityMessage}
           </p>
+          <p className="sr-only" role="status" aria-live="polite">
+            {levelAnnouncement}
+          </p>
         </section>
-
-        <div className="z-10 flex w-full max-w-md flex-col gap-2">
-          <div className="flex items-end justify-between text-sm font-semibold">
-            <span className="flex items-center gap-1.5 text-slate-400">
-              <Sparkles className="h-4 w-4 text-pink-400" /> Affection
-            </span>
-            <span className="text-pink-400">{localAffection}%</span>
-          </div>
-          <div className="h-4 w-full overflow-hidden rounded-full border border-white/5 bg-slate-800 p-0.5 shadow-inner">
-            <motion.div
-              className="h-full rounded-full bg-gradient-to-r from-pink-500 to-rose-400"
-              initial={{width: 0}}
-              animate={{width: `${localAffection}%`}}
-              transition={{type: 'spring', bounce: 0, duration: 0.5}}
-            />
-          </div>
-        </div>
       </main>
 
       <section ref={mapSectionRef} className="mt-auto w-full p-6 pb-12">
-        <WorldMap
-          events={mapEvents}
-          locations={mapLocations}
-          loadingLocations={loadingMapLocations}
-          selectedLocationId={visiblePet?.location?.id}
-          onSelectLocation={(location) => {
-            setCommunityMessage(`Finding a pet near ${location.label}…`);
-            void loadRandomPet(undefined, location.id, 'map_location');
-          }}
-        />
-        <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-slate-500">
-          Pet markers use optional, city-level locations. Live pulses show
-          affection for a located pet or use a randomized visual position;
-          visitors are never located when they click.
+        <Suspense
+          fallback={
+            <div className="mx-auto aspect-[16/9] w-full max-w-4xl animate-pulse rounded-2xl border border-white/10 bg-slate-900" />
+          }
+        >
+          <WorldMap
+            events={mapEvents}
+            locations={mapLocations}
+            loadingLocations={loadingMapLocations}
+            selectedLocationId={visiblePet?.location?.id}
+            onSelectLocation={(location) => {
+              setCommunityMessage(
+                t('game.findingLocation', {location: location.label}),
+              );
+              void loadRandomPet(undefined, location.id, 'map_location');
+            }}
+          />
+        </Suspense>
+        <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-slate-400">
+          {t('map.footnote')}
         </p>
       </section>
 
@@ -896,6 +943,16 @@ export default function App() {
           />
         </>
       )}
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title={t('game.deleteConfirmTitle')}
+        body={t('game.deleteConfirmBody')}
+        confirmLabel={t('game.deleteConfirmAction')}
+        onClose={() => setDeleteConfirmOpen(false)}
+        onConfirm={() => void deleteOwnedPet()}
+        busy={deletingPet}
+        danger
+      />
       <SiteFooter />
     </div>
   );

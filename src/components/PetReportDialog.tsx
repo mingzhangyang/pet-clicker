@@ -1,16 +1,18 @@
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import {Flag, X} from 'lucide-react';
 import type {PetSummary, ReportReason} from '../../shared/types';
+import {useI18n, type TranslationKey} from '../lib/i18n';
+import AppDialog from './AppDialog';
 import TurnstileWidget from './TurnstileWidget';
 
-const REASONS: Array<{value: ReportReason; label: string}> = [
-  {value: 'not-a-pet', label: 'Not a pet or animal'},
-  {value: 'sexual', label: 'Sexual content'},
-  {value: 'violent', label: 'Graphic or violent content'},
-  {value: 'hate', label: 'Hateful content'},
-  {value: 'personal-information', label: 'Personal information'},
-  {value: 'spam', label: 'Spam or promotion'},
-  {value: 'other', label: 'Another safety concern'},
+const REASONS: Array<{value: ReportReason; label: TranslationKey}> = [
+  {value: 'not-a-pet', label: 'report.reason.not-a-pet'},
+  {value: 'sexual', label: 'report.reason.sexual'},
+  {value: 'violent', label: 'report.reason.violent'},
+  {value: 'hate', label: 'report.reason.hate'},
+  {value: 'personal-information', label: 'report.reason.personal-information'},
+  {value: 'spam', label: 'report.reason.spam'},
+  {value: 'other', label: 'report.reason.other'},
 ];
 
 interface PetReportDialogProps {
@@ -24,6 +26,7 @@ export default function PetReportDialog({
   siteKey,
   onClose,
 }: PetReportDialogProps) {
+  const {t} = useI18n();
   const [reason, setReason] = useState<ReportReason>('not-a-pet');
   const [token, setToken] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -47,7 +50,7 @@ export default function PetReportDialog({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!token) {
-      setMessage('Complete human verification first.');
+      setMessage(t('report.error.verification'));
       return;
     }
     setSubmitting(true);
@@ -65,13 +68,13 @@ export default function PetReportDialog({
           body !== null &&
           typeof (body as Record<string, unknown>).error === 'string'
             ? String((body as Record<string, unknown>).error)
-            : 'The report could not be submitted.';
+            : t('report.error.generic');
         throw new Error(message);
       }
-      setMessage('Thank you. This pet will be reviewed.');
+      setMessage(t('report.success'));
       setSubmitted(true);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Report failed.');
+      setMessage(t('report.error.generic'));
       setToken(null);
       setTurnstileReset((current) => current + 1);
     } finally {
@@ -80,25 +83,26 @@ export default function PetReportDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="report-title"
-        className="w-full max-w-md rounded-3xl border border-white/10 bg-slate-900 p-6 shadow-2xl"
-      >
+    <AppDialog
+      open
+      onClose={onClose}
+      title={t('report.title', {name: pet.nickname})}
+      dismissible={!submitting}
+      className="w-full max-w-md"
+    >
+      <section className="dialog-panel">
         <div className="flex items-start justify-between">
           <div>
             <Flag className="h-5 w-5 text-amber-400" />
-            <h2 id="report-title" className="mt-2 text-xl font-black">
-              Report {pet.nickname}
+            <h2 className="mt-2 text-xl font-black">
+              {t('report.title', {name: pet.nickname})}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full p-2 text-slate-400 hover:bg-white/10"
-            aria-label="Close report dialog"
+            className="icon-control"
+            aria-label={t('report.close')}
           >
             <X className="h-5 w-5" />
           </button>
@@ -106,7 +110,7 @@ export default function PetReportDialog({
 
         <form className="mt-5 space-y-5" onSubmit={submit}>
           <label className="block">
-            <span className="mb-2 block text-sm font-bold">Reason</span>
+            <span className="mb-2 block text-sm font-bold">{t('report.reason')}</span>
             <select
               value={reason}
               onChange={(event) => setReason(event.target.value as ReportReason)}
@@ -114,7 +118,7 @@ export default function PetReportDialog({
             >
               {REASONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.label)}
                 </option>
               ))}
             </select>
@@ -135,12 +139,17 @@ export default function PetReportDialog({
             type={submitted ? 'button' : 'submit'}
             disabled={submitting}
             onClick={submitted ? onClose : undefined}
-            className="w-full rounded-xl bg-amber-500 px-4 py-3 font-black text-slate-950 disabled:opacity-60"
+            className="min-h-11 w-full rounded-xl bg-amber-400 px-4 py-3 font-black text-slate-950 disabled:opacity-60"
+            data-dialog-autofocus
           >
-            {submitted ? 'Done' : submitting ? 'Sending…' : 'Send report'}
+            {submitted
+              ? t('report.done')
+              : submitting
+                ? t('report.sending')
+                : t('report.send')}
           </button>
         </form>
       </section>
-    </div>
+    </AppDialog>
   );
 }

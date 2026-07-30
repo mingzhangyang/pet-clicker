@@ -1,15 +1,26 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import LegalLayout from './LegalLayout';
+import TermsOfUseZh from './terms.zh';
+import {LocaleProvider, useI18n} from '../lib/i18n';
 import '../index.css';
 
 function TermsOfUse() {
+  const {locale} = useI18n();
   return (
     <LegalLayout
-      eyebrow="The friendly rules"
-      title="Terms of Use"
-      description="These terms keep Pet Clicker fun, fair, and available for everyone."
+      eyebrow={locale === 'zh' ? '友好规则' : 'The friendly rules'}
+      title={locale === 'zh' ? '使用条款' : 'Terms of Use'}
+      description={
+        locale === 'zh'
+          ? '这些条款帮助 Pet Clicker 保持有趣、公平并对所有人可用。'
+          : 'These terms keep Pet Clicker fun, fair, and available for everyone.'
+      }
     >
+      {locale === 'zh' ? (
+        <TermsOfUseZh />
+      ) : (
+        <>
       <section>
         <h2>Agreement</h2>
         <p>
@@ -165,12 +176,16 @@ function TermsOfUse() {
           .
         </p>
       </section>
+        </>
+      )}
     </LegalLayout>
   );
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <TermsOfUse />
+    <LocaleProvider>
+      <TermsOfUse />
+    </LocaleProvider>
   </StrictMode>,
 );

@@ -1,6 +1,12 @@
-import {StrictMode, useEffect, useRef, useState, type MouseEvent} from 'react';
+import {
+  StrictMode,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react';
 import {createRoot} from 'react-dom/client';
-import {MotionConfig, AnimatePresence, motion} from 'motion/react';
 import {
   ArrowRight,
   Flag,
@@ -8,6 +14,7 @@ import {
   PawPrint,
   RefreshCw,
   ShieldCheck,
+  Globe2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -15,18 +22,24 @@ import type {
   ClickResponse,
   CommunityConfig,
   PetSummary,
+  StreamData,
 } from '../shared/types';
 import Brand from './components/Brand';
+import GameProgress from './components/GameProgress';
+import LanguageToggle from './components/LanguageToggle';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import SiteFooter from './components/SiteFooter';
+import useGameProgress from './hooks/useGameProgress';
 import usePetSound from './hooks/usePetSound';
+import useStoredSound from './hooks/useStoredSound';
 import {
   isCommunityConfig,
   isPetSummary,
   isRecord,
 } from './lib/pet-guards';
 import {recordProductMetric} from './lib/product-metrics';
+import {LocaleProvider, useI18n} from './lib/i18n';
 import {browserVisitorId} from './lib/visitor';
 import './index.css';
 
@@ -46,16 +59,30 @@ function isClickResponse(value: unknown): value is ClickResponse {
   );
 }
 
+function isStreamData(value: unknown): value is StreamData {
+  return (
+    isRecord(value) &&
+    typeof value.globalClicks === 'number' &&
+    Number.isFinite(value.globalClicks) &&
+    (value.type === 'init' || value.type === 'click')
+  );
+}
+
 function PetPage() {
+  const {t, formatNumber, locale} = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [pet, setPet] = useState<PetSummary | null>(null);
   const [config, setConfig] = useState<CommunityConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [message, setMessage] = useState('');
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const {soundEnabled, setSoundEnabled} = useStoredSound();
+  const {progress, advance} = useGameProgress();
+  const [globalClicks, setGlobalClicks] = useState(0);
   const [reportOpen, setReportOpen] = useState(false);
   const [floating, setFloating] = useState<
-    Array<{id: string; x: number; y: number}>
+    Array<{id: string; x: number; y: number; text: string}>
   >([]);
   const [visitorId] = useState(browserVisitorId);
   const displayLocation = useRef({
@@ -63,6 +90,7 @@ function PetPage() {
     lng: (Math.random() - 0.5) * 360,
   });
   const impressionRecorded = useRef(false);
+  const firstInteractionRecorded = useRef(false);
   const triggerSound = usePetSound(soundEnabled);
 
   useEffect(() => {
@@ -86,7 +114,7 @@ function PetPage() {
           !isRecord(petData) ||
           !isPetSummary(petData.pet)
         ) {
-          throw new Error('This pet could not be loaded.');
+          throw new Error(tRef.current('game.loadFailed'));
         }
         if (!disposed) {
           setPet(petData.pet);
@@ -101,7 +129,7 @@ function PetPage() {
           setMessage(
             error instanceof Error
               ? error.message
-              : 'This pet could not be loaded.',
+              : tRef.current('game.loadFailed'),
           );
         }
       })
@@ -111,6 +139,46 @@ function PetPage() {
 
     return () => {
       disposed = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
+    if (pet) {
+      document.title = `${pet.nickname} — Pet Clicker`;
+    }
+  }, [locale, pet]);
+
+  useEffect(() => {
+    let socket: WebSocket | null = null;
+    let retryTimer: number | undefined;
+    let disposed = false;
+    const connect = () => {
+      const streamUrl = new URL('/api/stream', window.location.href);
+      streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(streamUrl);
+      socket.addEventListener('message', (event) => {
+        try {
+          const data: unknown = JSON.parse(String(event.data));
+          if (isStreamData(data)) {
+            setGlobalClicks((current) => Math.max(current, data.globalClicks));
+          }
+        } catch {
+          // Ignore malformed broadcast messages.
+        }
+      });
+      socket.addEventListener('close', () => {
+        if (!disposed) {
+          retryTimer = window.setTimeout(connect, 3_000);
+        }
+      });
+      socket.addEventListener('error', () => socket?.close());
+    };
+    connect();
+    return () => {
+      disposed = true;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      socket?.close();
     };
   }, []);
 
@@ -149,15 +217,36 @@ function PetPage() {
 
   const handlePet = (event: MouseEvent<HTMLButtonElement>) => {
     if (!pet) return;
-    triggerSound('pet');
+    const advancement = advance();
+    triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
+    if (!firstInteractionRecorded.current) {
+      firstInteractionRecorded.current = true;
+      recordProductMetric({event: 'first_pet_interaction'});
+    }
+    if (advancement.leveledUp) {
+      recordProductMetric({event: 'level_completed'});
+      setMessage(t('game.levelUp', {level: advancement.progress.level}));
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        void import('canvas-confetti').then(({default: confetti}) => {
+          void confetti({
+            particleCount: 100,
+            spread: 70,
+            origin: {y: 0.6},
+            colors: ['#ffb7b2', '#ff9a9e', '#fecfef'],
+          });
+        });
+      }
+    }
     const eventId = crypto.randomUUID();
     setFloating((items) => [
       ...items,
-      {id: eventId, x: event.clientX, y: event.clientY - 30},
+      {
+        id: eventId,
+        x: event.clientX,
+        y: event.clientY - 30,
+        text: t('game.affectionGain'),
+      },
     ]);
-    setPet((current) =>
-      current ? {...current, petCount: current.petCount + 1} : current,
-    );
 
     const location = pet.location ?? displayLocation.current;
     void fetch('/api/click', {
@@ -188,12 +277,13 @@ function PetPage() {
             current ? {...current, petCount: data.petClicks!} : current,
           );
         }
+        setGlobalClicks((current) => Math.max(current, data.globalClicks));
       })
       .catch((error) => {
         setMessage(
-          error instanceof Error
-            ? error.message
-            : 'This interaction could not be synced.',
+          error instanceof Error && error.message.includes('10 seconds')
+            ? t('game.rateLimited')
+            : t('game.syncFailed'),
         );
       });
   };
@@ -201,44 +291,54 @@ function PetPage() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
       <header className="border-b border-white/10 px-6 py-5">
-        <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4">
+        <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3">
           <Brand compact />
-          <button
-            type="button"
-            onClick={() => setSoundEnabled((enabled) => !enabled)}
-            className="rounded-full p-3 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-            aria-label={soundEnabled ? 'Mute sound' : 'Turn on sound'}
-            aria-pressed={soundEnabled}
-          >
-            {soundEnabled ? (
-              <Volume2 className="h-5 w-5" />
-            ) : (
-              <VolumeX className="h-5 w-5" />
-            )}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <div
+              className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-slate-200 sm:flex"
+              aria-label={`${t('game.globalAffection')}: ${formatNumber(globalClicks)}`}
+            >
+              <Globe2 className="h-4 w-4 text-sky-300" aria-hidden="true" />
+              {formatNumber(globalClicks)}
+            </div>
+            <LanguageToggle />
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((enabled) => !enabled)}
+              className="icon-control"
+              aria-label={soundEnabled ? t('sound.mute') : t('sound.enable')}
+              aria-pressed={soundEnabled}
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-5 w-5" />
+              ) : (
+                <VolumeX className="h-5 w-5" />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-14 sm:py-20">
+      <main className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 sm:py-16">
         <div className="absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-pink-500/10 blur-[120px]" />
-        <AnimatePresence>
-          {floating.map((item) => (
-            <motion.div
+        {floating.map((item) => (
+            <div
               key={item.id}
-              initial={{opacity: 1, x: item.x, y: item.y, scale: 0.6}}
-              animate={{opacity: 0, y: item.y - 90, scale: 1.4}}
-              transition={{duration: 0.75, ease: 'easeOut'}}
-              className="pointer-events-none fixed left-0 top-0 z-50 text-2xl font-black text-pink-400"
+              className="pet-feedback text-lg font-black text-pink-300"
+              style={{
+                '--feedback-x': `${item.x}px`,
+                '--feedback-y': `${item.y}px`,
+              } as CSSProperties}
+              aria-hidden="true"
             >
-              +1
-            </motion.div>
+              {item.text}
+            </div>
           ))}
-        </AnimatePresence>
 
         {loading ? (
           <div className="relative flex items-center gap-3 text-sm font-bold text-slate-300">
             <RefreshCw className="h-5 w-5 animate-spin text-sky-400" />
-            Loading this pet…
+            {t('game.loadingPet')}
           </div>
         ) : unavailable || (!pet && !message) ? (
           <section className="relative max-w-lg text-center">
@@ -246,42 +346,45 @@ function PetPage() {
               🐾
             </div>
             <h1 className="mt-7 text-3xl font-black text-white">
-              This pet is no longer public
+              {t('petPage.unavailableTitle')}
             </h1>
             <p className="mt-4 leading-7 text-slate-400">
-              It may have been replaced, deleted, removed, or reached the end
-              of its 90-day sharing period.
+              {t('petPage.unavailableBody')}
             </p>
             <a
               href="/"
               className="mt-7 inline-flex items-center gap-2 rounded-full bg-sky-500 px-5 py-3 font-black text-slate-950 hover:bg-sky-400"
             >
-              Meet another pet <ArrowRight className="h-4 w-4" />
+              {t('game.meetAnother')} <ArrowRight className="h-4 w-4" />
             </a>
           </section>
         ) : pet ? (
           <article className="relative w-full max-w-xl text-center">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-400">
-              A pet shared with you
+              {t('petPage.eyebrow')}
             </p>
-            <motion.button
-              whileHover={{scale: 1.03}}
-              whileTap={{scale: 0.92, rotate: -3}}
+            <button
               type="button"
               onClick={handlePet}
-              className="mx-auto mt-6 block h-64 w-64 overflow-hidden rounded-full border-4 border-slate-700/60 bg-slate-900 shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-500 sm:h-72 sm:w-72"
-              aria-label={`Pet ${pet.nickname}`}
+              className="pet-button mx-auto mt-6 block h-56 w-56 overflow-hidden rounded-full border-4 border-slate-700/60 bg-slate-900 shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-500 sm:h-72 sm:w-72"
+              aria-label={t('game.petNamed', {name: pet.nickname})}
             >
               <img
                 src={pet.imageUrl}
-                alt={`${pet.nickname}, a community pet`}
+                alt={t('game.imageAlt', {name: pet.nickname})}
                 onLoad={recordImpression}
                 className="h-full w-full object-cover"
                 draggable={false}
+                decoding="async"
+                fetchPriority="high"
               />
-            </motion.button>
+            </button>
 
-            <div className="mt-7 rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl">
+            <div className="mx-auto mt-6 max-w-md">
+              <GameProgress progress={progress} />
+            </div>
+
+            <div className="mt-5 rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl">
               <div className="flex items-center justify-center gap-2">
                 <PawPrint className="h-5 w-5 text-pink-400" />
                 <h1 className="text-3xl font-black text-white">{pet.nickname}</h1>
@@ -294,14 +397,14 @@ function PetPage() {
               {pet.location && (
                 <p className="mx-auto mt-4 flex w-fit items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-400/10 px-3 py-1.5 text-xs font-bold text-sky-100">
                   <MapPin className="h-3.5 w-3.5" />
-                  Near {pet.location.label}
+                  {t('game.near', {location: pet.location.label})}
                 </p>
               )}
               <p className="mt-4 text-sm font-bold text-pink-300">
-                {pet.petCount.toLocaleString()} community pets
+                {t('game.timesPetted', {count: formatNumber(pet.petCount)})}
               </p>
-              <p className="mt-2 text-xs text-slate-500">
-                Tap the photo to send a little affection.
+              <p className="mt-2 text-xs text-slate-300">
+                {t('petPage.tapHint')}
               </p>
             </div>
 
@@ -309,30 +412,29 @@ function PetPage() {
               <PetShareButton
                 pet={pet}
                 source="pet_page"
-                className="flex items-center gap-2 rounded-full bg-pink-500 px-5 py-2.5 text-sm font-black text-white transition hover:bg-pink-400"
+                className="flex min-h-11 items-center gap-2 rounded-full bg-pink-700 px-5 py-2.5 text-sm font-black text-white transition hover:bg-pink-600"
               />
               {config?.communityEnabled && (
                 <button
                   type="button"
                   onClick={() => setReportOpen(true)}
-                  className="flex items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-amber-300"
+                  className="flex min-h-11 items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-amber-300"
                 >
                   <Flag className="h-4 w-4" />
-                  Report
+                  {t('game.report')}
                 </button>
               )}
               <a
                 href="/"
-                className="flex items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-sky-200"
+                className="flex min-h-11 items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-sky-200"
               >
-                Meet more pets <ArrowRight className="h-4 w-4" />
+                {t('petPage.more')} <ArrowRight className="h-4 w-4" />
               </a>
             </div>
 
-            <div className="mx-auto mt-7 flex max-w-md items-start gap-2 text-left text-xs leading-5 text-slate-500">
+            <div className="mx-auto mt-7 flex max-w-md items-start gap-2 text-left text-xs leading-5 text-slate-300">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              Public pet photos are moderated, stripped of metadata, and
-              removed after 90 days.
+              {t('petPage.privacy')}
             </div>
             <p className="mt-4 min-h-5 text-sm font-semibold text-slate-300" role="status">
               {message}
@@ -341,7 +443,7 @@ function PetPage() {
         ) : (
           <section className="relative max-w-lg text-center">
             <h1 className="text-3xl font-black text-white">
-              This pet could not be loaded
+              {t('petPage.loadFailedTitle')}
             </h1>
             <p className="mt-4 text-slate-400">{message}</p>
             <button
@@ -349,7 +451,7 @@ function PetPage() {
               onClick={() => window.location.reload()}
               className="mt-7 rounded-full bg-sky-500 px-5 py-3 font-black text-slate-950 hover:bg-sky-400"
             >
-              Try again
+              {t('petPage.tryAgain')}
             </button>
           </section>
         )}
@@ -367,8 +469,8 @@ function PetPage() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MotionConfig reducedMotion="user">
+    <LocaleProvider>
       <PetPage />
-    </MotionConfig>
+    </LocaleProvider>
   </StrictMode>,
 );

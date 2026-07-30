@@ -31,7 +31,10 @@ Dataset：`pet_clicker_product_events`
 
 客户端事件：`app_loaded`、`map_viewed`、`meet_another_clicked`、
 `publish_dialog_opened`、`owned_pet_viewed`、`pet_impression`、
-`pet_page_viewed`、`pet_share_started`、`pet_share_completed`。
+`pet_page_viewed`、`pet_share_started`、`pet_share_completed`、
+`first_pet_interaction`、`level_completed`、`empty_state_viewed`、
+`empty_state_publish_clicked`、`publish_form_started`、
+`publish_form_submit_attempted`、`publish_form_failed`。
 
 `share_dialog_opened` 是 `publish_dialog_opened` 上线前使用的旧名称。周报会把两者合并，
 但新客户端不得继续发送旧事件。
@@ -46,6 +49,13 @@ Dataset：`pet_clicker_product_events`
 分享事件携带公开随机 `petId` 和来源 `home` 或 `pet_page`。
 `pet_share_completed` 的结果只能是 `native` 或 `clipboard`。用户取消系统分享以及手动
 复制链接不会记录为完成，指标不得解释为收件人实际打开了链接。
+
+`first_pet_interaction` 每次页面加载最多记录一次；`level_completed` 每完成一级记录一次。
+空状态展示与其中的发布按钮分别记录 `empty_state_viewed` 和
+`empty_state_publish_clicked`。`publish_form_started` 在每次打开表单后的第一次编辑时记录，
+`publish_form_submit_attempted` 每次提交记录。`publish_form_failed` 的结果严格限制为
+`validation`、`turnstile`、`rate_limited`、`network` 或 `server`，不包含字段值、
+宠物资料、语言或浏览器标识。
 
 ## 查询
 
@@ -73,8 +83,8 @@ SUM(_sample_interval * double1)
 - Cron：`0 13 * * MON`，即每周一 13:00 UTC。
 - 收件人与发件人：`reports@petclicker.app`。
 - 范围：过去 7 天，与此前 7 天比较。
-- 内容：活动量、地图到达、发布/上传漏斗、宠物分享完成率、分享页访问、曝光来源、
-  点击/曝光、审核结果、Top 10 宠物和曝光集中度。
+- 内容：活动量、首次互动和升级、空状态投稿、发布表单开始/提交/失败漏斗、地图到达、
+  宠物分享完成率、分享页访问、曝光来源、点击/曝光、审核结果、Top 10 宠物和曝光集中度。
 - 指标为空时仍发送零数据报告，便于确认调度正常。
 - 任一 SQL 查询失败时不发送残缺报告，只记录结构化错误。
 

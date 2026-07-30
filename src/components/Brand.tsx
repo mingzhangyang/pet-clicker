@@ -1,13 +1,16 @@
+import {useI18n} from '../lib/i18n';
+
 interface BrandProps {
   compact?: boolean;
 }
 
 export default function Brand({compact = false}: BrandProps) {
+  const {t} = useI18n();
   return (
     <a
       href="/"
       className="group inline-flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950"
-      aria-label="Pet Clicker home"
+      aria-label={t('brand.home')}
     >
       <img
         src="/brand/pet-clicker-mark.svg"
@@ -26,7 +29,7 @@ export default function Brand({compact = false}: BrandProps) {
         </span>
         {!compact && (
           <span className="text-xs font-semibold tracking-wide text-slate-400">
-            A GLOBAL PETTING GAME
+            {t('brand.tagline')}
           </span>
         )}
       </span>

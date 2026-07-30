@@ -1,8 +1,11 @@
-import {StrictMode, useEffect, useState} from 'react';
+import {StrictMode, useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Check, ShieldAlert, X} from 'lucide-react';
 import type {ReviewDecision, ReviewSession} from '../shared/types';
 import Brand from './components/Brand';
+import ConfirmDialog from './components/ConfirmDialog';
+import LanguageToggle from './components/LanguageToggle';
+import {LocaleProvider, useI18n} from './lib/i18n';
 import './index.css';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -22,17 +25,26 @@ function isReviewSession(value: unknown): value is ReviewSession {
 }
 
 function ReviewApp() {
+  const {t, formatDate} = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [session, setSession] = useState<ReviewSession | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [message, setMessage] = useState('Opening secure review…');
+  const [message, setMessage] = useState(() => t('review.opening'));
   const [submitting, setSubmitting] = useState(false);
   const [resolved, setResolved] = useState(false);
+  const [pendingDecision, setPendingDecision] =
+    useState<ReviewDecision | null>(null);
   const [token] = useState(() => window.location.hash.slice(1));
+
+  useEffect(() => {
+    document.title = `${t('review.title')} — Pet Clicker`;
+  }, [t]);
 
   useEffect(() => {
     window.history.replaceState(null, '', window.location.pathname);
     if (!/^[0-9a-f]{64}$/u.test(token)) {
-      setMessage('This review link is invalid or has already been used.');
+      setMessage(tRef.current('review.invalid'));
       return;
     }
 
@@ -46,13 +58,13 @@ function ReviewApp() {
       });
       const sessionData: unknown = await sessionResponse.json();
       if (!sessionResponse.ok || !isReviewSession(sessionData)) {
-        throw new Error('This review link is invalid, expired, or already used.');
+        throw new Error(tRef.current('review.invalid'));
       }
       const imageResponse = await fetch('/api/review/image', {
         headers: {Authorization: `Bearer ${token}`},
       });
       if (!imageResponse.ok) {
-        throw new Error('The review image is no longer available.');
+        throw new Error(tRef.current('review.imageMissing'));
       }
       objectUrl = URL.createObjectURL(await imageResponse.blob());
       if (!disposed) {
@@ -63,7 +75,9 @@ function ReviewApp() {
     };
     void load().catch((error: unknown) => {
       if (!disposed) {
-        setMessage(error instanceof Error ? error.message : 'Review could not be opened.');
+        setMessage(
+          error instanceof Error ? error.message : tRef.current('review.invalid'),
+        );
       }
     });
     return () => {
@@ -81,14 +95,11 @@ function ReviewApp() {
     const action =
       decision === 'approve'
         ? session.caseKind === 'report'
-          ? 'keep this pet public'
-          : 'publish this pet'
+          ? t('review.keep')
+          : t('review.publish')
         : session.caseKind === 'report'
-          ? 'remove this pet'
-          : 'reject this submission';
-    if (!window.confirm(`Confirm: ${action}? This review link can only be used once.`)) {
-      return;
-    }
+          ? t('review.remove')
+          : t('review.reject');
 
     setSubmitting(true);
     setMessage('');
@@ -103,13 +114,14 @@ function ReviewApp() {
         const error =
           isRecord(body) && typeof body.error === 'string'
             ? body.error
-            : 'The decision could not be saved.';
+            : t('review.saveFailed');
         throw new Error(error);
       }
       setResolved(true);
-      setMessage(`Decision saved: ${action}.`);
+      setPendingDecision(null);
+      setMessage(t('review.saved', {action}));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'The decision could not be saved.');
+      setMessage(t('review.saveFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -123,16 +135,18 @@ function ReviewApp() {
       <div className="mx-auto max-w-3xl">
         <header className="flex items-center justify-between border-b border-white/10 pb-6">
           <Brand compact />
-          <span className="flex items-center gap-2 text-sm font-bold text-amber-300">
-            <ShieldAlert className="h-4 w-4" /> Private moderation
-          </span>
+          <div className="flex items-center gap-3">
+            <LanguageToggle />
+            <span className="hidden items-center gap-2 text-sm font-bold text-amber-300 sm:flex">
+              <ShieldAlert className="h-4 w-4" /> {t('review.private')}
+            </span>
+          </div>
         </header>
 
         <main className="py-10">
-          <h1 className="text-3xl font-black">Review a community pet</h1>
+          <h1 className="text-3xl font-black">{t('review.title')}</h1>
           <p className="mt-3 text-sm leading-6 text-slate-400">
-            Check both the image and profile text. The emailed link expires
-            after seven days and becomes unusable after a decision.
+            {t('review.description')}
           </p>
 
           {session && imageUrl && (
@@ -150,15 +164,15 @@ function ReviewApp() {
                   </span>
                 </div>
                 <p className="mt-3 whitespace-pre-wrap leading-7 text-slate-300">
-                  {session.pet.bio || 'No introduction provided.'}
+                  {session.pet.bio || '—'}
                 </p>
                 {session.pet.moderationMessage && (
                   <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm leading-6 text-amber-100">
-                    Review reason: {session.pet.moderationMessage}
+                    {t('review.reason', {reason: session.pet.moderationMessage})}
                   </p>
                 )}
-                <p className="mt-4 text-xs text-slate-500">
-                  Link expires {new Date(session.expiresAt).toLocaleString()}.
+                <p className="mt-4 text-xs text-slate-300">
+                  {t('review.expires', {date: formatDate(session.expiresAt)})}
                 </p>
               </div>
             </section>
@@ -178,31 +192,57 @@ function ReviewApp() {
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => void resolve('approve')}
+                onClick={() => setPendingDecision('approve')}
                 className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-black text-slate-950 disabled:opacity-60"
               >
                 <Check className="h-5 w-5" />
-                {session.caseKind === 'report' ? 'Keep pet public' : 'Approve and publish'}
+                {session.caseKind === 'report'
+                  ? t('review.keep')
+                  : t('review.publish')}
               </button>
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => void resolve(negativeDecision)}
-                className="flex items-center justify-center gap-2 rounded-xl bg-rose-500 px-5 py-3 font-black text-white disabled:opacity-60"
+                onClick={() => setPendingDecision(negativeDecision)}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rose-700 px-5 py-3 font-black text-white hover:bg-rose-600 disabled:opacity-60"
               >
                 <X className="h-5 w-5" />
-                {session.caseKind === 'report' ? 'Remove pet' : 'Reject submission'}
+                {session.caseKind === 'report'
+                  ? t('review.remove')
+                  : t('review.reject')}
               </button>
             </div>
           )}
         </main>
       </div>
+      <ConfirmDialog
+        open={pendingDecision !== null}
+        title={t('review.confirmTitle')}
+        body={t('review.confirmBody')}
+        confirmLabel={
+          pendingDecision === 'approve'
+            ? session?.caseKind === 'report'
+              ? t('review.keep')
+              : t('review.publish')
+            : session?.caseKind === 'report'
+              ? t('review.remove')
+              : t('review.reject')
+        }
+        onClose={() => setPendingDecision(null)}
+        onConfirm={() => {
+          if (pendingDecision) void resolve(pendingDecision);
+        }}
+        busy={submitting}
+        danger={pendingDecision !== 'approve'}
+      />
     </div>
   );
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ReviewApp />
+    <LocaleProvider>
+      <ReviewApp />
+    </LocaleProvider>
   </StrictMode>,
 );

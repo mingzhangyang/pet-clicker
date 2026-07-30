@@ -1,6 +1,7 @@
 import {access, readFile, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {gzipSync} from 'node:zlib';
 import sharp from 'sharp';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -48,6 +49,25 @@ for (const expected of [
   if (!homepage.includes(expected)) {
     throw new Error(`Homepage is missing expected metadata: ${expected}`);
   }
+}
+
+const initialJavaScript = [
+  ...homepage.matchAll(
+    /(?:src|href)="\/(assets\/[^"]+\.js)"/gu,
+  ),
+].map((match) => match[1]);
+const initialJavaScriptBytes = (
+  await Promise.all(
+    initialJavaScript.map(async (relativePath) =>
+      gzipSync(await readFile(path.join(clientDirectory, relativePath))).byteLength,
+    ),
+  )
+).reduce((total, bytes) => total + bytes, 0);
+const initialJavaScriptBudget = 100 * 1024;
+if (initialJavaScriptBytes > initialJavaScriptBudget) {
+  throw new Error(
+    `Homepage initial JavaScript is ${initialJavaScriptBytes} gzip bytes; budget is ${initialJavaScriptBudget}.`,
+  );
 }
 
 for (const legalPage of ['privacy/index.html', 'terms/index.html']) {
@@ -99,4 +119,6 @@ if (searchable.some((content) => content.includes('cdn.jsdelivr.net'))) {
   throw new Error('Production JavaScript still references jsDelivr');
 }
 
-console.log('Verified production pages, metadata, icons, OG image, and map.');
+console.log(
+  `Verified production pages, metadata, icons, OG image, map, and ${initialJavaScriptBytes} gzip bytes of initial homepage JavaScript.`,
+);

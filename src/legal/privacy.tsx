@@ -1,15 +1,26 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import LegalLayout from './LegalLayout';
+import PrivacyPolicyZh from './privacy.zh';
+import {LocaleProvider, useI18n} from '../lib/i18n';
 import '../index.css';
 
 function PrivacyPolicy() {
+  const {locale} = useI18n();
   return (
     <LegalLayout
-      eyebrow="Your privacy"
-      title="Privacy Policy"
-      description="Pet Clicker lets people share pets without creating an account. This policy explains what is uploaded, published, moderated, and retained."
+      eyebrow={locale === 'zh' ? '你的隐私' : 'Your privacy'}
+      title={locale === 'zh' ? '隐私政策' : 'Privacy Policy'}
+      description={
+        locale === 'zh'
+          ? 'Pet Clicker 允许人们在不创建账号的情况下分享宠物。本政策说明上传、公开、审核和保留的数据。'
+          : 'Pet Clicker lets people share pets without creating an account. This policy explains what is uploaded, published, moderated, and retained.'
+      }
     >
+      {locale === 'zh' ? (
+        <PrivacyPolicyZh />
+      ) : (
+        <>
       <section>
         <h2>Who operates Pet Clicker</h2>
         <p>
@@ -103,6 +114,12 @@ function PrivacyPolicy() {
           service. The digest is not written to D1, product analytics, or
           application logs.
         </p>
+        <p>
+          The selected language, sound preference, and local level and
+          affection progress are also stored in local storage. They remain on
+          that browser until you clear browser data and are not included in
+          product analytics.
+        </p>
 
         <h3>Safety review and reports</h3>
         <p>
@@ -144,9 +161,13 @@ function PrivacyPolicy() {
         <p>
           We also use Cloudflare Workers Analytics Engine to count limited
           product events, such as loading the game, reaching the map, opening
-          publishing form, loading a public pet image, opening a shared pet
-          page, starting or completing use of the share control, clicking a
-          pet, and the result of a submission or safety review. These events
+          publishing form, making a first interaction, completing a local
+          level, viewing or using the empty-state publish prompt, starting or
+          submitting the publishing form, loading a public pet image, opening
+          a shared pet page, starting or completing use of the share control,
+          clicking a pet, and the result of a submission or safety review.
+          Form failures use only a broad category such as validation, security
+          verification, rate limiting, network, or server. These events
           contain an event type, limited context, and a count. Pet-related
           events may include the pet&apos;s random public identifier so we can
           check whether pets receive a reasonably fair share of displays.
@@ -275,12 +296,16 @@ function PrivacyPolicy() {
           effect.
         </p>
       </section>
+        </>
+      )}
     </LegalLayout>
   );
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PrivacyPolicy />
+    <LocaleProvider>
+      <PrivacyPolicy />
+    </LocaleProvider>
   </StrictMode>,
 );

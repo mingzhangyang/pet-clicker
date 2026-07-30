@@ -12,6 +12,7 @@ import type {
   ReviewSession,
 } from '../shared/types';
 import {locationById} from './locations';
+import {recordProductEvent} from './product-analytics';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
@@ -523,6 +524,7 @@ export async function handlePetUpload(
     pet: ownedPet(pet),
     ...(newOwnerToken ? {ownerToken: newOwnerToken} : {}),
   };
+  recordProductEvent(env, 'upload_accepted');
   return noStoreJson(response, 202);
 }
 
@@ -838,6 +840,7 @@ export async function handlePetReport(
     return jsonError('The report could not be submitted', 503);
   }
 
+  recordProductEvent(env, 'report_accepted', {petId});
   return noStoreJson({accepted: true}, 202);
 }
 
@@ -961,6 +964,7 @@ async function approvePet(
     env,
     oldPets.results.map((row) => row.image_key),
   );
+  recordProductEvent(env, 'pet_published', {petId: pet.id});
 }
 
 async function rejectPet(
@@ -989,6 +993,9 @@ async function rejectPet(
   }
   await env.COMMUNITY_DB.batch(statements);
   await env.PET_IMAGES.delete(pet.image_key);
+  recordProductEvent(env, 'pet_rejected', {
+    outcome: decision,
+  });
 }
 
 function escapeHtml(value: string): string {
@@ -1114,6 +1121,11 @@ export async function processModerationMessage(
     )
       .bind(result.reason, pet.id)
       .run();
+    if (pet.status !== 'review') {
+      recordProductEvent(env, 'pet_sent_to_review', {
+        source: 'upload',
+      });
+    }
     await sendReviewEmail(pet, 'upload', result.reason, env);
     return;
   }
@@ -1132,6 +1144,11 @@ export async function processModerationMessage(
     )
       .bind(result.reason, pet.id)
       .run();
+    if (pet.status !== 'review') {
+      recordProductEvent(env, 'pet_sent_to_review', {
+        source: 'report',
+      });
+    }
   }
   await sendReviewEmail(pet, 'report', result.reason, env);
 }

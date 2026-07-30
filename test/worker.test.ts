@@ -243,6 +243,62 @@ describe('Worker API', () => {
     expect(await missing.json()).toEqual({error: 'Not found'});
   });
 
+  it('accepts privacy-preserving product metrics and rejects extra identifiers', async () => {
+    const accepted = await exports.default.fetch(
+      new Request('https://example.com/api/metrics', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://example.com',
+          'Sec-Fetch-Site': 'same-origin',
+        },
+        body: JSON.stringify({
+          event: 'pet_impression',
+          petId: crypto.randomUUID(),
+          source: 'initial',
+        }),
+      }),
+    );
+    expect(accepted.status).toBe(204);
+    expect(accepted.headers.get('Cache-Control')).toBe('no-store');
+
+    const identifier = await exports.default.fetch(
+      new Request('https://example.com/api/metrics', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          event: 'app_loaded',
+          ownerId: crypto.randomUUID(),
+        }),
+      }),
+    );
+    expect(identifier.status).toBe(400);
+
+    const crossOrigin = await exports.default.fetch(
+      new Request('https://example.com/api/metrics', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://attacker.example',
+        },
+        body: JSON.stringify({event: 'app_loaded'}),
+      }),
+    );
+    expect(crossOrigin.status).toBe(403);
+
+    const oversized = await exports.default.fetch(
+      new Request('https://example.com/api/metrics', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          event: 'app_loaded',
+          padding: 'x'.repeat(2_048),
+        }),
+      }),
+    );
+    expect(oversized.status).toBe(413);
+  });
+
   it('sends the initial state and broadcasts real click events', async () => {
     const response = await exports.default.fetch(
       new Request('https://example.com/api/stream', {
@@ -354,6 +410,22 @@ describe('Worker API', () => {
     expect(await reportResponse.json()).toEqual({
       error: 'Too many requests. Try again shortly.',
     });
+
+    const metricsIp = '192.0.2.13';
+    const metricsKey = await sha256(`metrics:network:${metricsIp}`);
+    await exhaustRateLimit(env.METRICS_RATE_LIMITER, metricsKey, 120);
+    const metricsResponse = await exports.default.fetch(
+      new Request('https://example.com/api/metrics', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': metricsIp,
+        },
+        body: JSON.stringify({event: 'app_loaded'}),
+      }),
+    );
+    expect(metricsResponse.status).toBe(429);
+    expect(metricsResponse.headers.get('Retry-After')).toBe('60');
   });
 
   it('serves an approved random pet and increments its pet count', async () => {

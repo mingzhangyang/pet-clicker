@@ -35,8 +35,10 @@ function PrivacyPolicy() {
         </p>
         <p>
           Click details are broadcast briefly to connected players and are not
-          stored as an event history. We keep only the combined global click
-          count, which does not identify a person.
+          stored with a visitor identity or map coordinates. We keep the
+          combined global click count and a product analytics event for an
+          accepted click. If a public pet was clicked, that analytics event
+          contains the pet&apos;s random public identifier.
         </p>
 
         <h3>Shared pet profiles</h3>
@@ -87,10 +89,11 @@ function PrivacyPolicy() {
         <p>
           The game also stores a random visitor ID in local storage to apply a
           short per-browser click limit. It does not contain your name or
-          contact information. For upload, location lookup, and report limits, the Worker
-          transforms the connecting IP address into a SHA-256 digest before
-          passing it to Cloudflare&apos;s rate-limiting service. The digest is
-          not written to D1 or application logs.
+          contact information. For upload, location lookup, report, and product
+          metrics limits, the Worker transforms the connecting IP address into
+          a SHA-256 digest before passing it to Cloudflare&apos;s rate-limiting
+          service. The digest is not written to D1, product analytics, or
+          application logs.
         </p>
 
         <h3>Safety review and reports</h3>
@@ -130,6 +133,23 @@ function PrivacyPolicy() {
           cookies, local storage, or fingerprinting to recognize you across
           visits, and we do not use advertising analytics.
         </p>
+        <p>
+          We also use Cloudflare Workers Analytics Engine to count limited
+          product events, such as loading the game, reaching the map, opening
+          the sharing form, loading a public pet image, clicking a pet, and the
+          result of a submission or safety review. These events contain an
+          event type, limited context, and a count. Pet-related events may
+          include the pet&apos;s random public identifier so we can check
+          whether pets receive a reasonably fair share of displays.
+        </p>
+        <p>
+          Product analytics do not contain the browser&apos;s random visitor
+          ID, an anonymous owner ID or key, an IP address or network digest,
+          email address, browser details, precise location, city, pet photo,
+          nickname, introduction, or moderation reason. We use the resulting
+          aggregate reports internally and may email a weekly report to an
+          authorized Pet Clicker reporting mailbox.
+        </p>
       </section>
 
       <section>
@@ -140,8 +160,10 @@ function PrivacyPolicy() {
           <li>publish, replace, and delete community pet profiles;</li>
           <li>moderate uploads, investigate reports, and prevent abuse;</li>
           <li>keep the service secure, reliable, and responsive;</li>
-          <li>diagnose errors and measure aggregate site performance; and</li>
-          <li>prevent abuse, automated clicking, and service disruption.</li>
+          <li>diagnose errors and measure aggregate site performance;</li>
+          <li>understand aggregate feature use and public pet display fairness;</li>
+          <li>prevent abuse, automated clicking, and service disruption; and</li>
+          <li>prepare internal aggregate product reports.</li>
         </ul>
         <p>
           Where a legal basis is required, this processing is based on our
@@ -181,6 +203,15 @@ function PrivacyPolicy() {
           anonymous owner record. The combined
           global click count is retained as game state and is not linked to a
           profile of a person.
+        </p>
+        <p>
+          Product analytics events are retained by Cloudflare Workers Analytics
+          Engine for up to three months. If a pet is deleted, its profile,
+          image, and identifying content are removed from the operational
+          service, but historical analytics events containing only its random
+          public identifier may remain until that analytics retention period
+          ends. Those events do not contain the pet&apos;s photo, nickname,
+          introduction, owner key, or an owner or visitor identifier.
         </p>
         <p>
           Pet Clicker stores the anonymous owner key and random visitor ID in

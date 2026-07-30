@@ -27,11 +27,15 @@
 		"TURNSTILE_SITE_KEY": "0x4AAAAAAEBkSaBZIP95hJUU",
 		"PUBLIC_BASE_URL": "https://petclicker.app",
 		"REVIEW_DESTINATION": "privacy@petclicker.app",
-		"REVIEW_SENDER": "review@petclicker.app"
+		"REVIEW_SENDER": "review@petclicker.app",
+		"ANALYTICS_ACCOUNT_ID": "d7eff6e2aeb583f893a249d84d6e700a",
+		"REPORT_DESTINATION": "reports@petclicker.app",
+		"REPORT_SENDER": "reports@petclicker.app"
 	},
 	"secrets": {
 		"required": [
-			"TURNSTILE_SECRET"
+			"TURNSTILE_SECRET",
+			"ANALYTICS_READ_TOKEN"
 		]
 	},
 	"ratelimits": [
@@ -66,6 +70,20 @@
 				"limit": 10,
 				"period": 60
 			}
+		},
+		{
+			"name": "METRICS_RATE_LIMITER",
+			"namespace_id": "2026073005",
+			"simple": {
+				"limit": 120,
+				"period": 60
+			}
+		}
+	],
+	"analytics_engine_datasets": [
+		{
+			"binding": "PRODUCT_ANALYTICS",
+			"dataset": "pet_clicker_product_events"
 		}
 	],
 	"d1_databases": [
@@ -115,11 +133,21 @@
 			"allowed_sender_addresses": [
 				"review@petclicker.app"
 			]
+		},
+		{
+			"name": "REPORT_EMAIL",
+			"allowed_destination_addresses": [
+				"reports@petclicker.app"
+			],
+			"allowed_sender_addresses": [
+				"reports@petclicker.app"
+			]
 		}
 	],
 	"triggers": {
 		"crons": [
-			"17 3 * * *"
+			"17 3 * * *",
+			"0 13 * * MON"
 		]
 	},
 	"durable_objects": {

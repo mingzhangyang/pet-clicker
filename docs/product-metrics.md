@@ -1,0 +1,86 @@
+# Product Metrics Runbook
+
+Pet Clicker 使用 Workers Analytics Engine 记录方向性产品指标。指标不是计费账本，不用于
+承诺曝光或结算。数据保留三个月。
+
+## 隐私边界
+
+数据点只包含事件名、来源、结果、固定 schema 版本、计数 `1`，以及在宠物相关事件中
+使用的公开随机 `petId`。禁止写入：
+
+- visitor ID 或 owner ID；
+- owner token、邮箱、IP 或网络摘要；
+- User-Agent、精确位置或城市；
+- 宠物图片、昵称、简介或审核理由。
+
+删除宠物会立即删除业务数据库和图片中的资料；历史产品事件中的随机 `petId` 最多保留
+三个月后由 Analytics Engine 自动过期。
+
+## 数据结构
+
+Dataset：`pet_clicker_product_events`
+
+| 字段 | 含义 |
+| --- | --- |
+| `index1` | 公开 `petId`；无宠物的事件为 `global` |
+| `blob1` | 事件名 |
+| `blob2` | 来源，没有则为空字符串 |
+| `blob3` | 结果，没有则为空字符串 |
+| `blob4` | schema 版本 `v1` |
+| `double1` | 固定为 `1` |
+
+客户端事件：`app_loaded`、`map_viewed`、`meet_another_clicked`、
+`share_dialog_opened`、`owned_pet_viewed`、`pet_impression`。
+
+服务端事件：`pet_click_accepted`、`upload_accepted`、`pet_published`、
+`pet_rejected`、`pet_sent_to_review`、`report_accepted`。
+
+`pet_impression` 仅在公开宠物图片加载完成后记录，来源为 `initial`、
+`meet_another` 或 `map_location`。地图至少 50% 可见并持续一秒才记录
+`map_viewed`，每次页面加载最多一次。
+
+## 查询
+
+本地只读报告：
+
+```bash
+ANALYTICS_ACCOUNT_ID=d7eff6e2aeb583f893a249d84d6e700a \
+ANALYTICS_READ_TOKEN=... \
+npm run metrics:report -- --days 7 --format text
+```
+
+`--days` 允许 1–90，`--format` 允许 `text` 或 `json`。Token 只需要
+`Account Analytics: Read` 权限，不得提交到仓库。
+
+所有计数查询必须使用：
+
+```sql
+SUM(_sample_interval * double1)
+```
+
+直接使用 `COUNT(*)` 会在 Analytics Engine 采样后低估事件量。
+
+## 每周邮件
+
+- Cron：`0 13 * * MON`，即每周一 13:00 UTC。
+- 收件人与发件人：`reports@petclicker.app`。
+- 范围：过去 7 天，与此前 7 天比较。
+- 内容：活动量、地图到达、分享/上传漏斗、曝光来源、点击/曝光、审核结果、Top 10
+  宠物和曝光集中度。
+- 指标为空时仍发送零数据报告，便于确认调度正常。
+- 任一 SQL 查询失败时不发送残缺报告，只记录结构化错误。
+
+生产部署前：
+
+1. 在 Email Routing / Email Service 中验证 `reports@petclicker.app` 的收发能力。
+2. 创建仅含 `Account Analytics: Read` 的 API token。
+3. 运行 `npx wrangler secret put ANALYTICS_READ_TOKEN`。
+4. 部署后触发若干真实事件，等待 dataset 可查询，再用本地脚本验证。
+
+## 解释限制
+
+- `app_loaded` 是页面加载事件，不是去重访客。
+- `owned_pet_viewed` 是查看次数，不是独立回访 owner。
+- 客户端事件可能因离线、页面关闭或拦截而丢失。
+- 服务端事件比客户端事件可靠，但仍是方向性分析，不是财务账本。
+- Top 10 曝光占比用于发现不均衡，不代表宠物质量。

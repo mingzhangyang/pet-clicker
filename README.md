@@ -17,9 +17,10 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
 - Cloudflare Images binding：解码、校验并限制图片最大边长为 1024px。
 - Cloudflare Queue + Workers AI：异步执行多模态安全审核。
 - Cloudflare Email Service：把不确定的上传或举报发送给人工审核者。
+- Workers Analytics Engine：保存不含访客或 owner 标识的产品事件和公开宠物曝光。
 - Turnstile：保护上传和举报接口。
-- Workers Rate Limiting binding：在业务处理前分别限制点击、上传、位置解析和举报。
-- Cron Trigger：每天清除过期、拒绝、替换或已删除的内容。
+- Workers Rate Limiting binding：在业务处理前分别限制点击、上传、位置解析、举报和指标入口。
+- Cron Trigger：每天清除过期内容，每周发送内部产品指标报告。
 
 匿名所有权通过浏览器生成的 256-bit 随机密钥实现。原始密钥只保存在该浏览器的
 `localStorage`，D1 仅保存 SHA-256 摘要。拥有密钥的浏览器可以查看审核状态、替换或
@@ -78,6 +79,16 @@ npm test
 测试使用 `wrangler.test.jsonc`，在隔离的 Workers 运行时中自动应用 D1 migrations，
 不会调用远程 AI、Images 或邮件服务。
 
+只读查询最近的产品指标：
+
+```bash
+ANALYTICS_ACCOUNT_ID=... ANALYTICS_READ_TOKEN=... \
+  npm run metrics:report -- --days 7 --format text
+```
+
+完整口径和部署步骤见 [`docs/product-metrics.md`](docs/product-metrics.md)，盈利方向与
+暂缓项见 [`docs/monetization-strategy.md`](docs/monetization-strategy.md)。
+
 ## Cloudflare 资源
 
 当前 `wrangler.jsonc` 已绑定目标账号中的以下资源：
@@ -86,7 +97,8 @@ npm test
 - R2 bucket `pet-clicker-pets`；
 - Queues `pet-moderation` 和 `pet-moderation-dlq`；
 - 正式 Turnstile site key；`TURNSTILE_SECRET` 以 Worker secret 保存。
-- 四个 Rate Limiting namespace，分别用于点击、上传、举报和位置解析。
+- Analytics Engine dataset `pet_clicker_product_events`；
+- 五个 Rate Limiting namespace，分别用于点击、上传、举报、位置解析和指标入口。
 
 若要部署到另一个 Cloudflare 账号，先确认资源名称没有冲突，再重新创建：
 
@@ -118,11 +130,18 @@ npm run d1:migrations:apply:production
 3. 为域名启用 Email Routing / Email Service，验证 `review@petclicker.app` 发件地址
    和 `privacy@petclicker.app` 收件地址。若使用其他地址，同时修改
    `REVIEW_SENDER`、`REVIEW_DESTINATION` 及 `send_email` allowlist。
-4. 检查 `PUBLIC_BASE_URL` 与正式域名一致。
-5. 如果邮件或审核流程尚未就绪，先把 `COMMUNITY_PETS_ENABLED` 改为 `false`；
+4. 验证 `reports@petclicker.app` 的收发能力，并创建只有
+   `Account Analytics: Read` 权限的 token：
+
+   ```bash
+   npx wrangler secret put ANALYTICS_READ_TOKEN
+   ```
+
+5. 检查 `PUBLIC_BASE_URL`、`ANALYTICS_ACCOUNT_ID` 和报告邮箱配置。
+6. 如果邮件或审核流程尚未就绪，先把 `COMMUNITY_PETS_ENABLED` 改为 `false`；
    完成部署冒烟测试后再切换为 `true` 开放社区上传。
-6. `PET_LOCATIONS_ENABLED` 可独立控制新位置入口；迁移和法律页面部署完成前保持关闭。
-7. 使用一条 Cloudflare WAF Rate Limiting 规则合并保护 `/api/pets` 和
+7. `PET_LOCATIONS_ENABLED` 可独立控制新位置入口；迁移和法律页面部署完成前保持关闭。
+8. 使用一条 Cloudflare WAF Rate Limiting 规则合并保护 `/api/pets` 和
    `/api/pets/*/report`，作为 Turnstile 与应用校验之外的边缘防护；高频
    `/api/click` 由 Worker binding 单独处理。
 
@@ -132,6 +151,7 @@ npm run d1:migrations:apply:production
 - 上传：每个网络摘要每分钟 5 次；
 - 举报：每个网络摘要每分钟 10 次；
 - 位置解析：每个网络摘要每分钟 10 次。
+- 产品指标：每个网络摘要每分钟 120 次。
 
 超限请求在进入 Durable Object、Turnstile、D1、R2 或 Queue 前返回 `429` 和
 `Retry-After`。Rate Limiting API 是按 Cloudflare 数据中心本地、最终一致的防滥用
@@ -150,6 +170,7 @@ npm run deploy
 - `POST /api/locations/resolve`：把浏览器端 0.5° 网格坐标解析为本地城市 ID。
 - `POST /api/click`：接收 `{eventId, count: 1, lat, lng, petId?}`；更新全局计数，
   若宠物仍公开则同时更新该宠物计数。
+- `POST /api/metrics`：接收严格白名单的聚合产品事件；不接收 visitor 或 owner 标识。
 - `GET /api/stream`：WebSocket；发送当前全局计数并广播真实点击事件。
 - `GET /api/pets/random?exclude=<id>&location=<id>`：随机返回未过期的公开宠物，
   可按公开城市筛选。

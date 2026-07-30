@@ -1,2 +1,5 @@
 # Cloudflare's always-pass test secret. Replace it before production use.
 TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+
+# Account Analytics: Read token used only by the weekly report query.
+ANALYTICS_READ_TOKEN=replace-with-a-read-only-cloudflare-api-token

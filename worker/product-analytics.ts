@@ -1,0 +1,207 @@
+import {
+  CLIENT_PRODUCT_EVENTS,
+  PET_IMPRESSION_SOURCES,
+  type PetImpressionSource,
+  type ProductEvent,
+  type ProductMetricSubmission,
+} from '../shared/product-analytics';
+
+const GLOBAL_INDEX = 'global';
+const SCHEMA_VERSION = 'v1';
+const MAX_METRIC_BODY_BYTES = 2_048;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export interface ProductEventDetails {
+  petId?: string;
+  source?: string;
+  outcome?: string;
+}
+
+export function productDataPoint(
+  event: ProductEvent,
+  details: ProductEventDetails = {},
+): AnalyticsEngineDataPoint {
+  return {
+    indexes: [details.petId ?? GLOBAL_INDEX],
+    blobs: [
+      event,
+      details.source ?? '',
+      details.outcome ?? '',
+      SCHEMA_VERSION,
+    ],
+    doubles: [1],
+  };
+}
+
+export function recordProductEvent(
+  env: Env,
+  event: ProductEvent,
+  details: ProductEventDetails = {},
+): void {
+  env.PRODUCT_ANALYTICS.writeDataPoint(productDataPoint(event, details));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+export function parseProductMetric(
+  value: unknown,
+): ProductMetricSubmission | null {
+  if (!isRecord(value) || typeof value.event !== 'string') {
+    return null;
+  }
+  if (
+    !CLIENT_PRODUCT_EVENTS.includes(
+      value.event as (typeof CLIENT_PRODUCT_EVENTS)[number],
+    )
+  ) {
+    return null;
+  }
+
+  if (value.event === 'pet_impression') {
+    if (
+      Object.keys(value).some(
+        (key) => key !== 'event' && key !== 'petId' && key !== 'source',
+      ) ||
+      typeof value.petId !== 'string' ||
+      !UUID_PATTERN.test(value.petId) ||
+      typeof value.source !== 'string' ||
+      !PET_IMPRESSION_SOURCES.includes(
+        value.source as (typeof PET_IMPRESSION_SOURCES)[number],
+      )
+    ) {
+      return null;
+    }
+    return {
+      event: 'pet_impression',
+      petId: value.petId,
+      source: value.source as PetImpressionSource,
+    };
+  }
+
+  if (Object.keys(value).some((key) => key !== 'event')) {
+    return null;
+  }
+  return {event: value.event as Exclude<ProductMetricSubmission['event'], 'pet_impression'>};
+}
+
+function metricsOriginAllowed(request: Request): boolean {
+  const requestUrl = new URL(request.url);
+  const origin = request.headers.get('Origin');
+  if (origin && origin !== requestUrl.origin) {
+    return false;
+  }
+  const fetchSite = request.headers.get('Sec-Fetch-Site');
+  return (
+    fetchSite === null ||
+    fetchSite === 'same-origin' ||
+    fetchSite === 'same-site'
+  );
+}
+
+async function readLimitedText(
+  request: Request,
+  maximumBytes: number,
+): Promise<string | null> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = '';
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) {
+      text += decoder.decode();
+      return text;
+    }
+    total += value.byteLength;
+    if (total > maximumBytes) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, {stream: true});
+  }
+}
+
+export async function handleProductMetric(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return Response.json(
+      {error: 'Method not allowed'},
+      {
+        status: 405,
+        headers: {'Cache-Control': 'no-store', Allow: 'POST'},
+      },
+    );
+  }
+  if (!metricsOriginAllowed(request)) {
+    return Response.json(
+      {error: 'Cross-origin metrics are not accepted'},
+      {status: 403, headers: {'Cache-Control': 'no-store'}},
+    );
+  }
+  if (
+    !request.headers
+      .get('Content-Type')
+      ?.toLowerCase()
+      .includes('application/json')
+  ) {
+    return Response.json(
+      {error: 'Content-Type must be application/json'},
+      {status: 415, headers: {'Cache-Control': 'no-store'}},
+    );
+  }
+
+  const contentLength = Number(request.headers.get('Content-Length'));
+  if (
+    Number.isFinite(contentLength) &&
+    contentLength > MAX_METRIC_BODY_BYTES
+  ) {
+    return Response.json(
+      {error: 'Metric payload is too large'},
+      {status: 413, headers: {'Cache-Control': 'no-store'}},
+    );
+  }
+
+  let value: unknown;
+  try {
+    const text = await readLimitedText(request, MAX_METRIC_BODY_BYTES);
+    if (text === null) {
+      return Response.json(
+        {error: 'Metric payload is too large'},
+        {status: 413, headers: {'Cache-Control': 'no-store'}},
+      );
+    }
+    value = JSON.parse(text);
+  } catch {
+    return Response.json(
+      {error: 'Metric payload must be valid JSON'},
+      {status: 400, headers: {'Cache-Control': 'no-store'}},
+    );
+  }
+
+  const metric = parseProductMetric(value);
+  if (!metric) {
+    return Response.json(
+      {error: 'Invalid product metric'},
+      {status: 400, headers: {'Cache-Control': 'no-store'}},
+    );
+  }
+
+  if (metric.event === 'pet_impression') {
+    recordProductEvent(env, metric.event, {
+      petId: metric.petId,
+      source: metric.source,
+    });
+  } else {
+    recordProductEvent(env, metric.event);
+  }
+  return new Response(null, {
+    status: 204,
+    headers: {'Cache-Control': 'no-store'},
+  });
+}

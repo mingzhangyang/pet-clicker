@@ -10,6 +10,7 @@
     "deploy": "vite build && wrangler deploy",
     "assets:brand": "node scripts/generate-brand-assets.mjs",
     "locations:data": "node scripts/generate-location-data.mjs",
+    "metrics:report": "node scripts/query-product-metrics.mjs",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json",
     "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json",

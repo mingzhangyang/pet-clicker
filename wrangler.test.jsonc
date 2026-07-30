@@ -12,7 +12,10 @@
     "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
     "PUBLIC_BASE_URL": "https://example.com",
     "REVIEW_DESTINATION": "reviewer@example.com",
-    "REVIEW_SENDER": "review@example.com"
+    "REVIEW_SENDER": "review@example.com",
+    "ANALYTICS_ACCOUNT_ID": "00000000000000000000000000000000",
+    "REPORT_DESTINATION": "reports@example.com",
+    "REPORT_SENDER": "reports@example.com"
   },
   "ratelimits": [
     {
@@ -46,6 +49,20 @@
         "limit": 10,
         "period": 60
       }
+    },
+    {
+      "name": "METRICS_RATE_LIMITER",
+      "namespace_id": "2026073005",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    }
+  ],
+  "analytics_engine_datasets": [
+    {
+      "binding": "PRODUCT_ANALYTICS",
+      "dataset": "pet_clicker_product_events_test"
     }
   ],
   "d1_databases": [

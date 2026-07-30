@@ -31,6 +31,10 @@ import type {
   PublicPetLocation,
   StreamData,
 } from '../shared/types';
+import type {
+  PetImpressionSource,
+  ProductMetricSubmission,
+} from '../shared/product-analytics';
 import Brand from './components/Brand';
 import WorldMap from './components/Map';
 import PetReportDialog from './components/PetReportDialog';
@@ -77,6 +81,15 @@ function forgetOwnerToken(): void {
   } catch {
     // The in-memory owner state can still be cleared.
   }
+}
+
+function recordProductMetric(metric: ProductMetricSubmission): void {
+  void fetch('/api/metrics', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(metric),
+    keepalive: true,
+  }).catch(() => undefined);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -206,10 +219,16 @@ export default function App() {
   const [reportPet, setReportPet] = useState<PetSummary | null>(null);
   const [communityMessage, setCommunityMessage] = useState<string | null>(null);
   const [loadingPet, setLoadingPet] = useState(false);
+  const [publicPetSource, setPublicPetSource] =
+    useState<PetImpressionSource>('initial');
+  const [publicPetImpressionKey, setPublicPetImpressionKey] = useState('');
   const prefersReducedMotion = useReducedMotion();
   const ownedImageUrlRef = useRef<string | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const lastPetSoundAtRef = useRef(0);
+  const recordedImpressionRef = useRef('');
+  const mapSectionRef = useRef<HTMLElement | null>(null);
+  const mapViewedRef = useRef(false);
 
   const displayLocation = useRef({
     lat: (Math.random() - 0.5) * 80,
@@ -224,7 +243,11 @@ export default function App() {
     setOwnedImageUrl(url);
   }, []);
 
-  const loadRandomPet = useCallback(async (exclude?: string, locationId?: string) => {
+  const loadRandomPet = useCallback(async (
+    exclude?: string,
+    locationId?: string,
+    source: PetImpressionSource = 'initial',
+  ) => {
     setLoadingPet(true);
     setCommunityMessage(null);
     try {
@@ -248,6 +271,8 @@ export default function App() {
         throw new Error('A community pet could not be loaded.');
       }
       setPublicPet(data.pet);
+      setPublicPetSource(source);
+      setPublicPetImpressionKey(crypto.randomUUID());
       setShowOwnedPet(false);
     } catch (error) {
       setCommunityMessage(
@@ -256,6 +281,43 @@ export default function App() {
     } finally {
       setLoadingPet(false);
     }
+  }, []);
+
+  useEffect(() => {
+    recordProductMetric({event: 'app_loaded'});
+  }, []);
+
+  useEffect(() => {
+    const section = mapSectionRef.current;
+    if (!section || typeof IntersectionObserver === 'undefined') return;
+
+    let visibilityTimer: number | undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some(
+          (entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5,
+        );
+        if (visible && !mapViewedRef.current && visibilityTimer === undefined) {
+          visibilityTimer = window.setTimeout(() => {
+            mapViewedRef.current = true;
+            visibilityTimer = undefined;
+            recordProductMetric({event: 'map_viewed'});
+            observer.disconnect();
+          }, 1_000);
+        } else if (!visible && visibilityTimer !== undefined) {
+          window.clearTimeout(visibilityTimer);
+          visibilityTimer = undefined;
+        }
+      },
+      {threshold: [0.5]},
+    );
+    observer.observe(section);
+    return () => {
+      if (visibilityTimer !== undefined) {
+        window.clearTimeout(visibilityTimer);
+      }
+      observer.disconnect();
+    };
   }, []);
 
   const loadMapLocations = useCallback(async () => {
@@ -561,6 +623,29 @@ export default function App() {
       : undefined
     : publicPet?.id;
 
+  useEffect(() => {
+    if (showOwnedPet && ownedPet) {
+      recordProductMetric({event: 'owned_pet_viewed'});
+    }
+  }, [ownedPet?.id, showOwnedPet]);
+
+  const recordVisiblePetImpression = () => {
+    if (
+      showOwnedPet ||
+      !publicPet ||
+      !publicPetImpressionKey ||
+      recordedImpressionRef.current === publicPetImpressionKey
+    ) {
+      return;
+    }
+    recordedImpressionRef.current = publicPetImpressionKey;
+    recordProductMetric({
+      event: 'pet_impression',
+      petId: publicPet.id,
+      source: publicPetSource,
+    });
+  };
+
   const handlePet = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const affectionGain = Math.floor(Math.random() * 3) + 2;
     triggerSound(
@@ -784,6 +869,7 @@ export default function App() {
                   alt={visiblePet ? `${visiblePet.nickname}, a community pet` : 'Pet'}
                   className="h-full w-full object-cover"
                   draggable={false}
+                  onLoad={recordVisiblePetImpression}
                 />
               ) : (
                 <span>🐱</span>
@@ -820,7 +906,14 @@ export default function App() {
                 <button
                   type="button"
                   disabled={loadingPet}
-                  onClick={() => void loadRandomPet(publicPet?.id)}
+                  onClick={() => {
+                    recordProductMetric({event: 'meet_another_clicked'});
+                    void loadRandomPet(
+                      publicPet?.id,
+                      undefined,
+                      'meet_another',
+                    );
+                  }}
                   className="flex items-center gap-2 rounded-full bg-sky-500 px-4 py-2 text-sm font-black text-slate-950 transition hover:bg-sky-400 disabled:opacity-60"
                 >
                   <RefreshCw className={`h-4 w-4 ${loadingPet ? 'animate-spin' : ''}`} />
@@ -828,7 +921,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setUploadOpen(true)}
+                  onClick={() => {
+                    recordProductMetric({event: 'share_dialog_opened'});
+                    setUploadOpen(true);
+                  }}
                   className="flex items-center gap-2 rounded-full bg-pink-500 px-4 py-2 text-sm font-black text-white transition hover:bg-pink-400"
                 >
                   <ImagePlus className="h-4 w-4" />
@@ -893,7 +989,7 @@ export default function App() {
         </div>
       </main>
 
-      <section className="mt-auto w-full p-6 pb-12">
+      <section ref={mapSectionRef} className="mt-auto w-full p-6 pb-12">
         <WorldMap
           events={mapEvents}
           locations={mapLocations}
@@ -901,7 +997,7 @@ export default function App() {
           selectedLocationId={visiblePet?.location?.id}
           onSelectLocation={(location) => {
             setCommunityMessage(`Finding a pet near ${location.label}…`);
-            void loadRandomPet(undefined, location.id);
+            void loadRandomPet(undefined, location.id, 'map_location');
           }}
         />
         <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-slate-500">

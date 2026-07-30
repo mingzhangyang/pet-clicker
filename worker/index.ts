@@ -22,11 +22,18 @@ import {
 } from './community';
 import {handleLocationResolve} from './locations';
 import {PetClicker} from './pet-clicker';
+import {
+  handleProductMetric,
+  recordProductEvent,
+} from './product-analytics';
+import {sendWeeklyProductReport} from './product-report';
 
 export {PetClicker};
 
 const GLOBAL_OBJECT_NAME = 'global-v1';
 const VISITOR_HEADER = 'X-Pet-Visitor-Id';
+const CLEANUP_CRON = '17 3 * * *';
+const WEEKLY_REPORT_CRON = '0 13 * * MON';
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -43,7 +50,7 @@ function errorResponse(error: string, status: number, headers?: HeadersInit) {
 
 async function rateLimitKey(
   request: Request,
-  category: 'click' | 'upload' | 'report' | 'location',
+  category: 'click' | 'upload' | 'report' | 'location' | 'metrics',
 ): Promise<string | null> {
   const visitorId = request.headers.get(VISITOR_HEADER);
   if (category === 'click' && visitorId && !UUID_PATTERN.test(visitorId)) {
@@ -66,7 +73,7 @@ async function rateLimitKey(
 async function enforceRateLimit(
   request: Request,
   limiter: RateLimit,
-  category: 'click' | 'upload' | 'report' | 'location',
+  category: 'click' | 'upload' | 'report' | 'location' | 'metrics',
   retryAfter: 10 | 60,
 ): Promise<Response | null> {
   const key = await rateLimitKey(request, category);
@@ -210,6 +217,9 @@ async function handleClick(request: Request, env: Env): Promise<Response> {
   const event = await env.PET_CLICKER.getByName(
     GLOBAL_OBJECT_NAME,
   ).recordClick(effectiveClick);
+  recordProductEvent(env, 'pet_click_accepted', {
+    ...(petClicks !== undefined && click.petId ? {petId: click.petId} : {}),
+  });
   const clickResponse: ClickResponse = {
     success: true,
     globalClicks: event.globalClicks,
@@ -250,6 +260,21 @@ export default {
 
       if (url.pathname === '/api/click') {
         return await handleClick(request, env);
+      }
+
+      if (url.pathname === '/api/metrics') {
+        if (request.method === 'POST') {
+          const limited = await enforceRateLimit(
+            request,
+            env.METRICS_RATE_LIMITER,
+            'metrics',
+            60,
+          );
+          if (limited) {
+            return limited;
+          }
+        }
+        return await handleProductMetric(request, env);
       }
 
       if (url.pathname === '/api/stream') {
@@ -379,15 +404,36 @@ export default {
   },
 
   async scheduled(
-    _controller: ScheduledController,
+    controller: ScheduledController,
     env: Env,
   ): Promise<void> {
-    const deleted = await cleanupExpiredPets(env);
-    console.log(
+    if (controller.cron === CLEANUP_CRON) {
+      const deleted = await cleanupExpiredPets(env);
+      console.log(
+        JSON.stringify({
+          level: 'info',
+          message: 'pet_cleanup_complete',
+          deleted,
+        }),
+      );
+      return;
+    }
+    if (controller.cron === WEEKLY_REPORT_CRON) {
+      await sendWeeklyProductReport(env, controller.scheduledTime);
+      console.log(
+        JSON.stringify({
+          level: 'info',
+          message: 'weekly_product_report_sent',
+          scheduledTime: controller.scheduledTime,
+        }),
+      );
+      return;
+    }
+    console.warn(
       JSON.stringify({
-        level: 'info',
-        message: 'pet_cleanup_complete',
-        deleted,
+        level: 'warn',
+        message: 'unknown_cron_trigger',
+        cron: controller.cron,
       }),
     );
   },

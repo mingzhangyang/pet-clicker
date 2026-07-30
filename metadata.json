@@ -1,8 +1,6 @@
 {
-  "name": "Global Pet Clicker",
-  "description": "An interactive global pet clicker with real-time world map and affection meter.",
+  "name": "Pet Clicker",
+  "description": "A Cloudflare Worker app with a real-time global pet counter.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": []
 }

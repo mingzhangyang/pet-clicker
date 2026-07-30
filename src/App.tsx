@@ -2,11 +2,49 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { motion, AnimatePresence } from 'motion/react';
 import { Heart, Globe2, Sparkles, Volume2, VolumeX, ImagePlus, PawPrint } from 'lucide-react';
+import type {ClickResponse, StreamData} from '../shared/types';
 import WorldMap from './components/Map';
-import { MapEvent, StreamData } from './types';
+import {MapEvent} from './types';
 
 // Array of fun cute phrases for Speech Synthesis
 const PHRASES = ["Meow!", "Purr...", "Yay!", "Happy!", "More!", "Pet me!", "Bloop!"];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isStreamData(value: unknown): value is StreamData {
+  if (
+    !isRecord(value) ||
+    typeof value.globalClicks !== 'number' ||
+    !Number.isFinite(value.globalClicks)
+  ) {
+    return false;
+  }
+
+  if (value.type === 'init') {
+    return true;
+  }
+
+  return (
+    value.type === 'click' &&
+    typeof value.eventId === 'string' &&
+    value.count === 1 &&
+    typeof value.lat === 'number' &&
+    Number.isFinite(value.lat) &&
+    typeof value.lng === 'number' &&
+    Number.isFinite(value.lng)
+  );
+}
+
+function isClickResponse(value: unknown): value is ClickResponse {
+  return (
+    isRecord(value) &&
+    value.success === true &&
+    typeof value.globalClicks === 'number' &&
+    Number.isFinite(value.globalClicks)
+  );
+}
 
 export default function App() {
   const [globalClicks, setGlobalClicks] = useState<number>(0);
@@ -25,40 +63,82 @@ export default function App() {
     lng: (Math.random() - 0.5) * 360,
   });
 
-  // Handle SSE connection for real-time global state
+  // Keep the global state synchronized over a hibernatable Worker WebSocket.
   useEffect(() => {
-    const eventSource = new EventSource('/api/stream');
-    
-    eventSource.onmessage = (event) => {
-      const data: StreamData = JSON.parse(event.data);
-      
-      if (data.type === 'init' || data.type === 'click') {
-        setGlobalClicks(data.globalClicks);
-      }
+    let socket: WebSocket | null = null;
+    let retryTimer: number | undefined;
+    let retryAttempt = 0;
+    let disposed = false;
 
-      // Simulate global users petting your custom pet
-      if (data.type === 'click' && data.isFake) {
-        // 20% chance that a random global click was for YOUR pet
-        if (Math.random() < 0.2) {
-          setMyPetGlobalClicks(prev => prev + (data.count || 1));
+    const connect = () => {
+      const streamUrl = new URL('/api/stream', window.location.href);
+      streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(streamUrl);
+
+      socket.addEventListener('open', () => {
+        retryAttempt = 0;
+      });
+
+      socket.addEventListener('message', (event) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(String(event.data));
+        } catch {
+          console.warn('Ignored malformed real-time message');
+          return;
         }
-      }
 
-      // Add external click to map
-      if (data.type === 'click' && data.lat !== undefined && data.lng !== undefined) {
-        const newEvent: MapEvent = {
-          id: Math.random().toString(36).substr(2, 9),
-          lat: data.lat,
-          lng: data.lng,
-          timestamp: Date.now(),
-          isLocal: !data.isFake && false,
-        };
-        
-        setMapEvents(prev => [...prev.slice(-20), newEvent]);
-      }
+        if (!isStreamData(parsed)) {
+          console.warn('Ignored invalid real-time message');
+          return;
+        }
+
+        setGlobalClicks((current) =>
+          Math.max(current, parsed.globalClicks),
+        );
+
+        if (parsed.type === 'click') {
+          const newEvent: MapEvent = {
+            id: parsed.eventId,
+            lat: parsed.lat,
+            lng: parsed.lng,
+            timestamp: Date.now(),
+            isLocal: false,
+          };
+
+          setMapEvents((current) => {
+            if (current.some((mapEvent) => mapEvent.id === parsed.eventId)) {
+              return current;
+            }
+            return [...current.slice(-20), newEvent];
+          });
+        }
+      });
+
+      socket.addEventListener('close', () => {
+        if (disposed) {
+          return;
+        }
+
+        const retryDelay = Math.min(1_000 * 2 ** retryAttempt, 15_000);
+        retryAttempt += 1;
+        retryTimer = window.setTimeout(connect, retryDelay);
+      });
+
+      socket.addEventListener('error', () => {
+        socket?.close();
+      });
     };
 
-    return () => eventSource.close();
+    connect();
+
+    return () => {
+      disposed = true;
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+      }
+      socket?.close();
+    };
   }, []);
 
   // Cleanup old map events
@@ -83,18 +163,28 @@ export default function App() {
   const triggerSound = useCallback(() => {
     if (!soundEnabled) return;
     try {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+      const speechSynthesisApi: SpeechSynthesis | undefined =
+        window.speechSynthesis;
+      if (speechSynthesisApi) {
+        speechSynthesisApi.cancel();
         
         const text = PHRASES[Math.floor(Math.random() * PHRASES.length)];
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.pitch = 1.5 + Math.random() * 0.5;
         utterance.rate = 1.2;
         utterance.volume = 0.5;
-        window.speechSynthesis.speak(utterance);
+        speechSynthesisApi.speak(utterance);
       } else {
-        const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-        const ctx = new AudioContext();
+        const audioWindow = window as Window &
+          typeof globalThis & {
+            webkitAudioContext?: typeof AudioContext;
+          };
+        const BrowserAudioContext =
+          audioWindow.AudioContext ?? audioWindow.webkitAudioContext;
+        if (!BrowserAudioContext) {
+          return;
+        }
+        const ctx = new BrowserAudioContext();
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.connect(gain);
@@ -113,6 +203,7 @@ export default function App() {
 
   const handlePet = (e: React.MouseEvent | React.TouchEvent) => {
     triggerSound();
+    const eventId = crypto.randomUUID();
 
     let clientX, clientY;
     if ('touches' in e) {
@@ -124,7 +215,7 @@ export default function App() {
     }
 
     const newFloat = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: eventId,
       x: clientX - 20 + Math.random() * 40,
       y: clientY - 40,
       text: '+1'
@@ -148,18 +239,27 @@ export default function App() {
       return next;
     });
 
-    fetch('/api/click', {
+    void fetch('/api/click', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
+        eventId,
         count: 1, 
         lat: myLocation.current.lat, 
         lng: myLocation.current.lng 
       })
-    }).catch(err => console.error("Failed to sync click", err));
+    })
+      .then(async (response) => {
+        const data: unknown = await response.json();
+        if (!response.ok || !isClickResponse(data)) {
+          throw new Error(`Click sync failed with status ${response.status}`);
+        }
+        setGlobalClicks((current) => Math.max(current, data.globalClicks));
+      })
+      .catch(err => console.error("Failed to sync click", err));
 
     setMapEvents(prev => [...prev.slice(-20), {
-      id: newFloat.id,
+      id: eventId,
       lat: myLocation.current.lat,
       lng: myLocation.current.lng,
       timestamp: Date.now(),
@@ -284,7 +384,7 @@ export default function App() {
           {customPetImage && (
             <div className="flex flex-col items-center justify-center p-4 bg-slate-900/50 rounded-2xl border border-pink-500/20">
               <span className="text-sm text-slate-400 font-medium uppercase tracking-wider flex items-center gap-2 mb-1">
-                <PawPrint className="w-4 h-4 text-pink-500" /> Your Pet's Global Pets
+                <PawPrint className="w-4 h-4 text-pink-500" /> Your Pet's Local Pets
               </span>
               <span className="text-4xl font-black bg-gradient-to-r from-pink-400 to-rose-400 bg-clip-text text-transparent tabular-nums">
                 {myPetGlobalClicks.toLocaleString()}

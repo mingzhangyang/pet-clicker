@@ -125,7 +125,7 @@ const ogOverlay = Buffer.from(`
     <text x="94" y="255" fill="#f8fafc" font-family="Arial, Helvetica, sans-serif" font-size="80" font-weight="800" letter-spacing="-3">Pet Clicker</text>
     <text x="98" y="319" fill="#cbd5e1" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="600">A global petting game</text>
     <rect x="96" y="368" width="330" height="2" fill="url(#text)"/>
-    <text x="98" y="421" fill="#f8fafc" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="600">Pet a cat. Join the global counter.</text>
+    <text x="98" y="421" fill="#f8fafc" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="600">Pet an animal. Make their day.</text>
     <text x="98" y="540" fill="#94a3b8" font-family="Arial, Helvetica, sans-serif" font-size="22">petclicker.app</text>
   </svg>
 `);

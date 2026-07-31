@@ -114,6 +114,41 @@ async function insertPet(options?: {
   return {ownerToken, ownerId, petId, imageKey};
 }
 
+/**
+ * Waits for the first frame that satisfies `matches`.
+ *
+ * Clicks are broadcast in coalesced frames, and the object is shared across
+ * tests, so the next frame to arrive is not necessarily the one carrying this
+ * test's click -- it may be a window that opened before this socket connected.
+ * Matching on content instead of arrival order keeps that from being a race.
+ */
+function socketMessageMatching<T>(
+  socket: WebSocket,
+  matches: (value: T) => boolean,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onMessage = (event: MessageEvent) => {
+      let parsed: T;
+      try {
+        parsed = JSON.parse(String(event.data)) as T;
+      } catch {
+        return;
+      }
+      if (!matches(parsed)) {
+        return;
+      }
+      clearTimeout(timeout);
+      socket.removeEventListener('message', onMessage);
+      resolve(parsed);
+    };
+    const timeout = setTimeout(() => {
+      socket.removeEventListener('message', onMessage);
+      reject(new Error('Timed out waiting for a matching WebSocket message'));
+    }, 2_000);
+    socket.addEventListener('message', onMessage);
+  });
+}
+
 /** Gathers every frame that arrives in a window, to count them rather than read one. */
 function collectSocketMessages<T>(
   socket: WebSocket,
@@ -387,16 +422,19 @@ describe('Worker API', () => {
     expect(initial.globalClicks).toBeGreaterThanOrEqual(INITIAL_GLOBAL_CLICKS);
 
     const payload = clickPayload();
-    const broadcastPromise = nextSocketMessage<ClickBatchEvent>(socket);
+    // Wait for the frame carrying this click rather than the next frame to
+    // arrive; `coalesces a burst of clicks into one frame` pins the exact
+    // batching behaviour on an isolated instance.
+    const broadcastPromise = socketMessageMatching<ClickBatchEvent>(
+      socket,
+      (frame) =>
+        frame.type === 'clicks' &&
+        frame.clicks.some((click) => click.eventId === payload.eventId),
+    );
     const clickResponse = await exports.default.fetch(clickRequest(payload));
     expect(clickResponse.status).toBe(200);
 
     const broadcast = await broadcastPromise;
-    expect(broadcast.type).toBe('clicks');
-    // Containment rather than equality: the object is shared across tests, so a
-    // click buffered just before this socket connected can ride along in the same
-    // frame. `coalesces a burst of clicks into one frame` pins the exact
-    // behaviour on an isolated instance.
     expect(broadcast.clicks).toContainEqual({
       eventId: payload.eventId,
       lat: payload.lat,
@@ -724,20 +762,23 @@ describe('Worker API', () => {
     socket.accept();
     await nextSocketMessage<InitialStateEvent>(socket);
 
-    const message = nextSocketMessage<ClickBatchEvent>(socket);
-    const clickResponse = await exports.default.fetch(
-      clickRequest({...clickPayload(), petId}),
+    const payload = {...clickPayload(), petId};
+    const message = socketMessageMatching<ClickBatchEvent>(
+      socket,
+      (frame) =>
+        frame.type === 'clicks' &&
+        frame.clicks.some((click) => click.eventId === payload.eventId),
     );
+    const clickResponse = await exports.default.fetch(clickRequest(payload));
     expect(clickResponse.status).toBe(200);
     const broadcast = await message;
-    expect(broadcast.type).toBe('clicks');
-    expect(broadcast.clicks).toMatchObject([
-      {
-        locationId: location.id,
-        lat: location.lat,
-        lng: location.lng,
-      },
-    ]);
+    expect(
+      broadcast.clicks.find((click) => click.eventId === payload.eventId),
+    ).toMatchObject({
+      locationId: location.id,
+      lat: location.lat,
+      lng: location.lng,
+    });
     // The visitor's own coordinates never leave the request, and the coalesced
     // frame no longer names the pet either, so a listener cannot tell which pet
     // any ping belongs to.

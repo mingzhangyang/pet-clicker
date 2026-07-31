@@ -2,8 +2,8 @@
 
 Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游戏。访问者可以随机
 遇见其他用户公开分享的宠物、为它增加互动数，也可以不注册账号直接提交自己的宠物。
-公开界面支持 English / 中文切换；语言、声音和本机 Level/Affection 进度只保存在当前
-浏览器的 `localStorage` 中。
+公开界面支持 English / 中文切换和浅色 / 深色主题切换；语言、主题、声音和本机
+Level/Affection 进度只保存在当前浏览器的 `localStorage` 中。
 
 正式域名为 `https://petclicker.app`，由 Lingming 以
 [Orangely](https://orangely.xyz/) 品牌运营，隐私与内容处理邮箱为
@@ -12,6 +12,11 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
 ## 架构
 
 - React + Vite：多页面前端（游戏、隐私、条款、私密人工审核页）。
+- 主题：`src/index.css` 的 `:root` 用 `light-dark()` 一次性声明浅色 / 深色两套语义色标
+  （`--canvas`、`--surface`、`--ink-*`、`--accent-*` 等），再由 `@theme inline` 暴露成
+  `bg-canvas`、`text-ink-muted` 这类 Tailwind 工具类。默认跟随系统；`src/lib/theme.ts`
+  在用户手动切换后写入 `localStorage` 并给 `<html>` 加 `data-theme`，该属性只改
+  `color-scheme`，调色板本身不重复定义。
 - Durable Object：精确保存全局点击数，缓冲每只宠物的互动数，并通过可休眠 WebSocket
   广播实时事件。
 - D1：保存匿名所有者、宠物资料、审核任务和举报记录。

@@ -9,7 +9,7 @@ export default function Brand({compact = false}: BrandProps) {
   return (
     <a
       href="/"
-      className="group inline-flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-950"
+      className="group inline-flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-4 focus-visible:ring-offset-canvas"
       aria-label={t('brand.home')}
     >
       <img
@@ -21,14 +21,14 @@ export default function Brand({compact = false}: BrandProps) {
       />
       <span className="flex flex-col">
         <span
-          className={`font-black tracking-tight text-white ${
+          className={`font-black tracking-tight text-ink ${
             compact ? 'text-lg' : 'text-xl'
           }`}
         >
           Pet Clicker
         </span>
         {!compact && (
-          <span className="text-xs font-semibold tracking-wide text-slate-400">
+          <span className="text-xs font-semibold tracking-wide text-ink-subtle">
             {t('brand.tagline')}
           </span>
         )}

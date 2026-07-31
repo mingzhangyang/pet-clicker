@@ -126,7 +126,7 @@ export default function PetImageCropPreview({
     <div
       ref={viewportRef}
       // Pointer-only: keyboard users move the crop with the position sliders.
-      className="h-52 w-52 touch-none overflow-hidden rounded-full border-4 border-slate-700/60 bg-slate-950 shadow-2xl cursor-grab active:cursor-grabbing sm:h-64 sm:w-64"
+      className="h-52 w-52 touch-none overflow-hidden rounded-full border-4 border-avatar-ring bg-surface-sunken shadow-2xl cursor-grab active:cursor-grabbing sm:h-64 sm:w-64"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointer}

@@ -93,7 +93,7 @@ export default function PetReportDialog({
       <section className="dialog-panel">
         <div className="flex items-start justify-between">
           <div>
-            <Flag className="h-5 w-5 text-amber-400" />
+            <Flag className="h-5 w-5 text-warn" />
             <h2 className="mt-2 text-xl font-black">
               {t('report.title', {name: pet.nickname})}
             </h2>
@@ -114,7 +114,7 @@ export default function PetReportDialog({
             <select
               value={reason}
               onChange={(event) => setReason(event.target.value as ReportReason)}
-              className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3"
+              className="w-full rounded-xl border border-hairline bg-surface-sunken px-4 py-3"
             >
               {REASONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -131,7 +131,7 @@ export default function PetReportDialog({
             />
           )}
           {message && (
-            <p className="text-sm text-slate-300" role="status">
+            <p className="text-sm text-ink-muted" role="status">
               {message}
             </p>
           )}
@@ -139,7 +139,7 @@ export default function PetReportDialog({
             type={submitted ? 'button' : 'submit'}
             disabled={submitting}
             onClick={submitted ? onClose : undefined}
-            className="min-h-11 w-full rounded-xl bg-amber-400 px-4 py-3 font-black text-slate-950 disabled:opacity-60"
+            className="min-h-11 w-full rounded-xl bg-warn-fill px-4 py-3 font-black text-on-bright disabled:opacity-60"
             data-dialog-autofocus
           >
             {submitted

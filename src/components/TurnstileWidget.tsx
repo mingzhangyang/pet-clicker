@@ -1,11 +1,12 @@
 import {useEffect, useRef, useState} from 'react';
+import {useTheme} from '../lib/theme';
 
 interface TurnstileApi {
   render(
     container: HTMLElement,
     options: {
       sitekey: string;
-      theme: 'dark';
+      theme: 'light' | 'dark';
       callback: (token: string) => void;
       'expired-callback': () => void;
       'error-callback': () => void;
@@ -71,6 +72,7 @@ export default function TurnstileWidget({
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [loadError, setLoadError] = useState(false);
+  const theme = useTheme();
 
   useEffect(() => {
     let disposed = false;
@@ -84,7 +86,7 @@ export default function TurnstileWidget({
         }
         widgetId = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
-          theme: 'dark',
+          theme,
           callback: (token) => onToken(token),
           'expired-callback': () => onToken(null),
           'error-callback': () => {
@@ -105,13 +107,13 @@ export default function TurnstileWidget({
         window.turnstile.remove(widgetId);
       }
     };
-  }, [onToken, resetSignal, siteKey]);
+  }, [onToken, resetSignal, siteKey, theme]);
 
   return (
     <div>
       <div ref={containerRef} className="min-h-[65px]" />
       {loadError && (
-        <p className="mt-2 text-sm text-rose-300">
+        <p className="mt-2 text-sm text-danger">
           Human verification could not load. Check your connection and try
           again.
         </p>

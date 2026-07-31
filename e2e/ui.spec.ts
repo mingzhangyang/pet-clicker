@@ -90,6 +90,7 @@ test('empty state prioritizes publishing and supports bilingual UI', async ({
   await expect(page.getByRole('button', {name: 'Meet another'})).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Publish my pet'})).toBeVisible();
 
+  await page.getByRole('button', {name: 'Settings'}).click();
   await page.getByRole('button', {name: /Language:/}).click();
   await expect(page.getByRole('heading', {level: 1})).toHaveText(
     '摸摸它，让今天更开心。',
@@ -585,15 +586,85 @@ test('a pet still awaiting review raises no notification', async ({page}) => {
   ).toBeVisible();
 });
 
-test('home page has no serious or critical axe violations', async ({page}) => {
-  await page.goto('/');
-  await expect(page.getByRole('button', {name: 'Publish my pet'})).toBeVisible();
+async function blockingAxeViolations(page: Page) {
   const results = await new AxeBuilder({page})
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
-  const blocking = results.violations.filter(
+  return results.violations.filter(
     (violation) =>
       violation.impact === 'serious' || violation.impact === 'critical',
   );
-  expect(blocking).toEqual([]);
+}
+
+test('home page has no serious or critical axe violations', async ({page}) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', {name: 'Publish my pet'})).toBeVisible();
+  expect(await blockingAxeViolations(page)).toEqual([]);
+});
+
+test('the settings menu opens, closes on Escape, and returns focus', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const settings = page.getByRole('button', {name: 'Settings'});
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  await expect(
+    page.getByRole('button', {name: /Language:/}),
+  ).toHaveCount(0);
+
+  await settings.click();
+  await expect(
+    page.getByRole('button', {name: 'Close settings'}),
+  ).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', {name: /Language:/})).toBeVisible();
+  await expect(
+    page.getByRole('button', {name: /Switch to (dark|light) mode/}),
+  ).toBeVisible();
+  await expect(page.getByRole('button', {name: /sound/i})).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', {name: /Language:/})).toHaveCount(0);
+  await expect(settings).toBeFocused();
+});
+
+test('the settings menu closes when a click lands outside it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Settings'}).click();
+  await expect(page.getByRole('button', {name: /Language:/})).toBeVisible();
+
+  // A raw pointer press well clear of the panel. Clicking a named element would
+  // instead assert that element is hittable, which the open panel may cover.
+  const viewport = page.viewportSize()!;
+  await page.mouse.click(12, viewport.height - 12);
+  await expect(page.getByRole('button', {name: /Language:/})).toHaveCount(0);
+});
+
+test('the theme toggle switches, persists, and stays accessible', async ({
+  page,
+}) => {
+  // Pinning the system scheme makes the toggle's starting label deterministic.
+  await page.emulateMedia({colorScheme: 'light'});
+  await page.goto('/');
+  await expect(page.getByRole('button', {name: 'Publish my pet'})).toBeVisible();
+  const html = page.locator('html');
+  await expect(html).not.toHaveAttribute('data-theme');
+
+  const settings = page.getByRole('button', {name: 'Settings'});
+  await settings.click();
+  await page.getByRole('button', {name: 'Switch to dark mode'}).click();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+    'content',
+    '#020617',
+  );
+  expect(await blockingAxeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', {name: 'Switch to light mode'}).click();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  expect(await blockingAxeViolations(page)).toEqual([]);
+
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'light');
 });

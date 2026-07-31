@@ -4,7 +4,7 @@ import {Check, ShieldAlert, X} from 'lucide-react';
 import type {ReviewDecision, ReviewSession} from '../shared/types';
 import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
-import LanguageToggle from './components/LanguageToggle';
+import SettingsMenu from './components/SettingsMenu';
 import {LocaleProvider, useI18n} from './lib/i18n';
 import './index.css';
 
@@ -131,13 +131,13 @@ function ReviewApp() {
     session?.caseKind === 'report' ? 'remove' : 'reject';
 
   return (
-    <div className="min-h-screen bg-slate-950 px-6 py-8 text-slate-100">
+    <div className="min-h-screen bg-canvas px-6 py-8 text-ink-strong">
       <div className="mx-auto max-w-3xl">
-        <header className="flex items-center justify-between border-b border-white/10 pb-6">
+        <header className="flex items-center justify-between border-b border-hairline pb-6">
           <Brand compact />
           <div className="flex items-center gap-3">
-            <LanguageToggle />
-            <span className="hidden items-center gap-2 text-sm font-bold text-amber-300 sm:flex">
+            <SettingsMenu />
+            <span className="hidden items-center gap-2 text-sm font-bold text-warn sm:flex">
               <ShieldAlert className="h-4 w-4" /> {t('review.private')}
             </span>
           </div>
@@ -145,35 +145,35 @@ function ReviewApp() {
 
         <main className="py-10">
           <h1 className="text-3xl font-black">{t('review.title')}</h1>
-          <p className="mt-3 text-sm leading-6 text-slate-400">
+          <p className="mt-3 text-sm leading-6 text-ink-subtle">
             {t('review.description')}
           </p>
 
           {session && imageUrl && (
-            <section className="mt-8 overflow-hidden rounded-3xl border border-white/10 bg-slate-900">
+            <section className="mt-8 overflow-hidden rounded-3xl border border-hairline bg-surface">
               <img
                 src={imageUrl}
                 alt={`Moderation submission for ${session.pet.nickname}`}
-                className="max-h-[34rem] w-full bg-slate-950 object-contain"
+                className="max-h-[34rem] w-full bg-surface-sunken object-contain"
               />
               <div className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="min-w-0 break-words text-2xl font-black">
                     {session.pet.nickname}
                   </h2>
-                  <span className="rounded-full bg-amber-400/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-amber-300">
+                  <span className="rounded-full bg-warn-surface px-3 py-1 text-xs font-bold uppercase tracking-wide text-warn">
                     {session.caseKind}
                   </span>
                 </div>
-                <p className="mt-3 whitespace-pre-wrap break-words leading-7 text-slate-300">
+                <p className="mt-3 whitespace-pre-wrap break-words leading-7 text-ink-muted">
                   {session.pet.bio || '—'}
                 </p>
                 {session.pet.moderationMessage && (
-                  <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm leading-6 text-amber-100">
+                  <p className="mt-4 rounded-xl border border-warn-line bg-warn-surface p-4 text-sm leading-6 text-warn-ink">
                     {t('review.reason', {reason: session.pet.moderationMessage})}
                   </p>
                 )}
-                <p className="mt-4 text-xs text-slate-300">
+                <p className="mt-4 text-xs text-ink-muted">
                   {t('review.expires', {date: formatDate(session.expiresAt)})}
                 </p>
               </div>
@@ -182,7 +182,7 @@ function ReviewApp() {
 
           <p
             className={`mt-6 min-h-6 text-sm font-semibold ${
-              resolved ? 'text-emerald-300' : 'text-slate-300'
+              resolved ? 'text-success' : 'text-ink-muted'
             }`}
             role="status"
           >
@@ -195,7 +195,7 @@ function ReviewApp() {
                 type="button"
                 disabled={submitting}
                 onClick={() => setPendingDecision('approve')}
-                className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-black text-slate-950 disabled:opacity-60"
+                className="flex items-center justify-center gap-2 rounded-xl bg-success-fill px-5 py-3 font-black text-on-bright disabled:opacity-60"
               >
                 <Check className="h-5 w-5" />
                 {session.caseKind === 'report'
@@ -206,7 +206,7 @@ function ReviewApp() {
                 type="button"
                 disabled={submitting}
                 onClick={() => setPendingDecision(negativeDecision)}
-                className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rose-700 px-5 py-3 font-black text-white hover:bg-rose-600 disabled:opacity-60"
+                className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-danger-fill px-5 py-3 font-black text-on-accent hover:bg-danger-fill-hover disabled:opacity-60"
               >
                 <X className="h-5 w-5" />
                 {session.caseKind === 'report'

@@ -17,8 +17,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import type {
   ClickResponse,
@@ -35,8 +33,8 @@ import type {PetImpressionSource} from '../shared/product-analytics';
 import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
 import GameProgress from './components/GameProgress';
-import LanguageToggle from './components/LanguageToggle';
 import ModerationBell from './components/ModerationBell';
+import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import PetUploadDialog from './components/PetUploadDialog';
@@ -788,8 +786,8 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-slate-950 font-sans text-slate-100 selection:bg-pink-500/30">
-      <header className="border-b border-white/10 px-4 py-4 sm:px-6">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-canvas font-sans text-ink-strong selection:bg-pink-500/30">
+      <header className="border-b border-hairline px-4 py-4 sm:px-6">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
           <Brand compact />
           <div className="flex items-center gap-1.5 sm:gap-3">
@@ -799,23 +797,17 @@ export default function App() {
                 onOpen={openModerationNotice}
               />
             )}
-            <LanguageToggle />
-          <button
-            type="button"
-            onClick={() => setSoundEnabled((enabled) => !enabled)}
-              className="icon-control"
-            aria-label={soundEnabled ? t('sound.mute') : t('sound.enable')}
-            aria-pressed={soundEnabled}
-          >
-            {soundEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
-          </button>
+            <SettingsMenu
+              soundEnabled={soundEnabled}
+              onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+            />
             <div className="flex min-w-[4.5rem] flex-col items-end">
-              <span className="flex items-center gap-1 text-[0.65rem] font-bold uppercase tracking-wider text-slate-300">
+              <span className="flex items-center gap-1 text-[0.65rem] font-bold uppercase tracking-wider text-ink-muted">
                 <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">{t('game.globalAffection')}</span>
             </span>
               <span
-                className="bg-gradient-to-r from-sky-300 to-indigo-300 bg-clip-text text-2xl font-black text-transparent tabular-nums"
+                className="bg-gradient-to-r from-counter-start to-counter-end bg-clip-text text-2xl font-black text-transparent tabular-nums"
                 aria-label={`${t('game.globalAffection')}: ${formatNumber(globalClicks)}`}
               >
                 {formatNumber(globalClicks)}
@@ -827,22 +819,22 @@ export default function App() {
 
       <main className="relative z-10 flex flex-1 flex-col items-center gap-7 px-6 py-8 sm:gap-9 sm:py-12">
         <section className="mx-auto w-full max-w-2xl text-center" aria-labelledby="game-title">
-          <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-sky-400">
+          <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-info">
             {t('game.eyebrow')}
           </p>
-          <h1 id="game-title" className="text-3xl font-black tracking-tight text-white sm:text-5xl">
+          <h1 id="game-title" className="text-3xl font-black tracking-tight text-ink sm:text-5xl">
             {t('game.title')}
           </h1>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-slate-300 sm:text-lg sm:leading-7">
+          <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-ink-muted sm:text-lg sm:leading-7">
             {t('game.description')}{' '}
-            <span className="text-slate-200">{t('game.noAccount')}</span>
+            <span className="text-ink-body">{t('game.noAccount')}</span>
           </p>
         </section>
 
         {floatingTexts.map((item) => (
             <div
               key={item.id}
-              className="pet-feedback text-lg font-black text-pink-300 drop-shadow-md"
+              className="pet-feedback text-lg font-black text-accent-ink drop-shadow-md"
               style={{
                 '--feedback-x': `${item.x}px`,
                 '--feedback-y': `${item.y}px`,
@@ -858,7 +850,7 @@ export default function App() {
             <button
               type="button"
               onClick={handlePet}
-              className="pet-button relative z-10 flex h-52 w-52 cursor-pointer select-none items-center justify-center overflow-hidden rounded-full border-4 border-slate-700/60 bg-slate-800/50 text-[145px] leading-none drop-shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-400 sm:h-64 sm:w-64 sm:text-[160px]"
+              className="pet-button relative z-10 flex h-52 w-52 cursor-pointer select-none items-center justify-center overflow-hidden rounded-full border-4 border-avatar-ring bg-surface-muted text-[145px] leading-none drop-shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-focus sm:h-64 sm:w-64 sm:text-[160px]"
               aria-label={
                 visiblePet
                   ? t('game.petNamed', {name: visiblePet.nickname})
@@ -901,35 +893,35 @@ export default function App() {
                 <span aria-hidden="true">🐱</span>
               )}
             </button>
-            <div className="absolute inset-0 z-0 rounded-full bg-pink-500/20 blur-[100px] transition-colors duration-500 group-hover:bg-pink-500/30" />
+            <div className="absolute inset-0 z-0 rounded-full bg-glow opacity-80 blur-[100px] transition-opacity duration-500 group-hover:opacity-100" />
           </div>
 
           <GameProgress progress={progress} />
 
           {visiblePet && (
-            <div className="w-full rounded-2xl border border-white/10 bg-slate-900/70 p-5 text-center">
+            <div className="w-full rounded-2xl border border-hairline bg-surface-translucent p-5 text-center">
               <div className="flex items-center justify-center gap-2">
-                <PawPrint className="h-5 w-5 shrink-0 text-pink-400" />
+                <PawPrint className="h-5 w-5 shrink-0 text-accent-icon" />
                 <h2 className="min-w-0 break-words text-2xl font-black">
                   {visiblePet.nickname}
                 </h2>
               </div>
               {visiblePet.bio && (
-                <p className="mt-2 break-words text-sm leading-6 text-slate-300">
+                <p className="mt-2 break-words text-sm leading-6 text-ink-muted">
                   {visiblePet.bio}
                 </p>
               )}
               {visiblePet.location && (
-                <p className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-400/10 px-3 py-1.5 text-xs font-bold text-sky-100">
+                <p className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full border border-info-line bg-info-surface px-3 py-1.5 text-xs font-bold text-info-ink">
                   <MapPin className="h-3.5 w-3.5" />
                   {t('game.near', {location: visiblePet.location.label})}
                 </p>
               )}
-              <p className="mt-3 text-sm font-bold text-pink-300">
+              <p className="mt-3 text-sm font-bold text-accent-ink">
                 {t('game.timesPetted', {count: formatNumber(visiblePet.petCount)})}
               </p>
               {showOwnedPet && ownedPet && (
-                <p className="mt-2 text-xs leading-5 text-slate-300">
+                <p className="mt-2 text-xs leading-5 text-ink-muted">
                   {statusCopy(ownedPet, t, formatDate)}
                 </p>
               )}
@@ -951,7 +943,7 @@ export default function App() {
                       'meet_another',
                     );
                   }}
-                    className="button-secondary border-sky-300/30 bg-sky-400 text-slate-950 hover:bg-sky-300"
+                    className="button-secondary border-info-line bg-info-fill text-on-bright hover:bg-info-fill-hover"
                 >
                   <RefreshCw className={`h-4 w-4 ${loadingPet ? 'animate-spin' : ''}`} />
                     {t('game.meetAnother')}
@@ -989,7 +981,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setReportPet(publicPet)}
-                className="button-secondary bg-transparent text-slate-300 hover:text-amber-200"
+                className="button-secondary bg-transparent text-ink-muted hover:text-warn"
               >
                 <Flag className="h-4 w-4" /> {t('game.report')}
               </button>
@@ -998,21 +990,21 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="button-secondary bg-transparent text-slate-300 hover:border-rose-400/40 hover:text-rose-200"
+                className="button-secondary bg-transparent text-ink-muted hover:border-danger hover:text-danger"
               >
                 <Trash2 className="h-4 w-4" /> {t('game.delete')}
               </button>
             )}
           </div>
 
-          <div className="flex max-w-md items-start gap-2 text-left text-xs leading-5 text-slate-300">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          <div className="flex max-w-md items-start gap-2 text-left text-xs leading-5 text-ink-muted">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
             <span>
               {t('game.trust')} {t('game.ownerKey')}
             </span>
           </div>
           <p
-            className="min-h-5 text-center text-sm font-semibold text-slate-200"
+            className="min-h-5 text-center text-sm font-semibold text-ink-body"
             role="status"
             aria-live="polite"
           >
@@ -1027,7 +1019,7 @@ export default function App() {
       <section ref={mapSectionRef} className="mt-auto w-full p-6 pb-12">
         <Suspense
           fallback={
-            <div className="mx-auto aspect-[16/9] w-full max-w-4xl animate-pulse rounded-2xl border border-white/10 bg-slate-900" />
+            <div className="mx-auto aspect-[16/9] w-full max-w-4xl animate-pulse rounded-2xl border border-hairline bg-surface" />
           }
         >
           <WorldMap
@@ -1043,7 +1035,7 @@ export default function App() {
             }}
           />
         </Suspense>
-        <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-slate-400">
+        <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-ink-subtle">
           {t('map.footnote')}
         </p>
       </section>

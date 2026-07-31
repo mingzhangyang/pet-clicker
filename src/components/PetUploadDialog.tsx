@@ -458,7 +458,7 @@ export default function PetUploadDialog({
         <div className="p-6 pb-0">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-pink-400">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent-icon">
                 {t('upload.eyebrow')}
             </p>
               <h2
@@ -483,7 +483,7 @@ export default function PetUploadDialog({
 
         <form className="mt-6 space-y-5 px-6 pb-6" onSubmit={submit} noValidate>
           <div className="block">
-            <p className="mb-2 block text-sm font-bold text-slate-200">
+            <p className="mb-2 block text-sm font-bold text-ink-body">
               {t('upload.photo')}
             </p>
             {decodedImage ? (
@@ -496,9 +496,9 @@ export default function PetUploadDialog({
                 data-crop-x={cropPosition.xPercent}
                 data-crop-y={cropPosition.yPercent}
                 data-crop-zoom={cropZoom}
-                className="rounded-2xl border border-pink-400/30 bg-slate-950/50 p-4 focus:outline-none focus:ring-4 focus:ring-pink-400/70"
+                className="rounded-2xl border border-accent-line bg-surface-sunken p-4 focus:outline-none focus:ring-4 focus:ring-focus"
               >
-                <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-pink-300">
+                <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-accent-ink">
                   {t('upload.actualPreview')}
                 </p>
                 <div className="mt-4 flex justify-center">
@@ -511,20 +511,20 @@ export default function PetUploadDialog({
                 </div>
                 <p
                   id={cropHintId}
-                  className="mx-auto mt-4 max-w-sm text-center text-xs leading-5 text-slate-300"
+                  className="mx-auto mt-4 max-w-sm text-center text-xs leading-5 text-ink-muted"
                 >
                   {t('upload.cropHelp')}
                 </p>
                 <label className="mx-auto mt-4 block max-w-sm">
-                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-slate-200">
+                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
                     <span>{t('upload.zoom')}</span>
-                    <span className="tabular-nums text-pink-300">
+                    <span className="tabular-nums text-accent-ink">
                       {Math.round(cropZoom * 100)}%
                     </span>
                   </span>
                   <span className="mt-2 flex items-center gap-3">
                     <ZoomOut
-                      className="h-4 w-4 shrink-0 text-slate-400"
+                      className="h-4 w-4 shrink-0 text-ink-subtle"
                       aria-hidden="true"
                     />
                     <input
@@ -540,15 +540,15 @@ export default function PetUploadDialog({
                       className="h-11 min-w-0 flex-1 cursor-pointer accent-pink-500"
                     />
                     <ZoomIn
-                      className="h-4 w-4 shrink-0 text-slate-400"
+                      className="h-4 w-4 shrink-0 text-ink-subtle"
                       aria-hidden="true"
                     />
                   </span>
                 </label>
                 <label className="mx-auto mt-3 block max-w-sm">
-                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-slate-200">
+                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
                     <span>{t('upload.positionX')}</span>
-                    <span className="tabular-nums text-pink-300">
+                    <span className="tabular-nums text-accent-ink">
                       {Math.round(cropPosition.xPercent)}%
                     </span>
                   </span>
@@ -569,9 +569,9 @@ export default function PetUploadDialog({
                   />
                 </label>
                 <label className="mx-auto mt-1 block max-w-sm">
-                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-slate-200">
+                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
                     <span>{t('upload.positionY')}</span>
-                    <span className="tabular-nums text-pink-300">
+                    <span className="tabular-nums text-accent-ink">
                       {Math.round(cropPosition.yPercent)}%
                     </span>
                   </span>
@@ -620,9 +620,9 @@ export default function PetUploadDialog({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={submitting || imageLoading}
-                className="flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-pink-400/40 bg-slate-950/50 p-4 text-center text-slate-300 hover:border-pink-400 focus-visible:ring-4 focus-visible:ring-pink-400"
+                className="flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-accent-line bg-surface-sunken p-4 text-center text-ink-muted hover:border-accent-icon focus-visible:ring-4 focus-visible:ring-focus"
               >
-                <ImagePlus className="h-8 w-8 text-pink-400" />
+                <ImagePlus className="h-8 w-8 text-accent-icon" />
                 {imageLoading ? t('upload.preparing') : t('upload.photoHelp')}
               </button>
             )}
@@ -648,7 +648,7 @@ export default function PetUploadDialog({
               <p
                 id="pet-photo-error"
                 role="alert"
-                className="mt-2 block text-sm font-semibold text-rose-300"
+                className="mt-2 block text-sm font-semibold text-danger"
               >
                 {fieldErrors.photo}
               </p>
@@ -656,7 +656,7 @@ export default function PetUploadDialog({
           </div>
 
           <label className="block">
-            <span className="mb-2 block text-sm font-bold text-slate-200">
+            <span className="mb-2 block text-sm font-bold text-ink-body">
               {t('upload.nickname')}
             </span>
             <input
@@ -668,20 +668,20 @@ export default function PetUploadDialog({
               }}
               maxLength={30}
               required
-              className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-white outline-none focus:border-pink-400"
+              className="w-full rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
               placeholder={t('upload.nicknamePlaceholder')}
               aria-invalid={Boolean(fieldErrors.nickname)}
               aria-describedby={fieldErrors.nickname ? 'pet-nickname-error' : undefined}
             />
             {fieldErrors.nickname && (
-              <span id="pet-nickname-error" className="mt-2 block text-sm font-semibold text-rose-300">
+              <span id="pet-nickname-error" className="mt-2 block text-sm font-semibold text-danger">
                 {fieldErrors.nickname}
               </span>
             )}
           </label>
 
           <label className="block">
-            <span className="mb-2 block text-sm font-bold text-slate-200">
+            <span className="mb-2 block text-sm font-bold text-ink-body">
               {t('upload.bio')}
             </span>
             <textarea
@@ -692,31 +692,31 @@ export default function PetUploadDialog({
               }}
               maxLength={160}
               rows={3}
-              className="w-full resize-none rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-white outline-none focus:border-pink-400"
+              className="w-full resize-none rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
               placeholder={t('upload.bioPlaceholder')}
             />
-            <span className="mt-1 block text-right text-xs text-slate-300">
+            <span className="mt-1 block text-right text-xs text-ink-muted">
               {bio.length}/160
             </span>
           </label>
 
           {locationsEnabled && (
-            <section className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-4">
+            <section className="rounded-2xl border border-info-line bg-info-surface p-4">
               <div className="flex items-start gap-3">
-                <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />
+                <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-info" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-slate-100">
+                  <p className="text-sm font-bold text-ink-strong">
                     {t('upload.locationTitle')}
                   </p>
-                  <p className="mt-1 text-xs leading-5 text-slate-400">
+                  <p className="mt-1 text-xs leading-5 text-ink-subtle">
                     {t('upload.locationHelp')}
                   </p>
                   {location ? (
                     <div className="mt-3">
-                      <p className="rounded-xl bg-slate-950/60 px-3 py-2 text-sm font-semibold text-sky-100">
+                      <p className="rounded-xl bg-surface-sunken px-3 py-2 text-sm font-semibold text-info-ink">
                         {t('game.near', {location: location.label})}
                       </p>
-                      <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-300">
+                      <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-ink-muted">
                         <input
                           type="checkbox"
                           checked={locationConsent}
@@ -738,7 +738,7 @@ export default function PetUploadDialog({
                           setLocationConsent(false);
                           setLocationError(null);
                         }}
-                        className="mt-2 inline-flex min-h-11 items-center rounded-lg text-xs font-bold text-slate-300 hover:text-white"
+                        className="mt-2 inline-flex min-h-11 items-center rounded-lg text-xs font-bold text-ink-muted hover:text-ink"
                       >
                         {t('upload.locationRemove')}
                       </button>
@@ -748,7 +748,7 @@ export default function PetUploadDialog({
                       type="button"
                       onClick={locate}
                       disabled={locating}
-                      className="button-secondary mt-3 border-sky-300/30 bg-sky-400/10 text-xs text-sky-100 hover:bg-sky-400/20"
+                      className="button-secondary mt-3 border-info-line bg-info-surface text-xs text-info-ink hover:bg-info-surface"
                     >
                       <LocateFixed
                         className={`h-4 w-4 ${locating ? 'animate-pulse' : ''}`}
@@ -759,12 +759,12 @@ export default function PetUploadDialog({
                     </button>
                   )}
                   {locationError && (
-                    <p className="mt-2 text-xs leading-5 text-amber-200">
+                    <p className="mt-2 text-xs leading-5 text-warn">
                       {locationError}
                     </p>
                   )}
                   {fieldErrors.location && (
-                    <p className="mt-2 text-xs font-semibold leading-5 text-rose-300">
+                    <p className="mt-2 text-xs font-semibold leading-5 text-danger">
                       {fieldErrors.location}
                     </p>
                   )}
@@ -773,7 +773,7 @@ export default function PetUploadDialog({
             </section>
           )}
 
-          <label className="flex items-start gap-3 rounded-xl bg-slate-950/60 p-4 text-sm leading-6 text-slate-300">
+          <label className="flex items-start gap-3 rounded-xl bg-surface-sunken p-4 text-sm leading-6 text-ink-muted">
             <input
               type="checkbox"
               checked={consent}
@@ -789,7 +789,7 @@ export default function PetUploadDialog({
             </span>
           </label>
           {fieldErrors.consent && (
-            <p className="-mt-3 text-sm font-semibold text-rose-300">
+            <p className="-mt-3 text-sm font-semibold text-danger">
               {fieldErrors.consent}
             </p>
           )}
@@ -800,27 +800,27 @@ export default function PetUploadDialog({
             resetSignal={turnstileReset}
           />
           {fieldErrors.verification && (
-            <p className="-mt-3 text-sm font-semibold text-rose-300">
+            <p className="-mt-3 text-sm font-semibold text-danger">
               {fieldErrors.verification}
             </p>
           )}
 
-          <div className="flex gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3 text-xs leading-5 text-emerald-100">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          <div className="flex gap-2 rounded-xl border border-success-line bg-success-surface p-3 text-xs leading-5 text-success-ink">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
             {t('upload.security')}
           </div>
 
           {error && (
-            <p role="alert" className="text-sm font-semibold text-rose-300">
+            <p role="alert" className="text-sm font-semibold text-danger">
               {error}
             </p>
           )}
 
-          <div className="sticky -bottom-6 -mx-6 border-t border-white/10 bg-slate-900/95 px-6 py-4 backdrop-blur">
+          <div className="sticky -bottom-6 -mx-6 border-t border-hairline bg-surface px-6 py-4 backdrop-blur">
             <button
               type="submit"
               disabled={submitting || imageLoading}
-              className="min-h-11 w-full rounded-xl bg-pink-700 px-5 py-3 font-black text-white transition hover:bg-pink-600 disabled:cursor-wait disabled:opacity-60"
+              className="min-h-11 w-full rounded-xl bg-accent px-5 py-3 font-black text-on-accent transition hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60"
             >
               {imageLoading
                 ? t('upload.preparing')

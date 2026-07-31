@@ -36,10 +36,10 @@ export default function ConfirmDialog({
         <div className="flex items-start justify-between gap-4">
           <div>
             <AlertTriangle
-              className={`h-5 w-5 ${danger ? 'text-rose-300' : 'text-amber-300'}`}
+              className={`h-5 w-5 ${danger ? 'text-danger' : 'text-warn'}`}
               aria-hidden="true"
             />
-            <h2 className="mt-3 text-xl font-black text-white">{title}</h2>
+            <h2 className="mt-3 text-xl font-black text-ink">{title}</h2>
           </div>
           <button
             type="button"
@@ -51,7 +51,7 @@ export default function ConfirmDialog({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <p className="mt-4 text-sm leading-6 text-slate-300">{body}</p>
+        <p className="mt-4 text-sm leading-6 text-ink-muted">{body}</p>
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" onClick={onClose} disabled={busy} className="button-secondary">
             {t('dialog.cancel')}

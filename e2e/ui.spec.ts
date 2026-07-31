@@ -245,6 +245,10 @@ async function submitPetForm(dialog: Locator) {
 test('upload preview matches the circular display and submits the positioned square', async ({
   page,
 }) => {
+  // Decodes, re-crops and re-encodes a real photo in the page under mobile
+  // emulation. That work is genuinely slow and gets slower as the suite fills
+  // every worker, so it needs a budget above the default.
+  test.slow();
   await captureUploadedImage(page);
 
   await page.goto('/');
@@ -336,6 +340,10 @@ test('upload preview matches the circular display and submits the positioned squ
 test('upload falls back to another format when WebP cannot be encoded', async ({
   page,
 }) => {
+  // Decodes, re-crops and re-encodes a real photo in the page under mobile
+  // emulation. That work is genuinely slow and gets slower as the suite fills
+  // every worker, so it needs a budget above the default.
+  test.slow();
   await captureUploadedImage(page);
   await page.addInitScript(() => {
     const nativeToBlob = HTMLCanvasElement.prototype.toBlob;
@@ -420,6 +428,51 @@ test('a rejected replacement photo clears the one it replaces', async ({
   await expect(
     dialog.getByRole('button', {name: /JPEG, PNG, WebP, or GIF/}),
   ).toBeVisible();
+});
+
+// `.app-dialog` used to set `max-width` while unlayered, which beats Tailwind's
+// utilities layer no matter the specificity — so every dialog's `max-w-*` was
+// silently dead and the panel filled the window.
+test('the upload dialog stays a dialog instead of filling the window', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+  await expect(dialog).toBeVisible();
+
+  const box = await dialog.boundingBox();
+  const viewportWidth = page.viewportSize()?.width ?? 0;
+  expect(box).not.toBeNull();
+  // 56rem is the desktop cap; the mobile viewport is narrower than that anyway.
+  expect(box?.width ?? 0).toBeLessThanOrEqual(896);
+  expect(box?.width ?? 0).toBeLessThanOrEqual(viewportWidth - 32);
+});
+
+test('the photo sits beside the text fields on a desktop viewport', async ({
+  page,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) < 1024,
+    'The two-column split is a desktop layout promise.',
+  );
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+  await dialog.locator('input[type="file"]').setInputFiles(WIDE_PET);
+
+  const preview = dialog.getByRole('group', {name: 'Actual display preview'});
+  await expect(preview).toBeVisible();
+  const photo = await preview.boundingBox();
+  const nickname = await dialog.getByPlaceholder('Mochi').boundingBox();
+  expect(photo).not.toBeNull();
+  expect(nickname).not.toBeNull();
+  if (!photo || !nickname) return;
+
+  // Side by side means the nickname starts to the right of the photo panel and
+  // the two share vertical space rather than stacking.
+  expect(nickname.x).toBeGreaterThan(photo.x + photo.width);
+  expect(nickname.y).toBeLessThan(photo.y + photo.height);
 });
 
 // The server caps a nickname at 30 characters and collapses whitespace, but it
@@ -660,6 +713,39 @@ test('both headers name the global counter for assistive technology', async ({
   );
   await page.goto(`/pet/${petId}/`);
   await expect(page.locator('header').getByText(counterName)).toBeAttached();
+});
+
+test('a growing counter never moves the header controls', async ({page}) => {
+  await page.route('**/api/click', (route) =>
+    route.fulfill({json: {success: true, globalClicks: 1_234_567}}),
+  );
+  await page.goto('/');
+  const settings = page.getByRole('button', {name: 'Settings'});
+  await expect(settings).toBeVisible();
+  const before = await settings.boundingBox();
+
+  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  // The screen-reader copy, which is the one occurrence carrying the label.
+  await expect(
+    page.locator('header').getByText(/Affection sent: 1,234,567/),
+  ).toBeAttached();
+
+  const after = await settings.boundingBox();
+  expect(after!.x).toBe(before!.x);
+});
+
+test('the counter shows a placeholder before its first total arrives', async ({
+  page,
+}) => {
+  // Intercepted and never connected upstream, so no initial total is sent.
+  await page.routeWebSocket(/\/api\/stream/, () => {});
+  await page.goto('/');
+  const header = page.locator('header');
+  await expect(header.getByText('—')).toBeVisible();
+  await expect(header.getByText(/Affection sent: Loading/)).toBeAttached();
+  // A zero would be a claim about the world rather than an admission of not
+  // knowing yet.
+  await expect(header.getByText(/Affection sent: 0$/)).toHaveCount(0);
 });
 
 test('the settings menu opens, closes on Escape, and returns focus', async ({

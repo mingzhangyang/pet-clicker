@@ -31,6 +31,7 @@ const en = {
   'menu.close': 'Close settings',
   'game.level': 'Level {level}',
   'game.globalAffection': 'Affection sent',
+  'game.affectionLoading': 'Loading',
   'game.eyebrow': 'Meet a pet from somewhere in the world',
   'game.title': 'Pet an animal. Make their day.',
   'game.description':
@@ -228,6 +229,7 @@ const zh: Record<keyof typeof en, string> = {
   'menu.close': '关闭设置',
   'game.level': '等级 {level}',
   'game.globalAffection': '已送出爱意',
+  'game.affectionLoading': '加载中',
   'game.eyebrow': '遇见世界某个角落的宠物',
   'game.title': '摸摸它，让今天更开心。',
   'game.description': '与社区宠物互动、一起增加全球计数，或在安全审核后发布自己的伙伴。',

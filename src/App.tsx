@@ -166,7 +166,7 @@ function statusCopy(
 }
 
 export default function App() {
-  const [globalClicks, setGlobalClicks] = useState(0);
+  const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
   const [mapLocations, setMapLocations] = useState<PetMapLocation[]>([]);
   const [loadingMapLocations, setLoadingMapLocations] = useState(false);
@@ -546,7 +546,11 @@ export default function App() {
           petPublishedRef.current(parsed.petId);
           return;
         }
-        setGlobalClicks((current) => Math.max(current, parsed.globalClicks));
+        setGlobalClicks((current) =>
+          current === null
+            ? parsed.globalClicks
+            : Math.max(current, parsed.globalClicks),
+        );
         if (parsed.type === 'click') {
           setMapEvents((current) => {
             if (current.some((item) => item.id === parsed.eventId)) {
@@ -706,7 +710,11 @@ export default function App() {
         if (!response.ok || !isClickResponse(data)) {
           throw new Error(`Click sync failed with status ${response.status}`);
         }
-        setGlobalClicks((current) => Math.max(current, data.globalClicks));
+        setGlobalClicks((current) =>
+          current === null
+            ? data.globalClicks
+            : Math.max(current, data.globalClicks),
+        );
         if (typeof data.petClicks === 'number' && clickablePetId) {
           if (showOwnedPet) {
             setOwnedPet((pet) =>
@@ -790,7 +798,11 @@ export default function App() {
       <header className="border-b border-hairline px-4 py-4 sm:px-6">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
           <Brand compact />
+          {/* The counter leads the cluster so the controls sit against the
+              right edge. A widening counter then grows into empty space
+              instead of shoving the buttons a visitor is aiming at. */}
           <div className="flex items-center gap-1.5 sm:gap-3">
+            <AffectionCounter count={globalClicks} />
             {ownerToken && (
               <ModerationBell
                 unread={unreadModeration}
@@ -801,7 +813,6 @@ export default function App() {
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
             />
-            <AffectionCounter count={globalClicks} />
           </div>
         </div>
       </header>

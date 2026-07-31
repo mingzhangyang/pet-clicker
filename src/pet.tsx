@@ -85,7 +85,7 @@ function PetPage() {
   const [message, setMessage] = useState('');
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
-  const [globalClicks, setGlobalClicks] = useState(0);
+  const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [floating, setFloating] = useState<
     Array<{id: string; x: number; y: number; text: string}>
@@ -167,7 +167,11 @@ function PetPage() {
         try {
           const data: unknown = JSON.parse(String(event.data));
           if (isCounterEvent(data)) {
-            setGlobalClicks((current) => Math.max(current, data.globalClicks));
+            setGlobalClicks((current) =>
+          current === null
+            ? data.globalClicks
+            : Math.max(current, data.globalClicks),
+        );
           }
         } catch {
           // Ignore malformed broadcast messages.
@@ -284,7 +288,11 @@ function PetPage() {
             current ? {...current, petCount: data.petClicks!} : current,
           );
         }
-        setGlobalClicks((current) => Math.max(current, data.globalClicks));
+        setGlobalClicks((current) =>
+          current === null
+            ? data.globalClicks
+            : Math.max(current, data.globalClicks),
+        );
       })
       .catch((error) => {
         setMessage(

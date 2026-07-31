@@ -1,13 +1,149 @@
 @import "tailwindcss";
 
+/*
+ * Every colour is declared once with `light-dark()`. The active scheme comes
+ * from `color-scheme` below, so switching themes only ever flips that one
+ * property — `:root` keeps a single source of truth for both palettes.
+ */
 :root {
-  color-scheme: dark;
+  /* Both keywords means the system preference wins until a choice is stored. */
+  color-scheme: light dark;
+
+  --canvas: light-dark(#f8fafc, #020617);
+  --canvas-veil: light-dark(rgb(248 250 252 / 0.85), rgb(2 6 23 / 0.8));
+  --surface: light-dark(#ffffff, #0f172a);
+  --surface-translucent: light-dark(rgb(255 255 255 / 0.86), rgb(15 23 42 / 0.7));
+  --surface-sunken: light-dark(#f1f5f9, #020617);
+  --surface-muted: light-dark(#eef2f7, rgb(30 41 59 / 0.5));
+  --surface-hover: light-dark(#e2e8f0, #1e293b);
+  --surface-hover-strong: light-dark(#cbd5e1, #334155);
+  --track: light-dark(#e2e8f0, #334155);
+  --hairline: light-dark(rgb(15 23 42 / 0.12), rgb(255 255 255 / 0.1));
+  --avatar-ring: light-dark(rgb(203 213 225 / 0.9), rgb(51 65 85 / 0.6));
+
+  --ink: light-dark(#0f172a, #ffffff);
+  --ink-strong: light-dark(#1e293b, #f1f5f9);
+  --ink-body: light-dark(#334155, #e2e8f0);
+  --ink-muted: light-dark(#475569, #cbd5e1);
+  --ink-subtle: light-dark(#64748b, #94a3b8);
+  --on-accent: #ffffff;
+  --on-bright: light-dark(#0f172a, #020617);
+
+  --accent: #be185d;
+  --accent-hover: #9d174d;
+  --accent-ink: light-dark(#be185d, #f9a8d4);
+  --accent-ink-hover: light-dark(#9d174d, #fbcfe8);
+  --accent-icon: light-dark(#db2777, #f472b6);
+  --accent-line: light-dark(rgb(219 39 119 / 0.35), rgb(244 114 182 / 0.3));
+  --glow: light-dark(rgb(244 114 182 / 0.32), rgb(236 72 153 / 0.2));
+
+  /* sky-700 rather than sky-600: the 12px eyebrow needs 4.5:1 on the canvas. */
+  --info: light-dark(#0369a1, #38bdf8);
+  --info-ink: light-dark(#075985, #e0f2fe);
+  --info-surface: light-dark(rgb(14 165 233 / 0.12), rgb(56 189 248 / 0.1));
+  --info-line: light-dark(rgb(2 132 199 / 0.3), rgb(125 211 252 / 0.2));
+  --info-fill: light-dark(#0ea5e9, #38bdf8);
+  --info-fill-hover: light-dark(#0284c7, #7dd3fc);
+  --counter-start: light-dark(#0284c7, #7dd3fc);
+  --counter-end: light-dark(#4f46e5, #a5b4fc);
+
+  --success: light-dark(#047857, #34d399);
+  --success-fill: light-dark(#059669, #10b981);
+  --success-ink: light-dark(#065f46, #d1fae5);
+  --success-surface: light-dark(rgb(5 150 105 / 0.1), rgb(52 211 153 / 0.05));
+  --success-line: light-dark(rgb(5 150 105 / 0.25), rgb(52 211 153 / 0.2));
+
+  --warn: light-dark(#b45309, #fbbf24);
+  --warn-fill: light-dark(#f59e0b, #fbbf24);
+  --warn-ink: light-dark(#78350f, #fef3c7);
+  --warn-surface: light-dark(rgb(245 158 11 / 0.14), rgb(251 191 36 / 0.1));
+  --warn-line: light-dark(rgb(180 83 9 / 0.25), rgb(251 191 36 / 0.2));
+
+  --danger: light-dark(#be123c, #fda4af);
+  --danger-fill: #be123c;
+  --danger-fill-hover: #9f1239;
+
+  --map-land: light-dark(#cbd5e1, #334155);
+  --map-land-hover: light-dark(#94a3b8, #475569);
+  --map-stroke: light-dark(rgb(148 163 184 / 0.7), rgb(51 65 85 / 0.5));
+
+  --focus: light-dark(#db2777, #f472b6);
+  --backdrop: light-dark(rgb(15 23 42 / 0.45), rgb(2 6 23 / 0.88));
+
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
+/* A stored preference pins the scheme; nothing else about the palette moves. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-canvas-veil: var(--canvas-veil);
+  --color-surface: var(--surface);
+  --color-surface-translucent: var(--surface-translucent);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-hover: var(--surface-hover);
+  --color-track: var(--track);
+  --color-hairline: var(--hairline);
+  --color-avatar-ring: var(--avatar-ring);
+
+  --color-ink: var(--ink);
+  --color-ink-strong: var(--ink-strong);
+  --color-ink-body: var(--ink-body);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-on-accent: var(--on-accent);
+  --color-on-bright: var(--on-bright);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-icon: var(--accent-icon);
+  --color-accent-line: var(--accent-line);
+  --color-glow: var(--glow);
+
+  --color-info: var(--info);
+  --color-info-ink: var(--info-ink);
+  --color-info-surface: var(--info-surface);
+  --color-info-line: var(--info-line);
+  --color-info-fill: var(--info-fill);
+  --color-info-fill-hover: var(--info-fill-hover);
+  --color-counter-start: var(--counter-start);
+  --color-counter-end: var(--counter-end);
+
+  --color-success: var(--success);
+  --color-success-fill: var(--success-fill);
+  --color-success-ink: var(--success-ink);
+  --color-success-surface: var(--success-surface);
+  --color-success-line: var(--success-line);
+
+  --color-warn: var(--warn);
+  --color-warn-fill: var(--warn-fill);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-surface: var(--warn-surface);
+  --color-warn-line: var(--warn-line);
+
+  --color-danger: var(--danger);
+  --color-danger-fill: var(--danger-fill);
+  --color-danger-fill-hover: var(--danger-fill-hover);
+
+  --color-map-land: var(--map-land);
+  --color-map-land-hover: var(--map-land-hover);
+  --color-map-stroke: var(--map-stroke);
+
+  --color-focus: var(--focus);
+}
+
 html {
-  background: #020617;
+  background: var(--canvas);
   scroll-behavior: smooth;
 }
 
@@ -38,14 +174,14 @@ select:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 a:focus-visible {
-  outline: 3px solid #f472b6;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 
 .icon-control {
   align-items: center;
   border-radius: 9999px;
-  color: #cbd5e1;
+  color: var(--ink-muted);
   display: inline-flex;
   height: 2.75rem;
   justify-content: center;
@@ -54,8 +190,8 @@ a:focus-visible {
 }
 
 .icon-control:hover {
-  background: #1e293b;
-  color: #fff;
+  background: var(--surface-hover);
+  color: var(--ink);
 }
 
 .button-primary,
@@ -75,31 +211,31 @@ a:focus-visible {
 }
 
 .button-primary {
-  background: #be185d;
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .button-primary:hover {
-  background: #9d174d;
+  background: var(--accent-hover);
 }
 
 .button-secondary {
-  background: #1e293b;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  color: #e2e8f0;
+  background: var(--surface-hover);
+  border: 1px solid var(--hairline);
+  color: var(--ink-body);
 }
 
 .button-secondary:hover {
-  background: #334155;
+  background: var(--surface-hover-strong);
 }
 
 .button-danger {
-  background: #be123c;
-  color: #fff;
+  background: var(--danger-fill);
+  color: var(--on-accent);
 }
 
 .button-danger:hover {
-  background: #9f1239;
+  background: var(--danger-fill-hover);
 }
 
 .button-primary:disabled,
@@ -113,7 +249,7 @@ a:focus-visible {
 .app-dialog {
   background: transparent;
   border: 0;
-  color: #f8fafc;
+  color: var(--ink-strong);
   margin: auto;
   max-height: calc(100dvh - 2rem);
   max-width: calc(100vw - 2rem);
@@ -122,15 +258,15 @@ a:focus-visible {
 }
 
 .app-dialog::backdrop {
-  background: rgb(2 6 23 / 0.88);
+  background: var(--backdrop);
   backdrop-filter: blur(8px);
 }
 
 .dialog-panel {
-  background: #0f172a;
-  border: 1px solid rgb(255 255 255 / 0.12);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
   border-radius: 1.5rem;
-  box-shadow: 0 25px 60px rgb(0 0 0 / 0.45);
+  box-shadow: 0 25px 60px light-dark(rgb(15 23 42 / 0.18), rgb(0 0 0 / 0.45));
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
   padding: 1.5rem;
@@ -180,7 +316,7 @@ a:focus-visible {
 .footer-link {
   align-items: center;
   border-radius: 0.375rem;
-  color: #cbd5e1;
+  color: var(--ink-muted);
   display: inline-flex;
   font-weight: 600;
   min-height: 2.75rem;
@@ -189,17 +325,17 @@ a:focus-visible {
 }
 
 .footer-link:hover {
-  color: #f9a8d4;
+  color: var(--accent-ink);
   text-decoration: underline;
 }
 
 .footer-link:focus-visible {
-  outline: 2px solid #f472b6;
+  outline: 2px solid var(--focus);
   outline-offset: 4px;
 }
 
 .pet-locations [role="button"]:focus-visible circle:first-of-type {
-  stroke: #f8fafc;
+  stroke: var(--ink);
   stroke-width: 3px;
 }
 
@@ -208,7 +344,7 @@ a:focus-visible {
 }
 
 .legal-document h2 {
-  color: #f8fafc;
+  color: var(--ink);
   font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -217,7 +353,7 @@ a:focus-visible {
 }
 
 .legal-document h3 {
-  color: #e2e8f0;
+  color: var(--ink-strong);
   font-size: 1.05rem;
   font-weight: 750;
   line-height: 1.75rem;
@@ -226,7 +362,7 @@ a:focus-visible {
 
 .legal-document p,
 .legal-document li {
-  color: #cbd5e1;
+  color: var(--ink-muted);
   font-size: 1rem;
   line-height: 1.85;
 }
@@ -246,15 +382,15 @@ a:focus-visible {
 }
 
 .legal-document a {
-  color: #f9a8d4;
+  color: var(--accent-ink);
   font-weight: 650;
   text-decoration: underline;
-  text-decoration-color: #9d174d;
+  text-decoration-color: light-dark(#f9a8d4, #9d174d);
   text-underline-offset: 0.2rem;
 }
 
 .legal-document a:hover {
-  color: #fbcfe8;
+  color: var(--accent-ink-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {

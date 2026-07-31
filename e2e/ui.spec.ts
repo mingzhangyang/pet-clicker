@@ -383,15 +383,44 @@ test('a rejected replacement photo clears the one it replaces', async ({
   ).toBeVisible();
 });
 
-test('home page has no serious or critical axe violations', async ({page}) => {
-  await page.goto('/');
-  await expect(page.getByRole('button', {name: 'Publish my pet'})).toBeVisible();
+async function blockingAxeViolations(page: Page) {
   const results = await new AxeBuilder({page})
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
-  const blocking = results.violations.filter(
+  return results.violations.filter(
     (violation) =>
       violation.impact === 'serious' || violation.impact === 'critical',
   );
-  expect(blocking).toEqual([]);
+}
+
+test('home page has no serious or critical axe violations', async ({page}) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', {name: 'Publish my pet'})).toBeVisible();
+  expect(await blockingAxeViolations(page)).toEqual([]);
+});
+
+test('the theme toggle switches, persists, and stays accessible', async ({
+  page,
+}) => {
+  // Pinning the system scheme makes the toggle's starting label deterministic.
+  await page.emulateMedia({colorScheme: 'light'});
+  await page.goto('/');
+  await expect(page.getByRole('button', {name: 'Publish my pet'})).toBeVisible();
+  const html = page.locator('html');
+  await expect(html).not.toHaveAttribute('data-theme');
+
+  await page.getByRole('button', {name: 'Switch to dark mode'}).click();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+    'content',
+    '#020617',
+  );
+  expect(await blockingAxeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', {name: 'Switch to light mode'}).click();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  expect(await blockingAxeViolations(page)).toEqual([]);
+
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'light');
 });

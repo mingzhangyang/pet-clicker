@@ -6,20 +6,20 @@ export default function GameProgress({progress}: {progress: Progress}) {
   const {t} = useI18n();
   return (
     <section
-      className="w-full rounded-2xl border border-white/10 bg-slate-900/70 p-4 shadow-lg"
+      className="w-full rounded-2xl border border-hairline bg-surface-translucent p-4 shadow-lg"
       aria-label={t('game.level', {level: progress.level})}
     >
       <div className="flex items-end justify-between gap-4 text-sm font-semibold">
-        <span className="flex items-center gap-2 text-slate-300">
-          <Sparkles className="h-4 w-4 text-pink-400" aria-hidden="true" />
+        <span className="flex items-center gap-2 text-ink-muted">
+          <Sparkles className="h-4 w-4 text-accent-icon" aria-hidden="true" />
           {t('game.affection')}
         </span>
-        <span className="font-black text-pink-300">
+        <span className="font-black text-accent-ink">
           {t('game.level', {level: progress.level})}
         </span>
       </div>
       <div
-        className="mt-2 h-3 w-full overflow-hidden rounded-full bg-slate-700"
+        className="mt-2 h-3 w-full overflow-hidden rounded-full bg-track"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -32,7 +32,7 @@ export default function GameProgress({progress}: {progress: Progress}) {
           style={{width: `${progress.affection}%`}}
         />
       </div>
-      <p className="mt-1.5 text-right text-xs font-bold text-slate-300">
+      <p className="mt-1.5 text-right text-xs font-bold text-ink-muted">
         {progress.affection}/100
       </p>
     </section>

@@ -89,33 +89,33 @@ export default function WorldMap({
   const pathGenerator = useMemo(() => geoPath().projection(projection), [projection]);
 
   return (
-    <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-slate-800/50 shadow-xl">
+    <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-hairline bg-surface-muted shadow-xl">
       <div className="relative">
-        <div className="absolute left-4 top-4 z-10 rounded-full border border-white/10 bg-slate-950/75 px-3 py-1.5 text-sm font-bold text-slate-200 backdrop-blur">
+        <div className="absolute left-4 top-4 z-10 rounded-full border border-hairline bg-canvas-veil px-3 py-1.5 text-sm font-bold text-ink-body backdrop-blur">
           {t('map.title')}
         </div>
         <p className="sr-only">
           {t('map.description')}
         </p>
         {failed && (
-          <p className="absolute inset-0 flex items-center justify-center text-sm text-slate-400">
+          <p className="absolute inset-0 flex items-center justify-center text-sm text-ink-subtle">
             {t('map.failed')}
           </p>
         )}
         {!failed && loadingLocations && locations.length === 0 && (
-          <p className="absolute right-4 top-4 z-10 text-xs font-semibold text-slate-400">
+          <p className="absolute right-4 top-4 z-10 text-xs font-semibold text-ink-subtle">
             {t('map.loading')}
           </p>
         )}
         {!failed && !loadingLocations && locations.length === 0 && (
-          <p className="absolute inset-x-4 bottom-5 z-10 text-center text-sm font-semibold text-slate-300">
+          <p className="absolute inset-x-4 bottom-5 z-10 text-center text-sm font-semibold text-ink-muted">
             {t('map.empty')}
           </p>
         )}
         <svg
           viewBox="0 0 800 450"
           className="h-auto w-full drop-shadow-md"
-          style={{fill: '#334155'}}
+          style={{fill: 'var(--map-land)'}}
           aria-label={t('map.description')}
         >
           <g className="countries">
@@ -123,7 +123,7 @@ export default function WorldMap({
               <path
                 key={`path-${i}`}
                 d={pathGenerator(geo) || ''}
-                className="stroke-slate-700/50 stroke-[0.5] transition-colors duration-300 hover:fill-slate-600"
+                className="stroke-map-stroke stroke-[0.5] transition-colors duration-300 hover:fill-map-land-hover"
               />
             ))}
           </g>
@@ -167,7 +167,7 @@ export default function WorldMap({
                       x={cx}
                       y={cy + 2.5}
                       textAnchor="middle"
-                      className="pointer-events-none fill-slate-950 text-[7px] font-black"
+                      className="pointer-events-none fill-on-bright text-[7px] font-black"
                     >
                       {location.petCount > 99 ? '99+' : location.petCount}
                     </text>
@@ -232,7 +232,7 @@ export default function WorldMap({
                 key={location.id}
                 type="button"
                 onClick={() => onSelectLocation(location)}
-                className={`group absolute z-20 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-white ${
+                className={`group absolute z-20 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-focus ${
                   selected ? 'bg-pink-400/20' : 'bg-transparent'
                 }`}
                 style={{left: `${(cx / 800) * 100}%`, top: `${(cy / 450) * 100}%`}}
@@ -243,7 +243,7 @@ export default function WorldMap({
                   className={`h-3 w-3 rounded-full border ${
                     selected
                       ? 'border-white bg-pink-400'
-                      : 'border-sky-100 bg-sky-400'
+                      : 'border-sky-100 bg-info-fill'
                   } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-125`}
                   aria-hidden="true"
                 />
@@ -252,7 +252,7 @@ export default function WorldMap({
           })}
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-slate-950/45 px-4 py-3 text-xs leading-5 text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-canvas-veil px-4 py-3 text-xs leading-5 text-ink-subtle">
         <span>
           {t('map.privacy')}
         </span>

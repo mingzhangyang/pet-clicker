@@ -27,6 +27,7 @@ import type {
 import Brand from './components/Brand';
 import GameProgress from './components/GameProgress';
 import LanguageToggle from './components/LanguageToggle';
+import ThemeToggle from './components/ThemeToggle';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import SiteFooter from './components/SiteFooter';
@@ -289,19 +290,20 @@ function PetPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
-      <header className="border-b border-white/10 px-6 py-5">
+    <div className="flex min-h-screen flex-col bg-canvas text-ink-strong">
+      <header className="border-b border-hairline px-6 py-5">
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3">
           <Brand compact />
           <div className="flex items-center gap-1.5">
             <div
-              className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-slate-200 sm:flex"
+              className="hidden items-center gap-2 rounded-full border border-hairline bg-surface-muted px-3 py-2 text-xs font-bold text-ink-body sm:flex"
               aria-label={`${t('game.globalAffection')}: ${formatNumber(globalClicks)}`}
             >
-              <Globe2 className="h-4 w-4 text-sky-300" aria-hidden="true" />
+              <Globe2 className="h-4 w-4 text-info" aria-hidden="true" />
               {formatNumber(globalClicks)}
             </div>
             <LanguageToggle />
+            <ThemeToggle />
             <button
               type="button"
               onClick={() => setSoundEnabled((enabled) => !enabled)}
@@ -320,11 +322,11 @@ function PetPage() {
       </header>
 
       <main className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 sm:py-16">
-        <div className="absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-pink-500/10 blur-[120px]" />
+        <div className="absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-glow blur-[120px]" />
         {floating.map((item) => (
             <div
               key={item.id}
-              className="pet-feedback text-lg font-black text-pink-300"
+              className="pet-feedback text-lg font-black text-accent-ink"
               style={{
                 '--feedback-x': `${item.x}px`,
                 '--feedback-y': `${item.y}px`,
@@ -336,37 +338,37 @@ function PetPage() {
           ))}
 
         {loading ? (
-          <div className="relative flex items-center gap-3 text-sm font-bold text-slate-300">
-            <RefreshCw className="h-5 w-5 animate-spin text-sky-400" />
+          <div className="relative flex items-center gap-3 text-sm font-bold text-ink-muted">
+            <RefreshCw className="h-5 w-5 animate-spin text-info" />
             {t('game.loadingPet')}
           </div>
         ) : unavailable || (!pet && !message) ? (
           <section className="relative max-w-lg text-center">
-            <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-full border border-white/10 bg-slate-900 text-6xl">
+            <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-full border border-hairline bg-surface text-6xl">
               🐾
             </div>
-            <h1 className="mt-7 text-3xl font-black text-white">
+            <h1 className="mt-7 text-3xl font-black text-ink">
               {t('petPage.unavailableTitle')}
             </h1>
-            <p className="mt-4 leading-7 text-slate-400">
+            <p className="mt-4 leading-7 text-ink-subtle">
               {t('petPage.unavailableBody')}
             </p>
             <a
               href="/"
-              className="mt-7 inline-flex items-center gap-2 rounded-full bg-sky-500 px-5 py-3 font-black text-slate-950 hover:bg-sky-400"
+              className="mt-7 inline-flex items-center gap-2 rounded-full bg-info-fill px-5 py-3 font-black text-on-bright hover:bg-info-fill-hover"
             >
               {t('game.meetAnother')} <ArrowRight className="h-4 w-4" />
             </a>
           </section>
         ) : pet ? (
           <article className="relative w-full max-w-xl text-center">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-400">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-info">
               {t('petPage.eyebrow')}
             </p>
             <button
               type="button"
               onClick={handlePet}
-              className="pet-button mx-auto mt-6 block h-56 w-56 overflow-hidden rounded-full border-4 border-slate-700/60 bg-slate-900 shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-500 sm:h-72 sm:w-72"
+              className="pet-button mx-auto mt-6 block h-56 w-56 overflow-hidden rounded-full border-4 border-avatar-ring bg-surface shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-focus sm:h-72 sm:w-72"
               aria-label={t('game.petNamed', {name: pet.nickname})}
             >
               <img
@@ -384,26 +386,26 @@ function PetPage() {
               <GameProgress progress={progress} />
             </div>
 
-            <div className="mt-5 rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl">
+            <div className="mt-5 rounded-3xl border border-hairline bg-surface-translucent p-6 shadow-xl">
               <div className="flex items-center justify-center gap-2">
-                <PawPrint className="h-5 w-5 text-pink-400" />
-                <h1 className="text-3xl font-black text-white">{pet.nickname}</h1>
+                <PawPrint className="h-5 w-5 text-accent-icon" />
+                <h1 className="text-3xl font-black text-ink">{pet.nickname}</h1>
               </div>
               {pet.bio && (
-                <p className="mx-auto mt-3 max-w-md leading-7 text-slate-300">
+                <p className="mx-auto mt-3 max-w-md leading-7 text-ink-muted">
                   {pet.bio}
                 </p>
               )}
               {pet.location && (
-                <p className="mx-auto mt-4 flex w-fit items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-400/10 px-3 py-1.5 text-xs font-bold text-sky-100">
+                <p className="mx-auto mt-4 flex w-fit items-center gap-1.5 rounded-full border border-info-line bg-info-surface px-3 py-1.5 text-xs font-bold text-info-ink">
                   <MapPin className="h-3.5 w-3.5" />
                   {t('game.near', {location: pet.location.label})}
                 </p>
               )}
-              <p className="mt-4 text-sm font-bold text-pink-300">
+              <p className="mt-4 text-sm font-bold text-accent-ink">
                 {t('game.timesPetted', {count: formatNumber(pet.petCount)})}
               </p>
-              <p className="mt-2 text-xs text-slate-300">
+              <p className="mt-2 text-xs text-ink-muted">
                 {t('petPage.tapHint')}
               </p>
             </div>
@@ -412,13 +414,13 @@ function PetPage() {
               <PetShareButton
                 pet={pet}
                 source="pet_page"
-                className="flex min-h-11 items-center gap-2 rounded-full bg-pink-700 px-5 py-2.5 text-sm font-black text-white transition hover:bg-pink-600"
+                className="flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-black text-on-accent transition hover:bg-accent-hover"
               />
               {config?.communityEnabled && (
                 <button
                   type="button"
                   onClick={() => setReportOpen(true)}
-                  className="flex min-h-11 items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-amber-300"
+                  className="flex min-h-11 items-center gap-2 rounded-full border border-hairline px-4 py-2.5 text-sm font-bold text-ink-muted hover:bg-surface-hover hover:text-warn"
                 >
                   <Flag className="h-4 w-4" />
                   {t('game.report')}
@@ -426,30 +428,30 @@ function PetPage() {
               )}
               <a
                 href="/"
-                className="flex min-h-11 items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-sky-200"
+                className="flex min-h-11 items-center gap-2 rounded-full border border-hairline px-4 py-2.5 text-sm font-bold text-ink-muted hover:bg-surface-hover hover:text-info"
               >
                 {t('petPage.more')} <ArrowRight className="h-4 w-4" />
               </a>
             </div>
 
-            <div className="mx-auto mt-7 flex max-w-md items-start gap-2 text-left text-xs leading-5 text-slate-300">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <div className="mx-auto mt-7 flex max-w-md items-start gap-2 text-left text-xs leading-5 text-ink-muted">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               {t('petPage.privacy')}
             </div>
-            <p className="mt-4 min-h-5 text-sm font-semibold text-slate-300" role="status">
+            <p className="mt-4 min-h-5 text-sm font-semibold text-ink-muted" role="status">
               {message}
             </p>
           </article>
         ) : (
           <section className="relative max-w-lg text-center">
-            <h1 className="text-3xl font-black text-white">
+            <h1 className="text-3xl font-black text-ink">
               {t('petPage.loadFailedTitle')}
             </h1>
-            <p className="mt-4 text-slate-400">{message}</p>
+            <p className="mt-4 text-ink-subtle">{message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-7 rounded-full bg-sky-500 px-5 py-3 font-black text-slate-950 hover:bg-sky-400"
+              className="mt-7 rounded-full bg-info-fill px-5 py-3 font-black text-on-bright hover:bg-info-fill-hover"
             >
               {t('petPage.tryAgain')}
             </button>

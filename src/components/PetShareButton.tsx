@@ -99,14 +99,14 @@ export default function PetShareButton({
           className={
             className
               ? `min-h-11 ${className}`
-              : 'flex min-h-11 items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-slate-300 transition hover:bg-sky-500/10 hover:text-sky-200'
+              : 'flex min-h-11 items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-ink-muted transition hover:bg-info-surface hover:text-info'
           }
         >
           <Share2 className="h-4 w-4" />
           {t('game.share')}
         </button>
         {status && (
-          <span className="mt-1 text-xs font-semibold text-sky-200" role="status">
+          <span className="mt-1 text-xs font-semibold text-info" role="status">
             {status}
           </span>
         )}
@@ -122,10 +122,10 @@ export default function PetShareButton({
           <section className="dialog-panel">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-xl font-black text-white">
+                <h2 className="text-xl font-black text-ink">
                   {t('share.title')}
                 </h2>
-                <p className="mt-2 text-sm leading-6 text-slate-400">
+                <p className="mt-2 text-sm leading-6 text-ink-subtle">
                   {t('share.description')}
                 </p>
               </div>
@@ -143,7 +143,7 @@ export default function PetShareButton({
               readOnly
               value={manualUrl}
               onFocus={(event) => event.currentTarget.select()}
-              className="mt-5 w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-200 outline-none focus:border-sky-400"
+              className="mt-5 w-full rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-sm text-ink-body outline-none focus:border-info"
               aria-label={t('share.link')}
               data-dialog-autofocus
             />
@@ -162,7 +162,7 @@ export default function PetShareButton({
               <button
                 type="button"
                 onClick={() => setManualUrl(null)}
-                className="button-primary bg-sky-400 text-slate-950 hover:bg-sky-300"
+                className="button-primary bg-info-fill text-on-bright hover:bg-info-fill-hover"
               >
                 <Check className="h-4 w-4" />
                 {t('share.done')}

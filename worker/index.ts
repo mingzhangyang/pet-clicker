@@ -36,6 +36,7 @@ export {PetClicker};
 const VISITOR_HEADER = 'X-Pet-Visitor-Id';
 const CLEANUP_CRON = '17 3 * * *';
 const WEEKLY_REPORT_CRON = '0 13 * * MON';
+const MODERATION_DLQ = 'pet-moderation-dlq';
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -52,13 +53,16 @@ function errorResponse(error: string, status: number, headers?: HeadersInit) {
 
 type RateLimitCategory =
   | 'click'
+  | 'click-network'
   | 'upload'
   | 'report'
   | 'location'
   | 'metrics'
   | 'browse'
   | 'map'
-  | 'share-image';
+  | 'share-image'
+  | 'stream'
+  | 'image';
 
 async function rateLimitKey(
   request: Request,
@@ -175,12 +179,19 @@ async function handleClick(request: Request, env: Env): Promise<Response> {
     return errorResponse('Content-Type must be application/json', 415);
   }
 
-  const limited = await enforceRateLimit(
-    request,
-    env.CLICK_RATE_LIMITER,
-    'click',
-    10,
-  );
+  // Two limits, both of which have to pass. The per-visitor one is keyed on a
+  // header the client chooses, so on its own a fresh UUID per request buys
+  // unlimited clicks against the single global Durable Object. The network limit
+  // is the one that cannot be rotated away; it is set wide enough that a shared
+  // NAT stays under it.
+  const limited =
+    (await enforceRateLimit(request, env.CLICK_RATE_LIMITER, 'click', 10)) ??
+    (await enforceRateLimit(
+      request,
+      env.CLICK_NETWORK_RATE_LIMITER,
+      'click-network',
+      60,
+    ));
   if (limited) {
     return limited;
   }
@@ -233,6 +244,68 @@ function handleStream(request: Request, env: Env): Response | Promise<Response> 
   return env.PET_CLICKER.getByName(GLOBAL_OBJECT_NAME).fetch(request);
 }
 
+/**
+ * Last stop for a moderation message that exhausted its retries. The pet is still
+ * `pending`, so without this it would sit unreviewed until the cleanup sweep
+ * deleted it a week later and its owner would never learn why.
+ *
+ * Every message is acked, including ones the alert could not cover: a dead letter
+ * queue that retries its own failures is just a slower leak. The log line is the
+ * durable record.
+ */
+async function drainModerationDlq(
+  batch: MessageBatch<ModerationQueueMessage>,
+  env: Env,
+): Promise<void> {
+  const petIds: string[] = [];
+  for (const message of batch.messages) {
+    if (UUID_PATTERN.test(message.body.petId)) {
+      petIds.push(message.body.petId);
+    }
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'moderation_message_dead_lettered',
+        queueMessageId: message.id,
+        petId: message.body.petId,
+        type: message.body.type,
+      }),
+    );
+    message.ack();
+  }
+
+  if (petIds.length === 0) {
+    return;
+  }
+
+  const list = petIds.join('\n');
+  try {
+    await env.REVIEW_EMAIL.send({
+      to: env.REVIEW_DESTINATION,
+      from: {email: env.REVIEW_SENDER, name: 'Pet Clicker Review'},
+      subject: `Moderation failed for ${petIds.length} pet submission(s)`,
+      text:
+        'These pets could not be moderated after every retry and are still ' +
+        `waiting:\n\n${list}\n\nThey stay unpublished and are deleted by the ` +
+        'cleanup sweep within seven days unless someone intervenes.',
+      html:
+        '<h1>Moderation failed</h1><p>These pets could not be moderated after ' +
+        `every retry and are still waiting:</p><pre>${list}</pre>` +
+        '<p>They stay unpublished and are deleted by the cleanup sweep within ' +
+        'seven days unless someone intervenes.</p>',
+    });
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'moderation_dlq_alert_failed',
+        pets: petIds.length,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
+}
+
 export default {
   async fetch(
     request: Request,
@@ -268,6 +341,15 @@ export default {
       }
 
       if (url.pathname === '/api/stream') {
+        const limited = await enforceRateLimit(
+          request,
+          env.STREAM_RATE_LIMITER,
+          'stream',
+          60,
+        );
+        if (limited) {
+          return limited;
+        }
         return await handleStream(request, env);
       }
 
@@ -349,7 +431,16 @@ export default {
         /^\/api\/pets\/([0-9a-f-]+)\/image$/iu,
       );
       if (imageMatch && UUID_PATTERN.test(imageMatch[1])) {
-        return await handlePublicPetImage(request, env, imageMatch[1]);
+        const limited = await enforceRateLimit(
+          request,
+          env.IMAGE_RATE_LIMITER,
+          'image',
+          60,
+        );
+        if (limited) {
+          return limited;
+        }
+        return await handlePublicPetImage(request, env, imageMatch[1], ctx);
       }
 
       const shareImageMatch = url.pathname.match(
@@ -419,6 +510,11 @@ export default {
     batch: MessageBatch<ModerationQueueMessage>,
     env: Env,
   ): Promise<void> {
+    if (batch.queue === MODERATION_DLQ) {
+      await drainModerationDlq(batch, env);
+      return;
+    }
+
     for (const message of batch.messages) {
       try {
         await processModerationMessage(message.body, env);

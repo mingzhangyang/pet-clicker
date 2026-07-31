@@ -839,14 +839,49 @@ function r2ImageResponse(
   });
 }
 
+/**
+ * Turns a fetched image into a 304 when the client already holds it.
+ *
+ * The comparison happens here rather than through R2's `onlyIf`, because a
+ * conditional request still has to produce a full body to populate the edge
+ * cache for everyone else. Trading one in-network R2 body for a cache entry that
+ * serves every later visitor is the better side of that deal.
+ */
+function conditionalImageResponse(
+  request: Request,
+  response: Response,
+): Response {
+  const etag = response.headers.get('ETag');
+  if (!etag || request.headers.get('If-None-Match') !== etag) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.delete('Content-Type');
+  return new Response(null, {status: 304, headers});
+}
+
 export async function handlePublicPetImage(
   request: Request,
   env: Env,
   petId: string,
+  ctx: ExecutionContext,
 ): Promise<Response> {
   if (request.method !== 'GET') {
     return methodNotAllowed('GET');
   }
+
+  // Worker responses are not cached by the CDN on their own, so without this every
+  // view of every pet costs a D1 read plus an R2 GET -- and browsing shows a
+  // different pet each time, which is exactly what a browser cache cannot help
+  // with. The edge TTL is deliberately much shorter than the browser's one hour:
+  // an unpublished pet keeps being served until the entry expires.
+  const cache = caches.default;
+  const cacheKey = new Request(request.url, {method: 'GET'});
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    return conditionalImageResponse(request, cached);
+  }
+
   const pet = await env.COMMUNITY_DB.prepare(
     `SELECT image_key
      FROM pets
@@ -857,7 +892,16 @@ export async function handlePublicPetImage(
   if (!pet) {
     return jsonError('Pet not found', 404);
   }
-  return r2ImageResponse(await env.PET_IMAGES.get(pet.image_key), true);
+  const response = r2ImageResponse(
+    await env.PET_IMAGES.get(pet.image_key),
+    true,
+  );
+  if (!response.ok) {
+    // A missing object is never cached, so restoring it takes effect at once.
+    return response;
+  }
+  ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return conditionalImageResponse(request, response);
 }
 
 export async function handlePublicPetDetail(

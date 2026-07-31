@@ -26,6 +26,7 @@ import type {
   PetSummary,
   PetStatus,
   PetUploadResponse,
+  BroadcastClick,
   StreamData,
 } from '../shared/types';
 import type {PetImpressionSource} from '../shared/product-analytics';
@@ -61,6 +62,7 @@ import {
   writeSeenModeration,
 } from './lib/moderation-notice';
 import {petFeedbackOrigin} from './lib/pet-feedback';
+import {reconnectDelay} from './lib/reconnect';
 import {browserVisitorId} from './lib/visitor';
 import type {MapEvent} from './types';
 
@@ -101,14 +103,23 @@ function isStreamData(value: unknown): value is StreamData {
   ) {
     return false;
   }
-  return value.type === 'init' ||
-    (value.type === 'click' &&
-      typeof value.eventId === 'string' &&
-      value.count === 1 &&
-      typeof value.lat === 'number' &&
-      Number.isFinite(value.lat) &&
-      typeof value.lng === 'number' &&
-      Number.isFinite(value.lng));
+  return (
+    value.type === 'init' ||
+    (value.type === 'clicks' &&
+      Array.isArray(value.clicks) &&
+      value.clicks.every(isBroadcastClick))
+  );
+}
+
+function isBroadcastClick(value: unknown): value is BroadcastClick {
+  return (
+    isRecord(value) &&
+    typeof value.eventId === 'string' &&
+    typeof value.lat === 'number' &&
+    Number.isFinite(value.lat) &&
+    typeof value.lng === 'number' &&
+    Number.isFinite(value.lng)
+  );
 }
 
 function isClickResponse(value: unknown): value is ClickResponse {
@@ -587,31 +598,31 @@ export default function App() {
             ? parsed.globalClicks
             : Math.max(current, parsed.globalClicks),
         );
-        if (parsed.type === 'click') {
+        if (parsed.type === 'clicks') {
+          // One frame now carries a window of clicks rather than a single one.
+          // The existing id de-duplication still applies, so a click this browser
+          // already drew locally does not get a second ping.
           setMapEvents((current) => {
-            if (current.some((item) => item.id === parsed.eventId)) {
-              return current;
-            }
-            return [
-              ...current.slice(-20),
-              {
-                id: parsed.eventId,
-                lat: parsed.lat,
-                lng: parsed.lng,
+            const seen = new Set(current.map((item) => item.id));
+            const added = parsed.clicks
+              .filter((click) => !seen.has(click.eventId))
+              .map((click) => ({
+                id: click.eventId,
+                lat: click.lat,
+                lng: click.lng,
                 timestamp: Date.now(),
                 isLocal: false,
-                locationId: parsed.locationId,
-              },
-            ];
+                locationId: click.locationId,
+              }));
+            return added.length === 0
+              ? current
+              : [...current, ...added].slice(-20);
           });
         }
       });
       socket.addEventListener('close', () => {
         if (!disposed) {
-          retryTimer = window.setTimeout(
-            connect,
-            Math.min(1_000 * 2 ** retryAttempt++, 15_000),
-          );
+          retryTimer = window.setTimeout(connect, reconnectDelay(retryAttempt++));
         }
       });
       socket.addEventListener('error', () => socket?.close());

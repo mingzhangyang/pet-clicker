@@ -19,7 +19,7 @@ import type {
   ClickResponse,
   CommunityConfig,
   PetSummary,
-  ClickEvent,
+  ClickBatchEvent,
   InitialStateEvent,
 } from '../shared/types';
 import AffectionCounter from './components/AffectionCounter';
@@ -42,6 +42,7 @@ import {recordProductMetric} from './lib/product-metrics';
 import {LocaleProvider, useI18n} from './lib/i18n';
 import {petFeedbackOrigin} from './lib/pet-feedback';
 import {TRICK_TEXT_KEY} from './lib/pet-tricks';
+import {reconnectDelay} from './lib/reconnect';
 import {browserVisitorId} from './lib/visitor';
 import './index.css';
 
@@ -67,12 +68,12 @@ function isClickResponse(value: unknown): value is ClickResponse {
  */
 function isCounterEvent(
   value: unknown,
-): value is ClickEvent | InitialStateEvent {
+): value is ClickBatchEvent | InitialStateEvent {
   return (
     isRecord(value) &&
     typeof value.globalClicks === 'number' &&
     Number.isFinite(value.globalClicks) &&
-    (value.type === 'init' || value.type === 'click')
+    (value.type === 'init' || value.type === 'clicks')
   );
 }
 
@@ -161,11 +162,15 @@ function PetPage() {
   useEffect(() => {
     let socket: WebSocket | null = null;
     let retryTimer: number | undefined;
+    let retryAttempt = 0;
     let disposed = false;
     const connect = () => {
       const streamUrl = new URL('/api/stream', window.location.href);
       streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
       socket = new WebSocket(streamUrl);
+      socket.addEventListener('open', () => {
+        retryAttempt = 0;
+      });
       socket.addEventListener('message', (event) => {
         try {
           const data: unknown = JSON.parse(String(event.data));
@@ -182,7 +187,7 @@ function PetPage() {
       });
       socket.addEventListener('close', () => {
         if (!disposed) {
-          retryTimer = window.setTimeout(connect, 3_000);
+          retryTimer = window.setTimeout(connect, reconnectDelay(retryAttempt++));
         }
       });
       socket.addEventListener('error', () => socket?.close());

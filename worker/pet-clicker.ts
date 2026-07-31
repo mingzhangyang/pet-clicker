@@ -1,5 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 import type {
+  BroadcastClick,
   ClickEvent,
   ClickSubmission,
   InitialStateEvent,
@@ -16,6 +17,13 @@ const CLICK_CACHE_TTL_MS = 30_000;
 const FLUSH_INTERVAL_MS = 10_000;
 // Bounded so one alarm stays well inside the per-invocation D1 query limit.
 const FLUSH_BATCH = 200;
+// How long clicks accumulate before going out as one frame. Short enough that the
+// shared counter still feels live, long enough to decouple broadcast cost from
+// click rate.
+const BROADCAST_INTERVAL_MS = 200;
+// The map only ever renders the most recent handful of pings, so a frame carrying
+// more than this is only paying to serialise pings nobody will draw.
+const BROADCAST_MAX_CLICKS = 50;
 
 interface PetClickRow extends Record<string, SqlStorageValue> {
   pet_id: string;
@@ -31,6 +39,17 @@ interface CountedPetClick {
 }
 
 export class PetClicker extends DurableObject<Env> {
+  /**
+   * Clicks waiting to go out as one frame, and the timer that will send them.
+   *
+   * Both are in memory on purpose. Losing them to an eviction costs at most one
+   * frame of decorative map pings: every frame carries the current global total
+   * read from durable storage, so the counter cannot drift, and the buffered
+   * click counts themselves live in `pet_clicks`, not here.
+   */
+  private pendingClicks: BroadcastClick[] = [];
+  private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
 
@@ -113,15 +132,57 @@ export class PetClicker extends DurableObject<Env> {
       )
       .one().value;
 
-    const event: ClickEvent = {
+    this.queueClickBroadcast({
+      eventId: effective.eventId,
+      lat: effective.lat,
+      lng: effective.lng,
+      ...(effective.locationId ? {locationId: effective.locationId} : {}),
+    });
+
+    // Returned, not broadcast: the visitor who clicked gets their own totals on
+    // the HTTP response and never waits for the coalescing window.
+    return {
       type: 'click',
       ...effective,
       globalClicks,
       ...(pet ? {petClicks: pet.petClicks} : {}),
-    };
+    } satisfies ClickEvent;
+  }
 
-    this.broadcast(event);
-    return event;
+  private queueClickBroadcast(click: BroadcastClick): void {
+    if (this.pendingClicks.length < BROADCAST_MAX_CLICKS) {
+      this.pendingClicks.push(click);
+    }
+    if (this.broadcastTimer !== null) {
+      return;
+    }
+    // `setTimeout` rather than `setAlarm`: an object gets exactly one alarm and
+    // this one is already committed to flushing counts back to D1. Anchoring the
+    // timer with `waitUntil` keeps the invocation alive long enough for it to
+    // fire; without that the runtime is free to cancel it once `recordClick`
+    // returns.
+    this.ctx.waitUntil(
+      new Promise<void>((resolve) => {
+        this.broadcastTimer = setTimeout(() => {
+          this.broadcastTimer = null;
+          this.flushClickBroadcast();
+          resolve();
+        }, BROADCAST_INTERVAL_MS);
+      }),
+    );
+  }
+
+  private flushClickBroadcast(): void {
+    if (this.pendingClicks.length === 0) {
+      return;
+    }
+    const clicks = this.pendingClicks;
+    this.pendingClicks = [];
+    this.broadcast({
+      type: 'clicks',
+      globalClicks: this.getCount(),
+      clicks,
+    });
   }
 
   /**

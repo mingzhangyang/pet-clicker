@@ -7,10 +7,34 @@ export interface ClickSubmission {
   locationId?: string;
 }
 
+/** The `/api/click` response body. No longer broadcast -- see {@link ClickBatchEvent}. */
 export interface ClickEvent extends ClickSubmission {
   type: 'click';
   globalClicks: number;
   petClicks?: number;
+}
+
+/** One click as it appears to everyone other than the visitor who made it. */
+export interface BroadcastClick {
+  eventId: string;
+  lat: number;
+  lng: number;
+  locationId?: string;
+}
+
+/**
+ * A short window of clicks sent as one frame.
+ *
+ * Broadcasting each click separately made the single global Durable Object do
+ * `clicks x sockets` sends on one thread, which is what falls over first as the
+ * game gets busy. Coalescing makes that `sockets x a fixed rate` instead. The
+ * visitor who clicked does not wait for this: their own counts come back on the
+ * `/api/click` response.
+ */
+export interface ClickBatchEvent {
+  type: 'clicks';
+  globalClicks: number;
+  clicks: BroadcastClick[];
 }
 
 export interface InitialStateEvent {
@@ -34,7 +58,10 @@ export interface PetPublishedEvent {
   petId: string;
 }
 
-export type StreamData = ClickEvent | InitialStateEvent | PetPublishedEvent;
+export type StreamData =
+  | ClickBatchEvent
+  | InitialStateEvent
+  | PetPublishedEvent;
 
 export interface ClickResponse {
   success: true;

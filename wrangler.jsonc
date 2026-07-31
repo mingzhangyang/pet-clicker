@@ -106,6 +106,38 @@
 				"limit": 60,
 				"period": 60
 			}
+		},
+		{
+			// Every socket lands on the single global Durable Object, so opening
+			// them is the cheapest way to overload it. Kept at one per second
+			// rather than tighter: a page load opens a socket, so navigation and
+			// reconnects add up, and mobile carriers put many users on one IP.
+			"name": "STREAM_RATE_LIMITER",
+			"namespace_id": "2026073009",
+			"simple": {
+				"limit": 60,
+				"period": 60
+			}
+		},
+		{
+			// Looser than browsing: one pet view fetches its image, and the edge
+			// cache absorbs the repeats.
+			"name": "IMAGE_RATE_LIMITER",
+			"namespace_id": "2026073010",
+			"simple": {
+				"limit": 300,
+				"period": 60
+			}
+		},
+		{
+			// Backstop for CLICK_RATE_LIMITER, whose key comes from a header the
+			// client picks. Wide enough that a shared NAT stays under it.
+			"name": "CLICK_NETWORK_RATE_LIMITER",
+			"namespace_id": "2026073011",
+			"simple": {
+				"limit": 600,
+				"period": 60
+			}
 		}
 	],
 	"analytics_engine_datasets": [
@@ -149,6 +181,15 @@
 				"max_retries": 3,
 				"dead_letter_queue": "pet-moderation-dlq",
 				"max_concurrency": 2
+			},
+			{
+				// Without a consumer a pet that fails moderation three times sits
+				// in `pending` until the cleanup sweep deletes it, with nobody told.
+				"queue": "pet-moderation-dlq",
+				"max_batch_size": 5,
+				"max_batch_timeout": 30,
+				"max_retries": 0,
+				"max_concurrency": 1
 			}
 		]
 	},

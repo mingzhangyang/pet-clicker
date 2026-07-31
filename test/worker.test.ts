@@ -6,7 +6,7 @@ import {
 } from 'cloudflare:test';
 import {beforeAll, describe, expect, it} from 'vitest';
 import type {
-  ClickEvent,
+  ClickBatchEvent,
   InitialStateEvent,
   PetPublishedEvent,
   PublicPetLocation,
@@ -114,6 +114,24 @@ async function insertPet(options?: {
   return {ownerToken, ownerId, petId, imageKey};
 }
 
+/** Gathers every frame that arrives in a window, to count them rather than read one. */
+function collectSocketMessages<T>(
+  socket: WebSocket,
+  windowMs: number,
+): Promise<T[]> {
+  const messages: T[] = [];
+  socket.addEventListener('message', (event) => {
+    try {
+      messages.push(JSON.parse(String(event.data)) as T);
+    } catch {
+      // A frame that will not parse is not one this assertion cares about.
+    }
+  });
+  return new Promise((resolve) => {
+    setTimeout(() => resolve(messages), windowMs);
+  });
+}
+
 function nextSocketMessage<T>(socket: WebSocket): Promise<T> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -168,6 +186,50 @@ describe('PetClicker Durable Object', () => {
     );
 
     expect(await stub.getCount()).toBe(INITIAL_GLOBAL_CLICKS + 20);
+  });
+
+  it('coalesces a burst of clicks into one frame', async () => {
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+    const response = await stub.fetch(
+      new Request('https://pet-clicker.test/api/stream', {
+        headers: {Upgrade: 'websocket'},
+      }),
+    );
+    const socket = response.webSocket;
+    if (!socket) {
+      throw new Error('Missing WebSocket on upgrade response');
+    }
+    socket.accept();
+    expect((await nextSocketMessage<InitialStateEvent>(socket)).type).toBe(
+      'init',
+    );
+
+    const burst = 25;
+    const collecting = collectSocketMessages<ClickBatchEvent>(socket, 600);
+    await Promise.all(
+      Array.from({length: burst}, () => stub.recordClick(clickPayload())),
+    );
+    const frames = await collecting;
+
+    // The point of the whole change: broadcast work no longer scales with the
+    // click rate. Twenty-five clicks cost every listener exactly one frame.
+    expect(frames).toHaveLength(1);
+    expect(frames[0].type).toBe('clicks');
+    expect(frames[0].clicks).toHaveLength(burst);
+    expect(frames[0].globalClicks).toBe(INITIAL_GLOBAL_CLICKS + burst);
+
+    socket.close(1000, 'Test complete');
+  });
+
+  it('keeps the counter exact when a frame is lost to eviction', async () => {
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+    await stub.recordClick(clickPayload());
+
+    // The pending frame lives only in memory. Losing it must cost the decorative
+    // map pings and nothing else -- the total is read from durable storage.
+    await evictDurableObject(stub);
+
+    expect(await stub.getCount()).toBe(INITIAL_GLOBAL_CLICKS + 1);
   });
 });
 
@@ -325,14 +387,20 @@ describe('Worker API', () => {
     expect(initial.globalClicks).toBeGreaterThanOrEqual(INITIAL_GLOBAL_CLICKS);
 
     const payload = clickPayload();
-    const broadcastPromise = nextSocketMessage<ClickEvent>(socket);
+    const broadcastPromise = nextSocketMessage<ClickBatchEvent>(socket);
     const clickResponse = await exports.default.fetch(clickRequest(payload));
     expect(clickResponse.status).toBe(200);
 
     const broadcast = await broadcastPromise;
-    expect(broadcast).toMatchObject({
-      type: 'click',
-      ...payload,
+    expect(broadcast.type).toBe('clicks');
+    // Containment rather than equality: the object is shared across tests, so a
+    // click buffered just before this socket connected can ride along in the same
+    // frame. `coalesces a burst of clicks into one frame` pins the exact
+    // behaviour on an isolated instance.
+    expect(broadcast.clicks).toContainEqual({
+      eventId: payload.eventId,
+      lat: payload.lat,
+      lng: payload.lng,
     });
     expect(broadcast.globalClicks).toBe(initial.globalClicks + 1);
 
@@ -656,18 +724,24 @@ describe('Worker API', () => {
     socket.accept();
     await nextSocketMessage<InitialStateEvent>(socket);
 
-    const message = nextSocketMessage<ClickEvent>(socket);
+    const message = nextSocketMessage<ClickBatchEvent>(socket);
     const clickResponse = await exports.default.fetch(
       clickRequest({...clickPayload(), petId}),
     );
     expect(clickResponse.status).toBe(200);
-    expect(await message).toMatchObject({
-      type: 'click',
-      petId,
-      locationId: location.id,
-      lat: location.lat,
-      lng: location.lng,
-    });
+    const broadcast = await message;
+    expect(broadcast.type).toBe('clicks');
+    expect(broadcast.clicks).toMatchObject([
+      {
+        locationId: location.id,
+        lat: location.lat,
+        lng: location.lng,
+      },
+    ]);
+    // The visitor's own coordinates never leave the request, and the coalesced
+    // frame no longer names the pet either, so a listener cannot tell which pet
+    // any ping belongs to.
+    expect(JSON.stringify(broadcast)).not.toContain(petId);
     socket.close(1000, 'Test complete');
   });
 
@@ -903,7 +977,7 @@ describe('human-only moderation', () => {
 });
 
 describe('public read protection', () => {
-  it('rate limits the browse, map, and share image endpoints', async () => {
+  it('rate limits the browse, map, image, stream, and share image endpoints', async () => {
     const cases = [
       {
         ip: '192.0.2.20',
@@ -925,6 +999,22 @@ describe('public read protection', () => {
         limiter: env.SHARE_IMAGE_RATE_LIMITER,
         limit: 60,
         path: `/api/pets/${crypto.randomUUID()}/share-image`,
+      },
+      {
+        // Every socket lands on the one global object, so this is the cheapest
+        // way to overload the whole game.
+        ip: '192.0.2.23',
+        category: 'stream',
+        limiter: env.STREAM_RATE_LIMITER,
+        limit: 60,
+        path: '/api/stream',
+      },
+      {
+        ip: '192.0.2.24',
+        category: 'image',
+        limiter: env.IMAGE_RATE_LIMITER,
+        limit: 300,
+        path: `/api/pets/${crypto.randomUUID()}/image`,
       },
     ];
 
@@ -959,6 +1049,110 @@ describe('public read protection', () => {
     const second = await exports.default.fetch(new Request(url));
     expect(second.status).toBe(200);
     expect(second.headers.get('Cache-Control')).toBe('public, max-age=300');
+  });
+
+  it('serves a repeated pet image from cache instead of reading D1 and R2', async () => {
+    const {petId, imageKey} = await insertPet();
+    const url = `https://example.com/api/pets/${petId}/image`;
+
+    const first = await exports.default.fetch(new Request(url));
+    expect(first.status).toBe(200);
+    await first.arrayBuffer();
+
+    // Remove the only two things an uncached request needs. A 200 now can come
+    // from nowhere but the cache entry the first response wrote.
+    await env.PET_IMAGES.delete(imageKey);
+    await env.COMMUNITY_DB.prepare(
+      "UPDATE pets SET status = 'review' WHERE id = ?",
+    )
+      .bind(petId)
+      .run();
+
+    const second = await exports.default.fetch(new Request(url));
+    expect(second.status).toBe(200);
+  });
+
+  it('answers a conditional pet image request with 304 and no body', async () => {
+    const {petId} = await insertPet();
+    const url = `https://example.com/api/pets/${petId}/image`;
+
+    const first = await exports.default.fetch(new Request(url));
+    expect(first.status).toBe(200);
+    const etag = first.headers.get('ETag');
+    expect(etag).toBeTruthy();
+    await first.arrayBuffer();
+
+    const second = await exports.default.fetch(
+      new Request(url, {headers: {'If-None-Match': etag!}}),
+    );
+    expect(second.status).toBe(304);
+    expect(await second.arrayBuffer()).toHaveProperty('byteLength', 0);
+  });
+
+  it('still rate limits clicks when the visitor id is rotated every request', async () => {
+    const ip = '192.0.2.30';
+    await exhaustRateLimit(
+      env.CLICK_NETWORK_RATE_LIMITER,
+      await sha256(`click-network:network:${ip}`),
+      600,
+    );
+
+    // A fresh visitor id keeps the per-visitor limiter permanently satisfied, so
+    // only the network limiter can stop this. Before it existed, this was an
+    // unbounded write path into the single global Durable Object.
+    const response = await exports.default.fetch(
+      new Request('https://example.com/api/click', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': ip,
+          'X-Pet-Visitor-Id': crypto.randomUUID(),
+        },
+        body: JSON.stringify(clickPayload()),
+      }),
+    );
+    expect(response.status).toBe(429);
+  });
+});
+
+describe('moderation dead letter queue', () => {
+  function dlqBatch(petIds: string[]) {
+    const acked: string[] = [];
+    return {
+      batch: {
+        queue: 'pet-moderation-dlq',
+        messages: petIds.map((petId, index) => ({
+          id: `message-${index}`,
+          body: {type: 'upload' as const, petId},
+          attempts: 4,
+          ack: () => acked.push(petId),
+          retry: () => {
+            throw new Error('A dead lettered message must never be retried');
+          },
+        })),
+      },
+      acked,
+    };
+  }
+
+  it('acks dead lettered messages instead of reprocessing them', async () => {
+    // Still pending: if the DLQ branch fell through to the normal consumer this
+    // pet would be moderated a fourth time rather than reported to a human.
+    const {petId} = await insertPet({status: 'pending'});
+    const {batch, acked} = dlqBatch([petId]);
+
+    await exports.default.queue(
+      batch as unknown as Parameters<typeof exports.default.queue>[0],
+      env,
+    );
+
+    expect(acked).toEqual([petId]);
+    const status = await env.COMMUNITY_DB.prepare(
+      'SELECT status FROM pets WHERE id = ?',
+    )
+      .bind(petId)
+      .first<{status: string}>();
+    expect(status?.status).toBe('pending');
   });
 });
 

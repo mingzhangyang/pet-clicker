@@ -197,8 +197,21 @@ npm run deploy
   写回是 at-least-once：若 alarm 已经写进 D1、但在扣减本地 `pending` 前崩溃，DO 会回滚
   本地写并重试，那一批 delta 会被重复计入。`pet_count` 是展示用计数器，这个偏差可以接受，
   换取的是崩溃时绝不丢失点击。
+- **广播按 200ms 合流。** 单个 Durable Object 是单线程的、官方软上限 1000 请求/秒，
+  而逐次广播的开销是「点击数 × 连接数」。`pet-clicker.ts` 把点击缓冲成帧再发，于是开销变成
+  「连接数 × 固定频率」。缓冲只在内存里：每帧都带当前全局总数，丢一帧只丢几个装饰性的地图
+  光点，计数不会漂移。合流用 `setTimeout` 而非 `setAlarm`——一个对象只有一个 alarm，
+  已经归 D1 回写使用。
 - **审核下架立即生效。** `approvePet` / `rejectPet` 会调用 Durable Object 的
   `invalidatePet` 清掉缓存，不必等 TTL 过期。
+- **Worker 响应不会被 CDN 自动缓存。** 公开图片和分享卡片图都显式走 `caches.default`，
+  否则每次浏览都是一次 D1 读加一次 R2 GET。边缘 TTL 都取 300 秒并短于浏览器的
+  `max-age`，因为宠物被下架后边缘还会继续供图，这个窗口必须短。
+- **点击限流有两道。** 每访客那道的键取自客户端可自选的 `X-Pet-Visitor-Id`，单靠它换个
+  UUID 就能绕过；`CLICK_NETWORK_RATE_LIMITER` 按 IP 兜底，是不能被轮换掉的那道。
+- **R2 孤儿对象**：上传先写 R2 再写 D1，两者之间进程若中断，对象就失去了唯一的指针
+  （key 是随机 UUID），目前没有对账机制。上传有限流且需过审，量极小；若将来放宽上传，
+  应在清理 cron 里补一次基于 `PET_IMAGES.list()` 的对账。
 - **D1 每条语句最多 100 个绑定参数。** 任何按 id 列表批量读写的地方都必须分块，
   参见 `worker/community.ts` 中的 `D1_PARAM_LIMIT`。R2 单次 `delete()` 最多
   1000 个 key，对应 `R2_DELETE_BATCH`。

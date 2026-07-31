@@ -1008,6 +1008,104 @@ describe('expired pet cleanup', () => {
     expect(await env.PET_IMAGES.get(imageKeys[expiredPets - 1])).toBeNull();
   });
 
+  it('drains a backlog larger than one batch in a single sweep', async () => {
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners').run();
+
+    // More than CLEANUP_BATCH, so a single-batch sweep would leave a remainder
+    // that grows without bound. `deleted` has no per-owner unique index, so one
+    // owner can hold the whole backlog -- which is what replacing a pet produces.
+    const backlog = 600;
+    const ownerId = crypto.randomUUID();
+    const now = Date.now();
+    await env.COMMUNITY_DB.prepare(
+      `INSERT INTO owners (id, token_hash, created_at, updated_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+      .bind(ownerId, await sha256(ownerId), now, now)
+      .run();
+
+    const statements = [];
+    for (let index = 0; index < backlog; index += 1) {
+      const petId = crypto.randomUUID();
+      statements.push(
+        env.COMMUNITY_DB.prepare(
+          `INSERT INTO pets (
+            id, owner_id, image_key, nickname, bio, status, random_key,
+            created_at, deleted_at
+          ) VALUES (?, ?, ?, 'Mochi', '', 'deleted', 0.5, ?, ?)`,
+        ).bind(petId, ownerId, `pets/${petId}.webp`, now, now),
+      );
+    }
+    for (let offset = 0; offset < statements.length; offset += 200) {
+      await env.COMMUNITY_DB.batch(statements.slice(offset, offset + 200));
+    }
+
+    expect(await cleanupExpiredPets(env)).toBe(backlog);
+
+    const remaining = await env.COMMUNITY_DB.prepare(
+      'SELECT COUNT(*) AS count FROM pets',
+    ).first<{count: number}>();
+    expect(remaining?.count).toBe(0);
+  });
+
+  it('cascades moderation cases and reports and clears replaces_pet_id', async () => {
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners').run();
+    const {petId, ownerId} = await insertPet();
+    const now = Date.now();
+
+    // A later submission points back at the pet being deleted.
+    const successorId = crypto.randomUUID();
+    await env.COMMUNITY_DB.batch([
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO pets (
+          id, owner_id, replaces_pet_id, image_key, nickname, bio, status,
+          random_key, created_at
+        ) VALUES (?, ?, ?, ?, 'Mochi', '', 'pending', 0.5, ?)`,
+      ).bind(successorId, ownerId, petId, `pets/${successorId}.webp`, now),
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO moderation_cases (
+          id, pet_id, kind, token_hash, status, created_at, expires_at
+        ) VALUES (?, ?, 'upload', ?, 'open', ?, ?)`,
+      ).bind(
+        crypto.randomUUID(),
+        petId,
+        await sha256(`case-${petId}`),
+        now,
+        now + 86_400_000,
+      ),
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO reports (id, pet_id, reason, status, created_at)
+         VALUES (?, ?, 'spam', 'pending', ?)`,
+      ).bind(crypto.randomUUID(), petId, now),
+    ]);
+
+    await env.COMMUNITY_DB.prepare('DELETE FROM pets WHERE id = ?')
+      .bind(petId)
+      .run();
+
+    const cases = await env.COMMUNITY_DB.prepare(
+      'SELECT COUNT(*) AS count FROM moderation_cases WHERE pet_id = ?',
+    )
+      .bind(petId)
+      .first<{count: number}>();
+    expect(cases?.count).toBe(0);
+    const reports = await env.COMMUNITY_DB.prepare(
+      'SELECT COUNT(*) AS count FROM reports WHERE pet_id = ?',
+    )
+      .bind(petId)
+      .first<{count: number}>();
+    expect(reports?.count).toBe(0);
+
+    // ON DELETE SET NULL, so the successor survives with a dangling pointer cleared.
+    const successor = await env.COMMUNITY_DB.prepare(
+      'SELECT replaces_pet_id FROM pets WHERE id = ?',
+    )
+      .bind(successorId)
+      .first<{replaces_pet_id: string | null}>();
+    expect(successor).not.toBeNull();
+    expect(successor?.replaces_pet_id).toBeNull();
+  });
+
   it('removes orphaned owners even when nothing expired', async () => {
     await env.COMMUNITY_DB.prepare('DELETE FROM owners').run();
     const ownerId = crypto.randomUUID();
@@ -1026,6 +1124,123 @@ describe('expired pet cleanup', () => {
         .bind(ownerId)
         .first(),
     ).toBeNull();
+  });
+});
+
+describe('upload rollback', () => {
+  // `handlePetUpload` cannot be driven end to end here: it verifies a Turnstile
+  // token against Cloudflare before touching the database. These cover the part
+  // that changed -- the statement sequence a failed queue send has to undo.
+  async function supersededUpload() {
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners').run();
+    const {ownerId, petId: oldPetId} = await insertPet({status: 'pending'});
+    const now = Date.now();
+    const caseId = crypto.randomUUID();
+    const newPetId = crypto.randomUUID();
+
+    await env.COMMUNITY_DB.prepare(
+      `INSERT INTO moderation_cases (
+        id, pet_id, kind, token_hash, status, created_at, expires_at
+      ) VALUES (?, ?, 'upload', ?, 'open', ?, ?)`,
+    )
+      .bind(caseId, oldPetId, await sha256(caseId), now, now + 86_400_000)
+      .run();
+
+    // The batch handlePetUpload commits before it sends the queue message.
+    await env.COMMUNITY_DB.batch([
+      env.COMMUNITY_DB.prepare(
+        `UPDATE moderation_cases
+         SET status = 'superseded', resolved_at = ?
+         WHERE status = 'open'
+           AND pet_id IN (
+             SELECT id FROM pets
+             WHERE owner_id = ? AND status IN ('pending', 'review')
+           )`,
+      ).bind(now, ownerId),
+      env.COMMUNITY_DB.prepare(
+        `UPDATE pets
+         SET status = 'deleted', deleted_at = ?
+         WHERE owner_id = ? AND status IN ('pending', 'review')`,
+      ).bind(now, ownerId),
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO pets (
+          id, owner_id, image_key, nickname, bio, status, random_key, created_at
+        ) VALUES (?, ?, ?, 'Mochi', '', 'pending', 0.5, ?)`,
+      ).bind(newPetId, ownerId, `pets/${newPetId}.webp`, now),
+    ]);
+
+    return {ownerId, oldPetId, newPetId, caseId, now};
+  }
+
+  function rollback(
+    newPetId: string,
+    stale: {id: string; status: 'pending' | 'review'}[],
+    now: number,
+  ) {
+    return env.COMMUNITY_DB.batch([
+      env.COMMUNITY_DB.prepare('DELETE FROM pets WHERE id = ?').bind(newPetId),
+      ...stale.flatMap((row) => [
+        env.COMMUNITY_DB.prepare(
+          `UPDATE pets
+           SET status = ?, deleted_at = NULL
+           WHERE id = ? AND status = 'deleted' AND deleted_at = ?`,
+        ).bind(row.status, row.id, now),
+        env.COMMUNITY_DB.prepare(
+          `UPDATE moderation_cases
+           SET status = 'open', resolved_at = NULL
+           WHERE pet_id = ? AND status = 'superseded' AND resolved_at = ?`,
+        ).bind(row.id, now),
+      ]),
+    ]);
+  }
+
+  it('restores the superseded pet and its open moderation case', async () => {
+    const {oldPetId, newPetId, caseId, now} = await supersededUpload();
+
+    await rollback(newPetId, [{id: oldPetId, status: 'pending'}], now);
+
+    expect(
+      await env.COMMUNITY_DB.prepare('SELECT id FROM pets WHERE id = ?')
+        .bind(newPetId)
+        .first(),
+    ).toBeNull();
+
+    const restored = await env.COMMUNITY_DB.prepare(
+      'SELECT status, deleted_at FROM pets WHERE id = ?',
+    )
+      .bind(oldPetId)
+      .first<{status: string; deleted_at: number | null}>();
+    expect(restored?.status).toBe('pending');
+    expect(restored?.deleted_at).toBeNull();
+
+    const reopened = await env.COMMUNITY_DB.prepare(
+      'SELECT status, resolved_at FROM moderation_cases WHERE id = ?',
+    )
+      .bind(caseId)
+      .first<{status: string; resolved_at: number | null}>();
+    expect(reopened?.status).toBe('open');
+    expect(reopened?.resolved_at).toBeNull();
+  });
+
+  it('leaves the owner untouched when the batch never committed', async () => {
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners').run();
+    const {petId: oldPetId} = await insertPet({status: 'review'});
+
+    // The insert batch rolled back, so the pet is still unpublished and the
+    // guards must make every restore a no-op rather than rewriting its status.
+    await rollback(
+      crypto.randomUUID(),
+      [{id: oldPetId, status: 'pending'}],
+      Date.now(),
+    );
+
+    const untouched = await env.COMMUNITY_DB.prepare(
+      'SELECT status, deleted_at FROM pets WHERE id = ?',
+    )
+      .bind(oldPetId)
+      .first<{status: string; deleted_at: number | null}>();
+    expect(untouched?.status).toBe('review');
+    expect(untouched?.deleted_at).toBeNull();
   });
 });
 

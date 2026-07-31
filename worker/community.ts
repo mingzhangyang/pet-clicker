@@ -26,6 +26,12 @@ const REVIEW_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000;
 const R2_DELETE_BATCH = 1_000;
 // D1 accepts at most 100 bound parameters per statement.
 const D1_PARAM_LIMIT = 100;
+// Replacing a pet also leaves a row to reap, so a sweep has to keep up with the
+// upload rate rather than only with 90-day expiries. One nightly run drains up to
+// CLEANUP_BATCH * CLEANUP_MAX_ROUNDS pets; the ceiling keeps a large backlog from
+// running the cron invocation out of time, and the rest goes the following night.
+const CLEANUP_BATCH = 500;
+const CLEANUP_MAX_ROUNDS = 10;
 // Share cards are billed image transforms, so repeat requests are served from cache.
 const SHARE_IMAGE_CACHE_SECONDS = 300;
 const AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct' as const;
@@ -452,14 +458,16 @@ export async function handlePetUpload(
     return jsonError('Choose a valid JPEG, PNG, WebP, or GIF image', 400);
   }
 
+  // `id` and `status` are read alongside the key so the rollback below can put a
+  // superseded submission back exactly as it was.
   const stalePending = owner
     ? await env.COMMUNITY_DB.prepare(
-        `SELECT image_key
+        `SELECT id, image_key, status
          FROM pets
          WHERE owner_id = ? AND status IN ('pending', 'review')`,
       )
         .bind(owner.id)
-        .all<{image_key: string}>()
+        .all<{id: string; image_key: string; status: 'pending' | 'review'}>()
     : null;
 
   // Superseding the previous submission runs inside the insert batch below, so a
@@ -542,24 +550,37 @@ export async function handlePetUpload(
       type: 'upload',
       petId,
     } satisfies ModerationQueueMessage);
-    if (stalePending?.results.length) {
-      await deletePetObjects(
-        env,
-        stalePending.results.map((row) => row.image_key),
-      );
-    }
   } catch (error) {
     await env.PET_IMAGES.delete(imageKey);
-    await env.COMMUNITY_DB.prepare('DELETE FROM pets WHERE id = ?')
-      .bind(petId)
-      .run();
-    if (newOwnerToken) {
-      // The owner was created by this request and its token was never returned,
-      // so nothing can ever reach it again.
-      await env.COMMUNITY_DB.prepare('DELETE FROM owners WHERE id = ?')
-        .bind(ownerId)
-        .run();
-    }
+    // The batch may or may not have committed before this failed. Dropping the new
+    // row is correct either way, and restoring the superseded submission leaves the
+    // owner with the pet they had instead of with none at all. The delete goes
+    // first: `pets_one_unpublished_per_owner` allows one unpublished pet per owner.
+    // Both restores are guarded so they no-op when the batch never committed.
+    await env.COMMUNITY_DB.batch([
+      env.COMMUNITY_DB.prepare('DELETE FROM pets WHERE id = ?').bind(petId),
+      ...(stalePending?.results ?? []).flatMap((row) => [
+        env.COMMUNITY_DB.prepare(
+          `UPDATE pets
+           SET status = ?, deleted_at = NULL
+           WHERE id = ? AND status = 'deleted' AND deleted_at = ?`,
+        ).bind(row.status, row.id, now),
+        env.COMMUNITY_DB.prepare(
+          `UPDATE moderation_cases
+           SET status = 'open', resolved_at = NULL
+           WHERE pet_id = ? AND status = 'superseded' AND resolved_at = ?`,
+        ).bind(row.id, now),
+      ]),
+      ...(newOwnerToken
+        ? [
+            // The owner was created by this request and its token was never
+            // returned, so nothing can ever reach it again.
+            env.COMMUNITY_DB.prepare('DELETE FROM owners WHERE id = ?').bind(
+              ownerId,
+            ),
+          ]
+        : []),
+    ]);
     console.error(
       JSON.stringify({
         level: 'error',
@@ -569,6 +590,27 @@ export async function handlePetUpload(
       }),
     );
     return jsonError('The pet could not be submitted', 503);
+  }
+
+  // Best-effort, and deliberately outside the block above: the submission is already
+  // durable, so a failed R2 delete must not roll it back. The superseded rows are
+  // `status = 'deleted'`, which the cleanup sweep reaps -- images first -- anyway.
+  if (stalePending?.results.length) {
+    try {
+      await deletePetObjects(
+        env,
+        stalePending.results.map((row) => row.image_key),
+      );
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          message: 'stale_pet_image_cleanup_failed',
+          petId,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
   }
 
   owner ??= {
@@ -1520,28 +1562,38 @@ export async function handleReviewResolution(
 }
 
 export async function cleanupExpiredPets(env: Env): Promise<number> {
+  // Both cutoffs are fixed for the whole sweep so later rounds select against the
+  // same instant as the first one.
   const now = Date.now();
   const pendingCutoff = now - REVIEW_LIFETIME_MS;
-  const expired = await env.COMMUNITY_DB.prepare(
-    `SELECT id, image_key
-     FROM pets
-     WHERE (status = 'approved' AND expires_at <= ?)
-        OR (status IN ('pending', 'review') AND created_at <= ?)
-        OR (status = 'rejected' AND deleted_at <= ?)
-        OR status IN ('deleted', 'expired')
-     LIMIT 500`,
-  )
-    .bind(now, pendingCutoff, pendingCutoff)
-    .all<{id: string; image_key: string}>();
+  let deleted = 0;
+  let capped = true;
 
-  // The image objects go first: the row is the only pointer to its R2 key, so
-  // deleting rows first would strand the objects with no way to find them again.
-  await deletePetObjects(
-    env,
-    expired.results.map((row) => row.image_key),
-  );
-  const ids = expired.results.map((row) => row.id);
-  if (ids.length > 0) {
+  for (let round = 0; round < CLEANUP_MAX_ROUNDS; round += 1) {
+    const expired = await env.COMMUNITY_DB.prepare(
+      `SELECT id, image_key
+       FROM pets
+       WHERE (status = 'approved' AND expires_at <= ?)
+          OR (status IN ('pending', 'review') AND created_at <= ?)
+          OR (status = 'rejected' AND deleted_at <= ?)
+          OR status IN ('deleted', 'expired')
+       LIMIT ?`,
+    )
+      .bind(now, pendingCutoff, pendingCutoff, CLEANUP_BATCH)
+      .all<{id: string; image_key: string}>();
+
+    if (expired.results.length === 0) {
+      capped = false;
+      break;
+    }
+
+    // The image objects go first: the row is the only pointer to its R2 key, so
+    // deleting rows first would strand the objects with no way to find them again.
+    await deletePetObjects(
+      env,
+      expired.results.map((row) => row.image_key),
+    );
+    const ids = expired.results.map((row) => row.id);
     await env.COMMUNITY_DB.batch(
       chunk(ids, D1_PARAM_LIMIT).map((batch) =>
         env.COMMUNITY_DB.prepare(
@@ -1549,12 +1601,31 @@ export async function cleanupExpiredPets(env: Env): Promise<number> {
         ).bind(...batch),
       ),
     );
+    deleted += ids.length;
+
+    if (ids.length < CLEANUP_BATCH) {
+      capped = false;
+      break;
+    }
   }
+
+  if (capped) {
+    // Eligible pets outlasted the sweep ceiling. Harmless once, but if it repeats
+    // the cron needs to run more often than nightly.
+    console.warn(
+      JSON.stringify({
+        level: 'warn',
+        message: 'pet_cleanup_incomplete',
+        deleted,
+      }),
+    );
+  }
+
   // Runs on every sweep, not only when pets expired: owners are also orphaned by
   // rolled-back uploads.
   await env.COMMUNITY_DB.prepare(
     `DELETE FROM owners
      WHERE NOT EXISTS (SELECT 1 FROM pets WHERE pets.owner_id = owners.id)`,
   ).run();
-  return ids.length;
+  return deleted;
 }

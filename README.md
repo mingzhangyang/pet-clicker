@@ -194,11 +194,18 @@ npm run deploy
   D1。因此 `pets.pet_count` 最终一致，最多滞后一个刷新周期；受影响的是随机宠物、
   分享页和 `/api/pets/map` 的展示值，而 `/api/click` 的响应仍是实时值。缓冲量存在
   Durable Object 的持久化存储中，对象被驱逐后由 alarm 唤醒继续写回。
+  写回是 at-least-once：若 alarm 已经写进 D1、但在扣减本地 `pending` 前崩溃，DO 会回滚
+  本地写并重试，那一批 delta 会被重复计入。`pet_count` 是展示用计数器，这个偏差可以接受，
+  换取的是崩溃时绝不丢失点击。
 - **审核下架立即生效。** `approvePet` / `rejectPet` 会调用 Durable Object 的
   `invalidatePet` 清掉缓存，不必等 TTL 过期。
 - **D1 每条语句最多 100 个绑定参数。** 任何按 id 列表批量读写的地方都必须分块，
   参见 `worker/community.ts` 中的 `D1_PARAM_LIMIT`。R2 单次 `delete()` 最多
   1000 个 key，对应 `R2_DELETE_BATCH`。
+- **外键子键必须有非 partial 索引。** D1 默认强制外键，而 SQLite 不会用 partial index
+  执行 `ON DELETE` 动作——少一条索引，每删一行 `pets` 就会全表扫描一次子表。新增指向
+  `pets` 或 `owners` 的外键时，务必在 migration 里补一条普通索引，参见
+  `migrations/0004_fk_and_cleanup_indexes.sql`。
 - **先删 R2 再删 D1 行。** 数据库行是找到 R2 key 的唯一指针，先删行会让对象永远
   无法回收。清理 cron 和 `DELETE /api/my-pet` 都遵循这个顺序。
 - **分享卡片图缓存 5 分钟。** `/api/pets/{id}/share-image` 每次未命中都是一次计费的

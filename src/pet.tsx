@@ -31,6 +31,7 @@ import PetShareButton from './components/PetShareButton';
 import SiteFooter from './components/SiteFooter';
 import useGameProgress from './hooks/useGameProgress';
 import usePetSound from './hooks/usePetSound';
+import usePetTrick from './hooks/usePetTrick';
 import useStoredSound from './hooks/useStoredSound';
 import {
   isCommunityConfig,
@@ -40,6 +41,7 @@ import {
 import {recordProductMetric} from './lib/product-metrics';
 import {LocaleProvider, useI18n} from './lib/i18n';
 import {petFeedbackOrigin} from './lib/pet-feedback';
+import {TRICK_TEXT_KEY} from './lib/pet-tricks';
 import {browserVisitorId} from './lib/visitor';
 import './index.css';
 
@@ -85,6 +87,7 @@ function PetPage() {
   const [message, setMessage] = useState('');
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
+  const {trick, rollTrick} = usePetTrick();
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [floating, setFloating] = useState<
@@ -228,6 +231,7 @@ function PetPage() {
   const handlePet = (event: MouseEvent<HTMLButtonElement>) => {
     if (!pet) return;
     const advancement = advance();
+    const petTrick = rollTrick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
     if (!firstInteractionRecorded.current) {
       firstInteractionRecorded.current = true;
@@ -255,7 +259,7 @@ function PetPage() {
         id: eventId,
         x: origin.x,
         y: origin.y - 30,
-        text: t('game.affectionGain'),
+        text: t(petTrick ? TRICK_TEXT_KEY[petTrick] : 'game.affectionGain'),
       },
     ]);
 
@@ -365,6 +369,7 @@ function PetPage() {
             <button
               type="button"
               onClick={handlePet}
+              data-trick={trick ?? undefined}
               className="pet-button mx-auto mt-6 block h-56 w-56 overflow-hidden rounded-full border-4 border-avatar-ring bg-surface shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-focus sm:h-72 sm:w-72"
               aria-label={t('game.petNamed', {name: pet.nickname})}
             >

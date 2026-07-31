@@ -401,6 +401,108 @@ a:focus-visible {
   transform: scale(0.94) rotate(-2deg);
 }
 
+/* Surprise animations, played by adding data-trick for the duration listed in
+   src/lib/pet-tricks.ts. A running animation outranks the :hover and :active
+   transforms above, so the trick stays clean even with the pointer resting on
+   the pet, and hover feel returns the moment it ends. */
+.pet-button[data-trick] {
+  animation-fill-mode: none;
+  animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.pet-button[data-trick='hop'] {
+  animation-duration: 600ms;
+  animation-name: pet-trick-hop;
+}
+
+.pet-button[data-trick='flip'] {
+  animation-duration: 850ms;
+  animation-name: pet-trick-flip;
+}
+
+.pet-button[data-trick='spin'] {
+  animation-duration: 750ms;
+  animation-name: pet-trick-spin;
+}
+
+.pet-button[data-trick='dash'] {
+  animation-duration: 1000ms;
+  animation-name: pet-trick-dash;
+}
+
+@keyframes pet-trick-hop {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  18% {
+    transform: translateY(0) scale(1.08, 0.9);
+  }
+  50% {
+    transform: translateY(-28%) scale(0.94, 1.08);
+  }
+  78% {
+    transform: translateY(0) scale(1.06, 0.94);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes pet-trick-flip {
+  0% {
+    transform: translateY(0) scale(1, 1) rotate(0deg);
+  }
+  15% {
+    transform: translateY(4%) scale(1.06, 0.92) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-34%) scale(1, 1) rotate(200deg);
+  }
+  85% {
+    transform: translateY(0) scale(1.04, 0.96) rotate(340deg);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1) rotate(360deg);
+  }
+}
+
+@keyframes pet-trick-spin {
+  0% {
+    transform: perspective(600px) rotateY(0deg) scale(1);
+  }
+  50% {
+    transform: perspective(600px) rotateY(180deg) scale(0.95);
+  }
+  100% {
+    transform: perspective(600px) rotateY(360deg) scale(1);
+  }
+}
+
+/* The dash travels in viewport-aware pixels rather than a percentage of the
+   pet: a fixed percentage would fling a 208px pet clean off a 360px screen,
+   where the page's overflow clipping just makes it vanish. */
+@keyframes pet-trick-dash {
+  0% {
+    transform: translateX(0) rotate(0deg) scale(1);
+  }
+  14% {
+    transform: translateX(6%) rotate(5deg) scale(0.97);
+  }
+  42% {
+    transform: translateX(clamp(-140px, -18vw, -70px)) rotate(-11deg)
+      scale(0.9);
+  }
+  56% {
+    transform: translateX(clamp(-140px, -18vw, -70px)) rotate(-7deg) scale(0.9);
+  }
+  84% {
+    transform: translateX(7%) rotate(6deg) scale(1.03);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg) scale(1);
+  }
+}
+
 .footer-link {
   align-items: center;
   border-radius: 0.375rem;

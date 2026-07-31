@@ -41,6 +41,7 @@ import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
 import useGameProgress from './hooks/useGameProgress';
 import usePetSound from './hooks/usePetSound';
+import usePetTrick from './hooks/usePetTrick';
 import useStoredSound from './hooks/useStoredSound';
 import {
   isPetSummary,
@@ -48,6 +49,7 @@ import {
   isRecord,
 } from './lib/pet-guards';
 import {recordProductMetric} from './lib/product-metrics';
+import {TRICK_TEXT_KEY} from './lib/pet-tricks';
 import {
   useI18n,
   type TranslationKey,
@@ -211,6 +213,7 @@ export default function App() {
   >([]);
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
+  const {trick, rollTrick} = usePetTrick();
   const {t, formatNumber, formatDate, locale} = useI18n();
   const [config, setConfig] = useState<CommunityConfig | null>(null);
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
@@ -680,6 +683,7 @@ export default function App() {
 
   const handlePet = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const advancement = advance();
+    const petTrick = rollTrick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
     if (!firstInteractionRecordedRef.current) {
       firstInteractionRecordedRef.current = true;
@@ -709,7 +713,7 @@ export default function App() {
         id: eventId,
         x: origin.x - 20 + Math.random() * 40,
         y: origin.y - 40,
-        text: t('game.affectionGain'),
+        text: t(petTrick ? TRICK_TEXT_KEY[petTrick] : 'game.affectionGain'),
       },
     ]);
     const publicEventLocation = clickablePetId ? visiblePet?.location : null;
@@ -889,6 +893,7 @@ export default function App() {
             <button
               type="button"
               onClick={handlePet}
+              data-trick={trick ?? undefined}
               className="pet-button relative z-10 flex h-52 w-52 cursor-pointer select-none items-center justify-center overflow-hidden rounded-full border-4 border-avatar-ring bg-surface-muted text-[145px] leading-none drop-shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-focus sm:h-64 sm:w-64 sm:text-[160px]"
               aria-label={
                 visiblePet

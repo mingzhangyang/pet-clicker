@@ -14,7 +14,6 @@ import {
   PawPrint,
   RefreshCw,
   ShieldCheck,
-  Globe2,
 } from 'lucide-react';
 import type {
   ClickResponse,
@@ -23,6 +22,7 @@ import type {
   ClickEvent,
   InitialStateEvent,
 } from '../shared/types';
+import AffectionCounter from './components/AffectionCounter';
 import Brand from './components/Brand';
 import GameProgress from './components/GameProgress';
 import SettingsMenu from './components/SettingsMenu';
@@ -301,13 +301,7 @@ function PetPage() {
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3">
           <Brand compact />
           <div className="flex items-center gap-1.5">
-            <div
-              className="hidden items-center gap-2 rounded-full border border-hairline bg-surface-muted px-3 py-2 text-xs font-bold text-ink-body sm:flex"
-              aria-label={`${t('game.globalAffection')}: ${formatNumber(globalClicks)}`}
-            >
-              <Globe2 className="h-4 w-4 text-info" aria-hidden="true" />
-              {formatNumber(globalClicks)}
-            </div>
+            <AffectionCounter count={globalClicks} />
             <SettingsMenu
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled((enabled) => !enabled)}

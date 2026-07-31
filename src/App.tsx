@@ -10,7 +10,6 @@ import {
 } from 'react';
 import {
   Flag,
-  Globe2,
   ImagePlus,
   MapPin,
   PawPrint,
@@ -30,6 +29,7 @@ import type {
   StreamData,
 } from '../shared/types';
 import type {PetImpressionSource} from '../shared/product-analytics';
+import AffectionCounter from './components/AffectionCounter';
 import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
 import GameProgress from './components/GameProgress';
@@ -801,31 +801,28 @@ export default function App() {
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
             />
-            <div className="flex min-w-[4.5rem] flex-col items-end">
-              <span className="flex items-center gap-1 text-[0.65rem] font-bold uppercase tracking-wider text-ink-muted">
-                <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">{t('game.globalAffection')}</span>
-            </span>
-              <span
-                className="bg-gradient-to-r from-counter-start to-counter-end bg-clip-text text-2xl font-black text-transparent tabular-nums"
-                aria-label={`${t('game.globalAffection')}: ${formatNumber(globalClicks)}`}
-              >
-                {formatNumber(globalClicks)}
-            </span>
-            </div>
+            <AffectionCounter count={globalClicks} />
           </div>
         </div>
       </header>
 
       <main className="relative z-10 flex flex-1 flex-col items-center gap-7 px-6 py-8 sm:gap-9 sm:py-12">
-        <section className="mx-auto w-full max-w-2xl text-center" aria-labelledby="game-title">
+        {/* Wide enough for the title to hold one line in any of the fonts the
+            stack can land on -- Segoe UI needs about 680px where the Linux
+            fallback needs 644 -- rather than only in the one CI happens to
+            use. The middle size matters for the same reason: between sm and
+            lg no container width can fit 48px type. */}
+        <section className="mx-auto w-full max-w-4xl text-center" aria-labelledby="game-title">
           <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-info">
             {t('game.eyebrow')}
           </p>
-          <h1 id="game-title" className="text-3xl font-black tracking-tight text-ink sm:text-5xl">
+          <h1
+            id="game-title"
+            className="text-3xl font-black tracking-tight text-ink sm:text-4xl lg:text-5xl"
+          >
             {t('game.title')}
           </h1>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-ink-muted sm:text-lg sm:leading-7">
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-ink-muted sm:text-lg sm:leading-7">
             {t('game.description')}{' '}
             <span className="text-ink-body">{t('game.noAccount')}</span>
           </p>
@@ -845,7 +842,7 @@ export default function App() {
             </div>
           ))}
 
-        <section className="flex w-full max-w-lg flex-col items-center gap-5">
+        <section className="flex w-full max-w-xl flex-col items-center gap-5">
           <div className="group relative">
             <button
               type="button"
@@ -997,7 +994,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex max-w-md items-start gap-2 text-left text-xs leading-5 text-ink-muted">
+          <div className="flex max-w-lg items-start gap-2 text-left text-xs leading-5 text-ink-muted">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
             <span>
               {t('game.trust')} {t('game.ownerKey')}

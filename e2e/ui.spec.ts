@@ -602,6 +602,66 @@ test('home page has no serious or critical axe violations', async ({page}) => {
   expect(await blockingAxeViolations(page)).toEqual([]);
 });
 
+// One client rect per line box, so this counts the rendered lines rather than
+// inferring them from a height.
+async function renderedLineCount(page: Page, selector: string) {
+  return page.evaluate((target) => {
+    const element = document.querySelector(target);
+    if (!element) return -1;
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  }, selector);
+}
+
+test('the headline holds one line on a desktop viewport', async ({page}) => {
+  // Guards against the container narrowing again. It cannot reproduce the
+  // original report: that browser renders Segoe UI, which is wider than the
+  // font this runner falls back to, and is why the title wrapped there while
+  // fitting in these captures. The real protection is the container's headroom.
+  test.skip(
+    (page.viewportSize()?.width ?? 0) < 1024,
+    'The single-line title is a desktop layout promise.',
+  );
+  await page.goto('/');
+  await expect(page.getByRole('heading', {level: 1})).toBeVisible();
+  expect(await renderedLineCount(page, 'h1#game-title')).toBe(1);
+});
+
+test('both headers name the global counter for assistive technology', async ({
+  page,
+}) => {
+  const petId = '11111111-2222-4333-8444-555555555555';
+  // Attached rather than visible: the name is carried by screen-reader-only
+  // text, which is deliberately clipped out of sight.
+  const counterName = /Affection sent: \d/;
+  await page.goto('/');
+  await expect(
+    page.locator('header').getByText(counterName),
+  ).toBeAttached();
+
+  await page.route(`**/api/pets/${petId}`, (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: petId,
+          nickname: 'Mochi',
+          bio: '',
+          imageUrl: `/api/pets/${petId}/image`,
+          petCount: 1,
+          expiresAt: null,
+          location: null,
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/pets/${petId}/image`, (route) =>
+    route.fulfill({contentType: 'image/png', body: PIXEL_PNG}),
+  );
+  await page.goto(`/pet/${petId}/`);
+  await expect(page.locator('header').getByText(counterName)).toBeAttached();
+});
+
 test('the settings menu opens, closes on Escape, and returns focus', async ({
   page,
 }) => {

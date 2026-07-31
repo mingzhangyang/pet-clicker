@@ -48,7 +48,11 @@ import {
   isRecord,
 } from './lib/pet-guards';
 import {recordProductMetric} from './lib/product-metrics';
-import {useI18n, type TranslationKey} from './lib/i18n';
+import {
+  useI18n,
+  type TranslationKey,
+  type TranslationParams,
+} from './lib/i18n';
 import {
   hasUnseenModeration,
   readSeenModeration,
@@ -165,6 +169,38 @@ function statusCopy(
   }
 }
 
+// The status line outlives the moment it was set: a visitor can read it, then
+// switch languages. Keeping the translation keys instead of the finished
+// sentence lets the message follow the interface. Only text that comes from the
+// server -- a moderator's note -- is stored as-is, because there is no key for
+// it.
+type CommunityMessage =
+  | {kind: 'keys'; keys: TranslationKey[]; params?: TranslationParams}
+  | {kind: 'text'; text: string}
+  | {kind: 'petStatus'; pet: OwnedPet};
+
+function keyMessage(
+  keys: TranslationKey | TranslationKey[],
+  params?: TranslationParams,
+): CommunityMessage {
+  return {kind: 'keys', keys: Array.isArray(keys) ? keys : [keys], params};
+}
+
+function communityMessageText(
+  message: CommunityMessage,
+  t: (key: TranslationKey, params?: TranslationParams) => string,
+  formatDate: (value: string | number | Date) => string,
+): string {
+  switch (message.kind) {
+    case 'keys':
+      return message.keys.map((key) => t(key, message.params)).join(' ');
+    case 'text':
+      return message.text;
+    case 'petStatus':
+      return statusCopy(message.pet, t, formatDate);
+  }
+}
+
 export default function App() {
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
@@ -176,8 +212,6 @@ export default function App() {
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
   const {t, formatNumber, formatDate, locale} = useI18n();
-  const tRef = useRef(t);
-  tRef.current = t;
   const [config, setConfig] = useState<CommunityConfig | null>(null);
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
   const [ownedPet, setOwnedPet] = useState<OwnedPet | null>(null);
@@ -193,7 +227,8 @@ export default function App() {
   const [showOwnedPet, setShowOwnedPet] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [reportPet, setReportPet] = useState<PetSummary | null>(null);
-  const [communityMessage, setCommunityMessage] = useState<string | null>(null);
+  const [communityMessage, setCommunityMessage] =
+    useState<CommunityMessage | null>(null);
   const [loadingPet, setLoadingPet] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletingPet, setDeletingPet] = useState(false);
@@ -240,8 +275,8 @@ export default function App() {
         setPublicPet(null);
         setCommunityMessage(
           locationId
-            ? tRef.current('game.noPetsAtLocation')
-            : `${tRef.current('game.noPets')} ${tRef.current('game.beFirst')}`,
+            ? keyMessage('game.noPetsAtLocation')
+            : keyMessage(['game.noPets', 'game.beFirst']),
         );
         if (!locationId && !emptyStateRecordedRef.current) {
           emptyStateRecordedRef.current = true;
@@ -251,16 +286,15 @@ export default function App() {
       }
       const data: unknown = await response.json();
       if (!response.ok || !isRecord(data) || !isPetSummary(data.pet)) {
-        throw new Error(tRef.current('game.loadFailed'));
+        throw new Error(`Community pet request failed with status ${response.status}`);
       }
       setPublicPet(data.pet);
       setPublicPetSource(source);
       setPublicPetImpressionKey(crypto.randomUUID());
       setShowOwnedPet(false);
     } catch (error) {
-      setCommunityMessage(
-        error instanceof Error ? error.message : tRef.current('game.loadFailed'),
-      );
+      setCommunityMessage(keyMessage('game.loadFailed'));
+      console.error('Failed to load a community pet', error);
     } finally {
       setLoadingPet(false);
     }
@@ -347,7 +381,7 @@ export default function App() {
       }
       const data: unknown = await response.json();
       if (!response.ok || !isRecord(data) || !isOwnedPet(data.pet)) {
-        throw new Error(tRef.current('game.ownerLoadFailed'));
+        throw new Error(`Owned pet request failed with status ${response.status}`);
       }
       setOwnedPet(data.pet);
       if (data.pet.status === 'rejected' || data.pet.status === 'expired') {
@@ -385,10 +419,12 @@ export default function App() {
       setSeenModeration({petId: ownedPet.id, status: ownedPet.status});
       setCommunityMessage(
         ownedPet.status === 'approved'
-          ? t('notice.approvedToast')
+          ? keyMessage('notice.approvedToast')
           : ownedPet.status === 'rejected'
-            ? ownedPet.moderationMessage || t('notice.rejectedToast')
-            : statusCopy(ownedPet, t, formatDate),
+            ? ownedPet.moderationMessage
+              ? {kind: 'text', text: ownedPet.moderationMessage}
+              : keyMessage('notice.rejectedToast')
+            : {kind: 'petStatus', pet: ownedPet},
       );
     }
   };
@@ -425,7 +461,7 @@ export default function App() {
           if (nextConfig.communityEnabled) {
             void loadRandomPet();
           } else {
-            setCommunityMessage(tRef.current('game.communityUnavailable'));
+            setCommunityMessage(keyMessage('game.communityUnavailable'));
           }
         }
       })
@@ -436,7 +472,7 @@ export default function App() {
             petLocationsEnabled: false,
             turnstileSiteKey: '',
           });
-          setCommunityMessage(tRef.current('game.communityUnavailable'));
+          setCommunityMessage(keyMessage('game.communityUnavailable'));
         }
       });
     return () => {
@@ -485,11 +521,8 @@ export default function App() {
         await loadOwnedPet(ownerToken);
       } catch (error) {
         if (!disposed) {
-          setCommunityMessage(
-            error instanceof Error
-              ? error.message
-              : tRef.current('game.ownerLoadFailed'),
-          );
+          setCommunityMessage(keyMessage('game.ownerLoadFailed'));
+          console.error('Failed to refresh the owned pet', error);
         }
       }
       schedule();
@@ -729,10 +762,10 @@ export default function App() {
       })
       .catch((error) => {
         if (error instanceof Error && error.message.includes('status 429')) {
-          setCommunityMessage(t('game.rateLimited'));
+          setCommunityMessage(keyMessage('game.rateLimited'));
           return;
         }
-        setCommunityMessage(t('game.syncFailed'));
+        setCommunityMessage(keyMessage('game.syncFailed'));
         console.error('Failed to sync click', error);
       });
   };
@@ -751,13 +784,11 @@ export default function App() {
     setOwnedPet(response.pet);
     setShowOwnedPet(true);
     setCommunityMessage(
-      ownerKeySaved
-        ? t('game.submitted')
-        : t('game.submittedNoKey'),
+      keyMessage(ownerKeySaved ? 'game.submitted' : 'game.submittedNoKey'),
     );
     if (token) {
       void loadOwnedPet(token).catch(() => {
-        setCommunityMessage(t('game.statusRefreshFailed'));
+        setCommunityMessage(keyMessage('game.statusRefreshFailed'));
       });
     }
   };
@@ -774,12 +805,12 @@ export default function App() {
         headers: {Authorization: `Bearer ${ownerToken}`},
       });
     } catch {
-      setCommunityMessage(t('game.deleteFailed'));
+      setCommunityMessage(keyMessage('game.deleteFailed'));
       setDeletingPet(false);
       return;
     }
     if (!response.ok && response.status !== 204) {
-      setCommunityMessage(t('game.deleteFailed'));
+      setCommunityMessage(keyMessage('game.deleteFailed'));
       setDeletingPet(false);
       return;
     }
@@ -790,7 +821,7 @@ export default function App() {
     setShowOwnedPet(false);
     setDeleteConfirmOpen(false);
     setDeletingPet(false);
-    setCommunityMessage(t('game.deleted'));
+    setCommunityMessage(keyMessage('game.deleted'));
   };
 
   return (
@@ -1016,7 +1047,8 @@ export default function App() {
             role="status"
             aria-live="polite"
           >
-            {communityMessage}
+            {communityMessage &&
+              communityMessageText(communityMessage, t, formatDate)}
           </p>
           <p className="sr-only" role="status" aria-live="polite">
             {levelAnnouncement}
@@ -1037,7 +1069,7 @@ export default function App() {
             selectedLocationId={visiblePet?.location?.id}
             onSelectLocation={(location) => {
               setCommunityMessage(
-                t('game.findingLocation', {location: location.label}),
+                keyMessage('game.findingLocation', {location: location.label}),
               );
               void loadRandomPet(undefined, location.id, 'map_location');
             }}

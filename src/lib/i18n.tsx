@@ -389,7 +389,7 @@ const zh: Record<keyof typeof en, string> = {
 };
 
 export type TranslationKey = keyof typeof en;
-type TranslationParams = Record<string, string | number>;
+export type TranslationParams = Record<string, string | number>;
 
 interface LocaleContextValue {
   locale: Locale;

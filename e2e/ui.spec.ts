@@ -95,6 +95,12 @@ test('empty state prioritizes publishing and supports bilingual UI', async ({
   await expect(page.getByRole('heading', {level: 1})).toHaveText(
     '摸摸它，让今天更开心。',
   );
+  // The empty-state notice was written before the switch, so it proves the
+  // status line follows the language instead of keeping the sentence it was
+  // first given.
+  await expect(
+    page.getByText('社区里还没有公开宠物。 来发布第一只吧。'),
+  ).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');

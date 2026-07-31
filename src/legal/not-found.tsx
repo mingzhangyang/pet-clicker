@@ -23,7 +23,9 @@ function NotFound() {
       </header>
       <main className="flex flex-1 items-center justify-center px-6 py-20 text-center">
         <div>
-          <p className="text-sm font-bold uppercase tracking-[0.2em] text-accent-icon">
+          {/* See LegalLayout: the same eyebrow on the same canvas, so the same
+              darker pink. */}
+          <p className="text-sm font-bold uppercase tracking-[0.2em] text-accent-ink">
             {t('notFound.eyebrow')}
           </p>
           <h1 className="mt-4 text-5xl font-black tracking-tight text-ink sm:text-6xl">

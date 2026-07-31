@@ -39,9 +39,16 @@ export default function LegalLayout({
         </div>
       </header>
       <main className="flex-1 px-6 py-14 sm:py-20">
-        <article className="legal-document mx-auto w-full max-w-3xl">
+        <div className="mx-auto w-full max-w-3xl">
+          {/* Outside the article on purpose: `.legal-document p` is unlayered,
+              so it beats every utility a paragraph inside carries. While this
+              header lived in there, the eyebrow's colour and the updated line's
+              size were silently discarded. */}
           <header className="mb-12 border-b border-hairline pb-10">
-            <p className="mb-3 text-sm font-bold uppercase tracking-[0.18em] text-accent-icon">
+            {/* `accent-ink`, not `accent-icon`: the lighter pink is 4.39:1 on
+                the light canvas, which is under AA for this text. It stays fine
+                for the icons it is named after. */}
+            <p className="mb-3 text-sm font-bold uppercase tracking-[0.18em] text-accent-ink">
               {eyebrow}
             </p>
             <h1 className="text-4xl font-black tracking-tight text-ink sm:text-5xl">
@@ -54,8 +61,8 @@ export default function LegalLayout({
               {t('legal.updated')}
             </p>
           </header>
-          {children}
-        </article>
+          <article className="legal-document">{children}</article>
+        </div>
       </main>
       <SiteFooter />
     </div>

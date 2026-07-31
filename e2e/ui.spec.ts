@@ -661,6 +661,26 @@ test('home page has no serious or critical axe violations', async ({page}) => {
   expect(await blockingAxeViolations(page)).toEqual([]);
 });
 
+// The pages nobody plays on but everybody can reach. They were unchecked long
+// enough for their shared eyebrow to sit at 4.39:1 on the light canvas, so both
+// schemes are checked: the palette flips per scheme, and only one side of it
+// was ever wrong.
+test('the standing pages have no serious or critical axe violations', async ({
+  page,
+}) => {
+  test.slow();
+  for (const path of ['/privacy/', '/terms/', '/about/', '/404.html']) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({colorScheme});
+      await page.goto(path);
+      await expect(page.getByRole('heading', {level: 1})).toBeVisible();
+      expect(
+        await blockingAxeViolations(page),
+        `${path} in ${colorScheme} mode`,
+      ).toEqual([]);
+    }
+  }
+});
 
 // One client rect per line box, so this counts the rendered lines rather than
 // inferring them from a height.

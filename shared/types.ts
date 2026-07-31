@@ -18,7 +18,23 @@ export interface InitialStateEvent {
   globalClicks: number;
 }
 
-export type StreamData = ClickEvent | InitialStateEvent;
+/**
+ * Sent when a pet becomes public, so an owner who happens to be connected sees
+ * the result without waiting for the next poll.
+ *
+ * Broadcast to every socket and matched against the owner's own pet id in the
+ * browser. The pet is public from this moment, so its id is not a secret, and
+ * keeping the match client-side means the server never learns which visitor
+ * owns which pet. Rejections are deliberately not sent here: a rejected pet is
+ * never public, so broadcasting its id would disclose something otherwise
+ * unobservable.
+ */
+export interface PetPublishedEvent {
+  type: 'pet-published';
+  petId: string;
+}
+
+export type StreamData = ClickEvent | InitialStateEvent | PetPublishedEvent;
 
 export interface ClickResponse {
   success: true;

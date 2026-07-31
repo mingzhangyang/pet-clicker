@@ -27,6 +27,7 @@ import type {
   PetMapLocation,
   PetMapResponse,
   PetSummary,
+  PetStatus,
   PetUploadResponse,
   StreamData,
 } from '../shared/types';
@@ -35,6 +36,7 @@ import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
 import GameProgress from './components/GameProgress';
 import LanguageToggle from './components/LanguageToggle';
+import ModerationBell from './components/ModerationBell';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import PetUploadDialog from './components/PetUploadDialog';
@@ -49,10 +51,18 @@ import {
 } from './lib/pet-guards';
 import {recordProductMetric} from './lib/product-metrics';
 import {useI18n, type TranslationKey} from './lib/i18n';
+import {
+  hasUnseenModeration,
+  readSeenModeration,
+  writeSeenModeration,
+} from './lib/moderation-notice';
+import {petFeedbackOrigin} from './lib/pet-feedback';
 import {browserVisitorId} from './lib/visitor';
 import type {MapEvent} from './types';
 
 const OWNER_TOKEN_KEY = 'pet-clicker-owner-token';
+const OWNED_PET_POLL_MIN_MS = 10_000;
+const OWNED_PET_POLL_MAX_MS = 5 * 60_000;
 const WorldMap = lazy(() => import('./components/Map'));
 
 function storedOwnerToken(): string | null {
@@ -71,9 +81,17 @@ function forgetOwnerToken(): void {
   }
 }
 
+// Validated per type rather than up front: only the counter events carry
+// `globalClicks`, so requiring it everywhere would force a meaningless value
+// onto events that have nothing to do with the counter.
 function isStreamData(value: unknown): value is StreamData {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.type === 'pet-published') {
+    return typeof value.petId === 'string' && value.petId.length > 0;
+  }
   if (
-    !isRecord(value) ||
     typeof value.globalClicks !== 'number' ||
     !Number.isFinite(value.globalClicks)
   ) {
@@ -166,6 +184,12 @@ export default function App() {
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
   const [ownedPet, setOwnedPet] = useState<OwnedPet | null>(null);
   const [ownerToken, setOwnerToken] = useState<string | null>(storedOwnerToken);
+  const [seenModeration, setSeenModeration] = useState(readSeenModeration);
+  // Reached from the WebSocket effect, which stays mounted for the page's life
+  // and so cannot close over the current pet.
+  const petPublishedRef = useRef<(petId: string) => void>(() => {});
+  const awaitingReviewRef = useRef<PetStatus | null>(null);
+  awaitingReviewRef.current = ownedPet?.status ?? null;
   const [visitorId] = useState(browserVisitorId);
   const [ownedImageUrl, setOwnedImageUrl] = useState<string | null>(null);
   const [showOwnedPet, setShowOwnedPet] = useState(false);
@@ -344,6 +368,33 @@ export default function App() {
     [setOwnedImage],
   );
 
+  // The broadcast carries only an id. The status and expiry still come from
+  // `/api/my-pet`, so there is one source of truth whether the news arrived over
+  // the socket, from a poll, or from a fresh visit.
+  petPublishedRef.current = (petId: string) => {
+    if (!ownerToken || ownedPet?.id !== petId) {
+      return;
+    }
+    void loadOwnedPet(ownerToken).catch(() => undefined);
+  };
+
+  const unreadModeration = hasUnseenModeration(ownedPet, seenModeration);
+
+  const openModerationNotice = () => {
+    setShowOwnedPet(true);
+    if (ownedPet) {
+      writeSeenModeration(ownedPet);
+      setSeenModeration({petId: ownedPet.id, status: ownedPet.status});
+      setCommunityMessage(
+        ownedPet.status === 'approved'
+          ? t('notice.approvedToast')
+          : ownedPet.status === 'rejected'
+            ? ownedPet.moderationMessage || t('notice.rejectedToast')
+            : statusCopy(ownedPet, t, formatDate),
+      );
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (ownedImageUrlRef.current) {
@@ -404,12 +455,33 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, [config?.petLocationsEnabled, loadMapLocations]);
 
+  // A human reviewer answers in hours, not seconds, so this backs off instead of
+  // asking every 12s forever, and goes silent entirely while the tab is hidden.
+  // Reading the status from a ref keeps the socket-independent schedule from
+  // being torn down and restarted -- with an extra immediate fetch each time --
+  // on every status change.
   useEffect(() => {
     if (!ownerToken || !config?.communityEnabled) {
       return;
     }
     let disposed = false;
     let timer: number | undefined;
+    let delay = OWNED_PET_POLL_MIN_MS;
+
+    const stillWaiting = () =>
+      awaitingReviewRef.current === 'pending' ||
+      awaitingReviewRef.current === 'review';
+
+    const schedule = () => {
+      if (disposed || document.hidden || !stillWaiting()) {
+        return;
+      }
+      timer = window.setTimeout(() => {
+        void refresh();
+      }, delay);
+      delay = Math.min(delay * 2, OWNED_PET_POLL_MAX_MS);
+    };
+
     const refresh = async () => {
       try {
         await loadOwnedPet(ownerToken);
@@ -422,18 +494,33 @@ export default function App() {
           );
         }
       }
-      if (!disposed && (ownedPet?.status === 'pending' || ownedPet?.status === 'review')) {
-        timer = window.setTimeout(refresh, 12_000);
-      }
+      schedule();
     };
+
+    const onVisibility = () => {
+      if (document.hidden || disposed) {
+        return;
+      }
+      // Coming back is the moment an answer is most likely to be waiting, so
+      // check at once and start the backoff over.
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+      delay = OWNED_PET_POLL_MIN_MS;
+      void refresh();
+    };
+
     void refresh();
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', onVisibility);
       if (timer !== undefined) {
         window.clearTimeout(timer);
       }
     };
-  }, [config?.communityEnabled, loadOwnedPet, ownerToken, ownedPet?.status]);
+  }, [config?.communityEnabled, loadOwnedPet, ownerToken]);
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -455,6 +542,10 @@ export default function App() {
           return;
         }
         if (!isStreamData(parsed)) {
+          return;
+        }
+        if (parsed.type === 'pet-published') {
+          petPublishedRef.current(parsed.petId);
           return;
         }
         setGlobalClicks((current) => Math.max(current, parsed.globalClicks));
@@ -518,6 +609,11 @@ export default function App() {
 
   const visiblePet = showOwnedPet ? ownedPet : publicPet;
   const visibleImage = showOwnedPet ? ownedImageUrl : publicPet?.imageUrl ?? null;
+  const [imageReady, setImageReady] = useState(false);
+
+  useEffect(() => {
+    setImageReady(false);
+  }, [visibleImage]);
   const clickablePetId = showOwnedPet
     ? ownedPet?.status === 'approved'
       ? ownedPet.id
@@ -571,12 +667,13 @@ export default function App() {
       }
     }
     const eventId = crypto.randomUUID();
+    const origin = petFeedbackOrigin(event);
     setFloatingTexts((current) => [
       ...current,
       {
         id: eventId,
-        x: event.clientX - 20 + Math.random() * 40,
-        y: event.clientY - 40,
+        x: origin.x - 20 + Math.random() * 40,
+        y: origin.y - 40,
         text: t('game.affectionGain'),
       },
     ]);
@@ -696,6 +793,12 @@ export default function App() {
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
           <Brand compact />
           <div className="flex items-center gap-1.5 sm:gap-3">
+            {ownerToken && (
+              <ModerationBell
+                unread={unreadModeration}
+                onOpen={openModerationNotice}
+              />
+            )}
             <LanguageToggle />
           <button
             type="button"
@@ -763,23 +866,39 @@ export default function App() {
               }
             >
               {visibleImage ? (
-                <img
-                  src={visibleImage}
-                  alt={
-                    visiblePet
-                      ? t('game.imageAlt', {name: visiblePet.nickname})
-                      : ''
-                  }
-                  className="h-full w-full object-cover"
-                  draggable={false}
-                  decoding="async"
-                  fetchPriority="high"
-                  onLoad={recordVisiblePetImpression}
-                />
+                <>
+                  {/* Held under the photo until it decodes, so swapping pets
+                      fades in rather than flashing an empty circle. */}
+                  {!imageReady && (
+                    <span
+                      className="absolute inset-0 animate-pulse bg-slate-800"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <img
+                    src={visibleImage}
+                    alt={
+                      visiblePet
+                        ? t('game.imageAlt', {name: visiblePet.nickname})
+                        : ''
+                    }
+                    className={`relative h-full w-full object-cover transition-opacity duration-200 ${
+                      imageReady ? 'opacity-100' : 'opacity-0'
+                    }`}
+                    draggable={false}
+                    decoding="async"
+                    fetchPriority="high"
+                    onLoad={() => {
+                      setImageReady(true);
+                      recordVisiblePetImpression();
+                    }}
+                    // Settle on failure too, so a broken image cannot leave the
+                    // placeholder pulsing forever.
+                    onError={() => setImageReady(true)}
+                  />
+                </>
               ) : (
-                <span aria-hidden="true" style={{fontSize: '9rem', lineHeight: 1}}>
-                  🐱
-                </span>
+                <span aria-hidden="true">🐱</span>
               )}
             </button>
             <div className="absolute inset-0 z-0 rounded-full bg-pink-500/20 blur-[100px] transition-colors duration-500 group-hover:bg-pink-500/30" />
@@ -790,10 +909,16 @@ export default function App() {
           {visiblePet && (
             <div className="w-full rounded-2xl border border-white/10 bg-slate-900/70 p-5 text-center">
               <div className="flex items-center justify-center gap-2">
-                <PawPrint className="h-5 w-5 text-pink-400" />
-                <h2 className="text-2xl font-black">{visiblePet.nickname}</h2>
+                <PawPrint className="h-5 w-5 shrink-0 text-pink-400" />
+                <h2 className="min-w-0 break-words text-2xl font-black">
+                  {visiblePet.nickname}
+                </h2>
               </div>
-              {visiblePet.bio && <p className="mt-2 text-sm leading-6 text-slate-300">{visiblePet.bio}</p>}
+              {visiblePet.bio && (
+                <p className="mt-2 break-words text-sm leading-6 text-slate-300">
+                  {visiblePet.bio}
+                </p>
+              )}
               {visiblePet.location && (
                 <p className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-400/10 px-3 py-1.5 text-xs font-bold text-sky-100">
                   <MapPin className="h-3.5 w-3.5" />

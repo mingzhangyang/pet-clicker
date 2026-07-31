@@ -982,6 +982,28 @@ async function invalidateClickCache(petId: string, env: Env): Promise<void> {
   }
 }
 
+/**
+ * Tells connected clients that a pet went public. Never blocks moderation: the
+ * owner still finds out from `/api/my-pet` on their next poll or visit, which
+ * is the path that has to work anyway once the tab has been closed.
+ */
+async function announcePetPublished(petId: string, env: Env): Promise<void> {
+  try {
+    await env.PET_CLICKER.getByName(GLOBAL_OBJECT_NAME).notifyPetPublished(
+      petId,
+    );
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'pet_published_notify_failed',
+        petId,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -1178,6 +1200,7 @@ async function approvePet(
     env,
     oldPets.results.map((row) => row.image_key),
   );
+  await announcePetPublished(pet.id, env);
   recordProductEvent(env, 'pet_published', {petId: pet.id});
 }
 

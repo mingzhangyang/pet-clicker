@@ -22,7 +22,8 @@ import type {
   ClickResponse,
   CommunityConfig,
   PetSummary,
-  StreamData,
+  ClickEvent,
+  InitialStateEvent,
 } from '../shared/types';
 import Brand from './components/Brand';
 import GameProgress from './components/GameProgress';
@@ -40,6 +41,7 @@ import {
 } from './lib/pet-guards';
 import {recordProductMetric} from './lib/product-metrics';
 import {LocaleProvider, useI18n} from './lib/i18n';
+import {petFeedbackOrigin} from './lib/pet-feedback';
 import {browserVisitorId} from './lib/visitor';
 import './index.css';
 
@@ -59,7 +61,13 @@ function isClickResponse(value: unknown): value is ClickResponse {
   );
 }
 
-function isStreamData(value: unknown): value is StreamData {
+/**
+ * The share page only tracks the global counter, so this deliberately narrows
+ * to the counter-bearing events and ignores the rest of the stream.
+ */
+function isCounterEvent(
+  value: unknown,
+): value is ClickEvent | InitialStateEvent {
   return (
     isRecord(value) &&
     typeof value.globalClicks === 'number' &&
@@ -160,7 +168,7 @@ function PetPage() {
       socket.addEventListener('message', (event) => {
         try {
           const data: unknown = JSON.parse(String(event.data));
-          if (isStreamData(data)) {
+          if (isCounterEvent(data)) {
             setGlobalClicks((current) => Math.max(current, data.globalClicks));
           }
         } catch {
@@ -238,12 +246,13 @@ function PetPage() {
       }
     }
     const eventId = crypto.randomUUID();
+    const origin = petFeedbackOrigin(event);
     setFloating((items) => [
       ...items,
       {
         id: eventId,
-        x: event.clientX,
-        y: event.clientY - 30,
+        x: origin.x,
+        y: origin.y - 30,
         text: t('game.affectionGain'),
       },
     ]);
@@ -386,11 +395,13 @@ function PetPage() {
 
             <div className="mt-5 rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl">
               <div className="flex items-center justify-center gap-2">
-                <PawPrint className="h-5 w-5 text-pink-400" />
-                <h1 className="text-3xl font-black text-white">{pet.nickname}</h1>
+                <PawPrint className="h-5 w-5 shrink-0 text-pink-400" />
+                <h1 className="min-w-0 break-words text-3xl font-black text-white">
+                  {pet.nickname}
+                </h1>
               </div>
               {pet.bio && (
-                <p className="mx-auto mt-3 max-w-md leading-7 text-slate-300">
+                <p className="mx-auto mt-3 max-w-md break-words leading-7 text-slate-300">
                   {pet.bio}
                 </p>
               )}

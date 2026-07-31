@@ -115,10 +115,12 @@ function PrivacyPolicy() {
           application logs.
         </p>
         <p>
-          The selected language, sound preference, and local level and
-          affection progress are also stored in local storage. They remain on
-          that browser until you clear browser data and are not included in
-          product analytics.
+          The selected language, sound preference, local level and affection
+          progress, and the last review result you have opened are also stored
+          in local storage. The last item records only your pet&apos;s
+          identifier and its review status, so the browser can show you a new
+          result once without repeating it. They remain on that browser until
+          you clear browser data and are not included in product analytics.
         </p>
 
         <h3>Safety review and reports</h3>

@@ -29,6 +29,39 @@ async function mockHomeApis(page: Page) {
   });
 }
 
+// A one-pixel PNG, so a mocked pet resolves its image without a network round
+// trip. Layout only depends on the frame the image is drawn into.
+const PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+/**
+ * Serves one community pet. Registered after `mockHomeApis`, so it wins over
+ * the 204 empty state that the shared mock installs.
+ */
+async function mockCommunityPet(page: Page, nickname: string, bio = '') {
+  const petId = '11111111-2222-4333-8444-555555555555';
+  await page.route('**/api/pets/random**', (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: petId,
+          nickname,
+          bio,
+          imageUrl: `/api/pets/${petId}/image`,
+          petCount: 7,
+          expiresAt: null,
+          location: null,
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/pets/${petId}/image`, (route) =>
+    route.fulfill({contentType: 'image/png', body: PIXEL_PNG}),
+  );
+}
+
 test.beforeEach(async ({page}) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('pet-clicker-test-cleaned')) {
@@ -67,6 +100,11 @@ test('empty state prioritizes publishing and supports bilingual UI', async ({
 });
 
 test('twenty interactions complete one persistent level', async ({page}) => {
+  // Twenty sequential real clicks are the point of this test -- one level is
+  // exactly twenty interactions -- and each is a full round trip under mobile
+  // emulation. It runs ~20s alone and longer when workers compete, which puts
+  // it over the default budget through no fault of the code under test.
+  test.slow();
   await page.goto('/');
   const petButton = page.getByRole('button', {name: 'Pet the cat'});
   for (let interaction = 0; interaction < 20; interaction += 1) {
@@ -380,6 +418,170 @@ test('a rejected replacement photo clears the one it replaces', async ({
   ).toBeVisible();
   await expect(
     dialog.getByRole('button', {name: /JPEG, PNG, WebP, or GIF/}),
+  ).toBeVisible();
+});
+
+// The server caps a nickname at 30 characters and collapses whitespace, but it
+// accepts an unbroken run of them, so this is a publishable name.
+const LONGEST_UNBROKEN_NICKNAME = 'W'.repeat(30);
+
+// The home page root carries overflow-x-hidden, so an over-wide name is clipped
+// rather than scrolled. Measuring the heading itself catches both shapes of the
+// bug; measuring scrollWidth here would not.
+test('an unbroken 30-character nickname stays inside the viewport', async ({
+  page,
+}) => {
+  await mockCommunityPet(
+    page,
+    LONGEST_UNBROKEN_NICKNAME,
+    'B'.repeat(160),
+  );
+  await page.goto('/');
+  const heading = page.getByRole('heading', {
+    name: LONGEST_UNBROKEN_NICKNAME,
+  });
+  await expect(heading).toBeVisible();
+
+  const box = await heading.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
+});
+
+test('an unbroken 30-character nickname stays readable on the share page', async ({
+  page,
+}) => {
+  const petId = '11111111-2222-4333-8444-555555555555';
+  await page.route(`**/api/pets/${petId}`, (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: petId,
+          nickname: LONGEST_UNBROKEN_NICKNAME,
+          bio: 'B'.repeat(160),
+          imageUrl: `/api/pets/${petId}/image`,
+          petCount: 7,
+          expiresAt: null,
+          location: null,
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/pets/${petId}/image`, (route) =>
+    route.fulfill({contentType: 'image/png', body: PIXEL_PNG}),
+  );
+
+  await page.goto(`/pet/${petId}/`);
+  const heading = page.getByRole('heading', {
+    name: LONGEST_UNBROKEN_NICKNAME,
+  });
+  await expect(heading).toBeVisible();
+
+  const box = await heading.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
+});
+
+test('keyboard petting shows its feedback inside the viewport', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  // The feedback element is removed again after about a second, so its position
+  // is recorded the moment it is inserted. Reading it afterwards would race that
+  // cleanup and turn this into a flaky test under load.
+  await page.evaluate(() => {
+    const store = window as unknown as {__petFeedbackRect?: DOMRect | null};
+    store.__petFeedbackRect = null;
+    new MutationObserver(() => {
+      const element = document.querySelector('.pet-feedback');
+      if (element && !store.__petFeedbackRect) {
+        store.__petFeedbackRect = element.getBoundingClientRect().toJSON();
+      }
+    }).observe(document.body, {childList: true, subtree: true});
+  });
+
+  await page.getByRole('button', {name: 'Pet the cat'}).focus();
+  await page.keyboard.press('Enter');
+
+  const handle = await page.waitForFunction(
+    () =>
+      (window as unknown as {__petFeedbackRect?: DOMRect | null})
+        .__petFeedbackRect ?? null,
+  );
+  const box: DOMRect = await handle.jsonValue();
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport!.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport!.height);
+});
+
+const OWNED_PET_ID = '99999999-8888-4777-8666-555555555555';
+
+/** Signs the browser in as an owner whose pet is in the given review state. */
+async function mockOwnedPet(page: Page, status: 'approved' | 'pending') {
+  await page.addInitScript(() => {
+    localStorage.setItem('pet-clicker-owner-token', 'f'.repeat(64));
+  });
+  await page.route('**/api/my-pet', (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: OWNED_PET_ID,
+          nickname: 'Mochi',
+          bio: '',
+          imageUrl: '/api/my-pet/image',
+          petCount: 3,
+          expiresAt: null,
+          location: null,
+          status,
+          moderationMessage: null,
+        },
+      },
+    }),
+  );
+  await page.route('**/api/my-pet/image', (route) =>
+    route.fulfill({contentType: 'image/png', body: PIXEL_PNG}),
+  );
+}
+
+test('an approved pet raises a notification dot until it is opened', async ({
+  page,
+}) => {
+  await mockOwnedPet(page, 'approved');
+  await page.goto('/');
+
+  const bell = page.getByRole('button', {
+    name: 'Your pet: a new review result is waiting',
+  });
+  await expect(bell).toBeVisible();
+
+  await bell.click();
+  await expect(
+    page.getByText('Your pet passed review and is public now.'),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Mochi'})).toBeVisible();
+  await expect(
+    page.getByRole('button', {name: 'Your pet: no new review result'}),
+  ).toBeVisible();
+
+  // The acknowledgement is what survives a reload, not the dot.
+  await page.reload();
+  await expect(
+    page.getByRole('button', {name: 'Your pet: no new review result'}),
+  ).toBeVisible();
+});
+
+test('a pet still awaiting review raises no notification', async ({page}) => {
+  await mockOwnedPet(page, 'pending');
+  await page.goto('/');
+  await expect(
+    page.getByRole('button', {name: 'Your pet: no new review result'}),
   ).toBeVisible();
 });
 

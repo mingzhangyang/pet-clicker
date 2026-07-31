@@ -158,12 +158,14 @@ function ReviewApp() {
               />
               <div className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-2xl font-black">{session.pet.nickname}</h2>
+                  <h2 className="min-w-0 break-words text-2xl font-black">
+                    {session.pet.nickname}
+                  </h2>
                   <span className="rounded-full bg-amber-400/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-amber-300">
                     {session.caseKind}
                   </span>
                 </div>
-                <p className="mt-3 whitespace-pre-wrap leading-7 text-slate-300">
+                <p className="mt-3 whitespace-pre-wrap break-words leading-7 text-slate-300">
                   {session.pet.bio || '—'}
                 </p>
                 {session.pet.moderationMessage && (

@@ -25,12 +25,18 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
-button,
-select,
-input,
-textarea,
-a {
-  font: inherit;
+/* Layered deliberately. Unlayered rules beat every @layer regardless of
+   specificity, so an bare `button { font: inherit }` silently overrode Tailwind
+   font-size utilities applied to buttons, links and inputs. Inside `base` the
+   `utilities` layer wins again, which is what a `text-sm` on a button means. */
+@layer base {
+  button,
+  select,
+  input,
+  textarea,
+  a {
+    font: inherit;
+  }
 }
 
 button:focus-visible,

@@ -4,6 +4,7 @@ import type {
   ClickSubmission,
   InitialStateEvent,
   PublicPetLocation,
+  StreamData,
 } from '../shared/types';
 import {applyPetCountDeltas, clickablePet} from './community';
 
@@ -121,6 +122,14 @@ export class PetClicker extends DurableObject<Env> {
 
     this.broadcast(event);
     return event;
+  }
+
+  /**
+   * Tells every connected client that a pet just became public. Only owners
+   * recognise the id, and they re-read `/api/my-pet` rather than trusting it.
+   */
+  notifyPetPublished(petId: string): void {
+    this.broadcast({type: 'pet-published', petId});
   }
 
   /** Drops a pet from the click cache, e.g. once moderation unpublishes it. */
@@ -330,7 +339,7 @@ export class PetClicker extends DurableObject<Env> {
     );
   }
 
-  private broadcast(event: ClickEvent): void {
+  private broadcast(event: StreamData): void {
     const message = JSON.stringify(event);
 
     for (const socket of this.ctx.getWebSockets()) {

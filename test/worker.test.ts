@@ -8,6 +8,7 @@ import {beforeAll, describe, expect, it} from 'vitest';
 import type {
   ClickEvent,
   InitialStateEvent,
+  PetPublishedEvent,
   PublicPetLocation,
 } from '../shared/types';
 import {coarsenCoordinates, isCoarseCoordinate} from '../shared/location';
@@ -739,6 +740,60 @@ describe('Worker API', () => {
 
     const reused = await exports.default.fetch(sessionRequest());
     expect(reused.status).toBe(401);
+  });
+
+  it('announces a publication over the stream but stays silent on a rejection', async () => {
+    const openCase = async (petId: string, token: string) => {
+      const now = Date.now();
+      await env.COMMUNITY_DB.prepare(
+        `INSERT INTO moderation_cases (
+          id, pet_id, kind, token_hash, status, created_at, expires_at
+        ) VALUES (?, ?, 'upload', ?, 'open', ?, ?)`,
+      )
+        .bind(crypto.randomUUID(), petId, await sha256(token), now, now + 60_000)
+        .run();
+    };
+    const resolve = (token: string, decision: 'approve' | 'reject') =>
+      exports.default.fetch(
+        new Request('https://example.com/api/review/resolve', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({token, decision}),
+        }),
+      );
+
+    const response = await exports.default.fetch(
+      new Request('https://example.com/api/stream', {
+        headers: {Upgrade: 'websocket'},
+      }),
+    );
+    const socket = response.webSocket;
+    if (!socket) {
+      throw new Error('Missing WebSocket on upgrade response');
+    }
+    socket.accept();
+    await nextSocketMessage<InitialStateEvent>(socket);
+
+    const approved = await insertPet({status: 'pending'});
+    const approveToken = crypto.randomUUID().replaceAll('-', '').repeat(2);
+    await openCase(approved.petId, approveToken);
+    const published = nextSocketMessage<PetPublishedEvent>(socket);
+    expect((await resolve(approveToken, 'approve')).status).toBe(200);
+    expect(await published).toEqual({
+      type: 'pet-published',
+      petId: approved.petId,
+    });
+
+    // A rejected pet is never public, so broadcasting its id would disclose
+    // something no visitor could otherwise observe.
+    const rejected = await insertPet({status: 'pending'});
+    const rejectToken = crypto.randomUUID().replaceAll('-', '').repeat(2);
+    await openCase(rejected.petId, rejectToken);
+    const silence = nextSocketMessage<PetPublishedEvent>(socket);
+    expect((await resolve(rejectToken, 'reject')).status).toBe(200);
+    await expect(silence).rejects.toThrow('Timed out');
+
+    socket.close(1000, 'Test complete');
   });
 
   it('invalidates a review link when its submission has been replaced', async () => {

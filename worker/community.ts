@@ -12,6 +12,8 @@ import type {
   ReviewDecision,
   ReviewSession,
 } from '../shared/types';
+import {GLOBAL_OBJECT_NAME} from './click-object';
+import {isFlagEnabled} from './feature-flags';
 import {locationById} from './locations';
 import {recordProductEvent} from './product-analytics';
 
@@ -20,6 +22,12 @@ const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
 const MAX_IMAGE_DIMENSION = 20_000;
 const PUBLIC_LIFETIME_MS = 90 * 24 * 60 * 60 * 1_000;
 const REVIEW_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000;
+// R2 accepts at most 1000 keys per delete call.
+const R2_DELETE_BATCH = 1_000;
+// D1 accepts at most 100 bound parameters per statement.
+const D1_PARAM_LIMIT = 100;
+// Share cards are billed image transforms, so repeat requests are served from cache.
+const SHARE_IMAGE_CACHE_SECONDS = 300;
 const AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct' as const;
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/gif',
@@ -106,7 +114,16 @@ function noStoreJson(value: unknown, status = 200) {
 }
 
 function isCommunityEnabled(env: Env): boolean {
-  return env.COMMUNITY_PETS_ENABLED === 'true';
+  return isFlagEnabled(env.COMMUNITY_PETS_ENABLED);
+}
+
+/**
+ * Automated pre-screening. While this is off every submission and report goes
+ * straight to a human reviewer, so the privacy policy and terms must describe
+ * human review as the rule rather than the exception.
+ */
+function isAiModerationEnabled(env: Env): boolean {
+  return isFlagEnabled(env.AI_MODERATION_ENABLED);
 }
 
 function requireCommunity(env: Env): Response | null {
@@ -322,9 +339,17 @@ async function transformImage(file: File, env: Env): Promise<ReadableStream> {
   return transformed.image();
 }
 
+function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let offset = 0; offset < items.length; offset += size) {
+    chunks.push(items.slice(offset, offset + size));
+  }
+  return chunks;
+}
+
 async function deletePetObjects(env: Env, keys: string[]): Promise<void> {
-  if (keys.length > 0) {
-    await env.PET_IMAGES.delete(keys);
+  for (const batch of chunk(keys, R2_DELETE_BATCH)) {
+    await env.PET_IMAGES.delete(batch);
   }
 }
 
@@ -348,7 +373,7 @@ export function communityConfig(env: Env): CommunityConfig {
   return {
     communityEnabled: isCommunityEnabled(env),
     petLocationsEnabled:
-      isCommunityEnabled(env) && env.PET_LOCATIONS_ENABLED === 'true',
+      isCommunityEnabled(env) && isFlagEnabled(env.PET_LOCATIONS_ENABLED),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY,
   };
 }
@@ -398,7 +423,7 @@ export async function handlePetUpload(
   }
   if (
     locationId &&
-    (env.PET_LOCATIONS_ENABLED !== 'true' ||
+    (!isFlagEnabled(env.PET_LOCATIONS_ENABLED) ||
       form.get('locationConsent') !== 'true' ||
       !location)
   ) {
@@ -437,28 +462,27 @@ export async function handlePetUpload(
         .all<{image_key: string}>()
     : null;
 
-  if (owner && stalePending?.results.length) {
-    await env.COMMUNITY_DB.batch([
-      env.COMMUNITY_DB.prepare(
-        `UPDATE moderation_cases
-         SET status = 'superseded', resolved_at = ?
-         WHERE status = 'open'
-           AND pet_id IN (
-             SELECT id FROM pets
-             WHERE owner_id = ? AND status IN ('pending', 'review')
-           )`,
-      ).bind(now, owner.id),
-      env.COMMUNITY_DB.prepare(
-        `UPDATE pets
-         SET status = 'deleted', deleted_at = ?
-         WHERE owner_id = ? AND status IN ('pending', 'review')`,
-      ).bind(now, owner.id),
-    ]);
-    await deletePetObjects(
-      env,
-      stalePending.results.map((row) => row.image_key),
-    );
-  }
+  // Superseding the previous submission runs inside the insert batch below, so a
+  // failed insert cannot leave the owner with neither the old pet nor the new one.
+  const supersedeStatements =
+    owner && stalePending?.results.length
+      ? [
+          env.COMMUNITY_DB.prepare(
+            `UPDATE moderation_cases
+             SET status = 'superseded', resolved_at = ?
+             WHERE status = 'open'
+               AND pet_id IN (
+                 SELECT id FROM pets
+                 WHERE owner_id = ? AND status IN ('pending', 'review')
+               )`,
+          ).bind(now, owner.id),
+          env.COMMUNITY_DB.prepare(
+            `UPDATE pets
+             SET status = 'deleted', deleted_at = ?
+             WHERE owner_id = ? AND status IN ('pending', 'review')`,
+          ).bind(now, owner.id),
+        ]
+      : [];
 
   const approved = owner
     ? await env.COMMUNITY_DB.prepare(
@@ -489,6 +513,7 @@ export async function handlePetUpload(
   try {
     await env.COMMUNITY_DB.batch([
       ownerStatement,
+      ...supersedeStatements,
       env.COMMUNITY_DB.prepare(
         `INSERT INTO pets (
           id, owner_id, replaces_pet_id, image_key, nickname, bio, status,
@@ -517,11 +542,24 @@ export async function handlePetUpload(
       type: 'upload',
       petId,
     } satisfies ModerationQueueMessage);
+    if (stalePending?.results.length) {
+      await deletePetObjects(
+        env,
+        stalePending.results.map((row) => row.image_key),
+      );
+    }
   } catch (error) {
     await env.PET_IMAGES.delete(imageKey);
     await env.COMMUNITY_DB.prepare('DELETE FROM pets WHERE id = ?')
       .bind(petId)
       .run();
+    if (newOwnerToken) {
+      // The owner was created by this request and its token was never returned,
+      // so nothing can ever reach it again.
+      await env.COMMUNITY_DB.prepare('DELETE FROM owners WHERE id = ?')
+        .bind(ownerId)
+        .run();
+    }
     console.error(
       JSON.stringify({
         level: 'error',
@@ -575,13 +613,15 @@ export async function handleMyPet(
     )
       .bind(owner.id)
       .all<{image_key: string}>();
-    await env.COMMUNITY_DB.prepare('DELETE FROM owners WHERE id = ?')
-      .bind(owner.id)
-      .run();
+    // Images first, then the rows that point at them, so a failed R2 delete
+    // leaves a retryable state instead of unreachable objects.
     await deletePetObjects(
       env,
       pets.results.map((row) => row.image_key),
     );
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners WHERE id = ?')
+      .bind(owner.id)
+      .run();
     return new Response(null, {status: 204});
   }
 
@@ -672,7 +712,7 @@ interface PetMapRow {
   location_country_code: string;
   location_lat: number;
   location_lng: number;
-  pet_count: number;
+  pet_total: number;
   total_affection: number;
 }
 
@@ -682,7 +722,7 @@ export async function handlePetMap(
 ): Promise<Response> {
   const unavailable = requireCommunity(env);
   if (unavailable) return unavailable;
-  if (env.PET_LOCATIONS_ENABLED !== 'true') {
+  if (!isFlagEnabled(env.PET_LOCATIONS_ENABLED)) {
     return jsonError('Approximate pet locations are not available', 503);
   }
   if (request.method !== 'GET') {
@@ -698,7 +738,7 @@ export async function handlePetMap(
        location_country_code,
        location_lat,
        location_lng,
-       COUNT(*) AS pet_count,
+       COUNT(*) AS pet_total,
        COALESCE(SUM(pet_count), 0) AS total_affection,
        MAX(published_at) AS latest_publication
      FROM pets
@@ -728,7 +768,7 @@ export async function handlePetMap(
       countryCode: row.location_country_code,
       lat: row.location_lat,
       lng: row.location_lng,
-      petCount: row.pet_count,
+      petCount: row.pet_total,
       totalAffection: row.total_affection,
     })),
     truncated,
@@ -803,15 +843,37 @@ export async function handlePublicPetDetail(
     : Response.json(response, {headers});
 }
 
+function shareImageHeaders(contentType: string): HeadersInit {
+  return {
+    'Cache-Control': `public, max-age=${SHARE_IMAGE_CACHE_SECONDS}`,
+    'Content-Type': contentType,
+    'X-Content-Type-Options': 'nosniff',
+  };
+}
+
 export async function handlePetShareImage(
   request: Request,
   env: Env,
   petId: string,
+  ctx: ExecutionContext,
 ): Promise<Response> {
   const unavailable = requireCommunity(env);
   if (unavailable) return unavailable;
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return methodNotAllowed('GET, HEAD');
+  }
+
+  // The card is immutable for a given pet id -- replacing a pet mints a new one
+  // -- so a short shared cache keeps the billed image transform off the request
+  // path. The trade-off is that an unpublished pet can linger in social previews
+  // for up to the TTL; the share page itself stops resolving immediately.
+  const cache = caches.default;
+  const cacheKey = new Request(request.url, {method: 'GET'});
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    return request.method === 'HEAD'
+      ? new Response(null, {headers: cached.headers})
+      : cached;
   }
 
   const pet = await publicPetRow(petId, env);
@@ -822,13 +884,7 @@ export async function handlePetShareImage(
     if (!(await env.PET_IMAGES.head(pet.image_key))) {
       return jsonError('Image not found', 404);
     }
-    return new Response(null, {
-      headers: {
-        'Cache-Control': 'no-store',
-        'Content-Type': 'image/jpeg',
-        'X-Content-Type-Options': 'nosniff',
-      },
-    });
+    return new Response(null, {headers: shareImageHeaders('image/jpeg')});
   }
 
   const object = await env.PET_IMAGES.get(pet.image_key);
@@ -850,28 +906,80 @@ export async function handlePetShareImage(
       anim: false,
     });
 
-  return new Response(transformed.image(), {
-    headers: {
-      'Cache-Control': 'no-store',
-      'Content-Type': transformed.contentType(),
-      'X-Content-Type-Options': 'nosniff',
-    },
+  const response = new Response(transformed.image(), {
+    headers: shareImageHeaders(transformed.contentType()),
   });
+  // Errors are deliberately not cached, so a newly approved pet appears at once.
+  ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
 }
 
-export async function incrementPetCount(
+/**
+ * Reads the click-relevant state of a publicly clickable pet. Clicks no longer
+ * write to D1 on the request path; the global Durable Object caches this and
+ * flushes accumulated counts back via {@link applyPetCountDeltas}.
+ */
+export async function clickablePet(
   petId: string,
   env: Env,
-): Promise<{petClicks: number; location: PublicPetLocation | null} | null> {
-  const row = await env.COMMUNITY_DB.prepare(
-    `UPDATE pets
-     SET pet_count = pet_count + 1
-     WHERE id = ? AND status = 'approved' AND expires_at > ?
-     RETURNING *`,
-  )
-    .bind(petId, Date.now())
-    .first<PetRow>();
-  return row ? {petClicks: row.pet_count, location: rowLocation(row)} : null;
+): Promise<{petCount: number; location: PublicPetLocation | null} | null> {
+  const row = await publicPetRow(petId, env);
+  return row ? {petCount: row.pet_count, location: rowLocation(row)} : null;
+}
+
+/**
+ * Applies buffered click counts to D1 and reports the resulting authoritative
+ * count per pet. A pet missing from the returned map is no longer approved, so
+ * its buffered clicks were intentionally dropped.
+ */
+export async function applyPetCountDeltas(
+  env: Env,
+  deltas: {petId: string; delta: number}[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const pending = deltas.filter((entry) => entry.delta > 0);
+  if (pending.length === 0) {
+    return counts;
+  }
+  // Two bound parameters per statement, and D1 applies its parameter limit per
+  // statement rather than per batch.
+  const results = await env.COMMUNITY_DB.batch<{pet_count: number}>(
+    pending.map((entry) =>
+      env.COMMUNITY_DB.prepare(
+        `UPDATE pets
+         SET pet_count = pet_count + ?
+         WHERE id = ? AND status = 'approved'
+         RETURNING pet_count`,
+      ).bind(entry.delta, entry.petId),
+    ),
+  );
+  results.forEach((result, index) => {
+    const row = result.results[0];
+    if (row) {
+      counts.set(pending[index].petId, row.pet_count);
+    }
+  });
+  return counts;
+}
+
+/**
+ * Drops a pet from the click cache so an unpublished pet stops counting before
+ * its cache entry expires. Never blocks moderation: a failure only means the
+ * pet keeps counting until the object refreshes it from D1.
+ */
+async function invalidateClickCache(petId: string, env: Env): Promise<void> {
+  try {
+    await env.PET_CLICKER.getByName(GLOBAL_OBJECT_NAME).invalidatePet(petId);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'click_cache_invalidate_failed',
+        petId,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1063,6 +1171,9 @@ async function approvePet(
     );
   }
   await env.COMMUNITY_DB.batch(statements);
+  await Promise.all(
+    oldPets.results.map((row) => invalidateClickCache(row.id, env)),
+  );
   await deletePetObjects(
     env,
     oldPets.results.map((row) => row.image_key),
@@ -1095,6 +1206,7 @@ async function rejectPet(
     );
   }
   await env.COMMUNITY_DB.batch(statements);
+  await invalidateClickCache(pet.id, env);
   await env.PET_IMAGES.delete(pet.image_key);
   recordProductEvent(env, 'pet_rejected', {
     outcome: decision,
@@ -1192,21 +1304,31 @@ export async function processModerationMessage(
   }
 
   let result: ModerationResult;
-  try {
-    result = await runModeration(pet, env);
-  } catch (error) {
+  if (!isAiModerationEnabled(env)) {
     result = {
       decision: 'review',
-      reason: 'Automated moderation was unavailable.',
+      reason:
+        message.type === 'report'
+          ? 'A visitor reported this pet.'
+          : 'Every submission is reviewed by a person.',
     };
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        message: 'pet_moderation_failed',
-        petId: pet.id,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+  } else {
+    try {
+      result = await runModeration(pet, env);
+    } catch (error) {
+      result = {
+        decision: 'review',
+        reason: 'Automated moderation was unavailable.',
+      };
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          message: 'pet_moderation_failed',
+          petId: pet.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
   }
 
   if (message.type === 'upload') {
@@ -1389,20 +1511,24 @@ export async function cleanupExpiredPets(env: Env): Promise<number> {
     .bind(now, pendingCutoff, pendingCutoff)
     .all<{id: string; image_key: string}>();
 
-  if (expired.results.length === 0) {
-    return 0;
-  }
+  // The image objects go first: the row is the only pointer to its R2 key, so
+  // deleting rows first would strand the objects with no way to find them again.
   await deletePetObjects(
     env,
     expired.results.map((row) => row.image_key),
   );
   const ids = expired.results.map((row) => row.id);
-  const placeholders = ids.map(() => '?').join(', ');
-  await env.COMMUNITY_DB.prepare(
-    `DELETE FROM pets WHERE id IN (${placeholders})`,
-  )
-    .bind(...ids)
-    .run();
+  if (ids.length > 0) {
+    await env.COMMUNITY_DB.batch(
+      chunk(ids, D1_PARAM_LIMIT).map((batch) =>
+        env.COMMUNITY_DB.prepare(
+          `DELETE FROM pets WHERE id IN (${batch.map(() => '?').join(', ')})`,
+        ).bind(...batch),
+      ),
+    );
+  }
+  // Runs on every sweep, not only when pets expired: owners are also orphaned by
+  // rolled-back uploads.
   await env.COMMUNITY_DB.prepare(
     `DELETE FROM owners
      WHERE NOT EXISTS (SELECT 1 FROM pets WHERE pets.owner_id = owners.id)`,

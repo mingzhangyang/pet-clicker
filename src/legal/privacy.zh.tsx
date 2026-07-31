@@ -56,8 +56,9 @@ export default function PrivacyPolicyZh() {
 
         <h3>安全审核、举报与技术服务数据</h3>
         <p>
-          Cloudflare Workers AI 会检查照片和文字。无法确定的投稿及举报可能通过 Cloudflare 邮件服务交给授权人员。
-          审核邮件包含昵称、审核原因和七天有效的一次性私密链接。举报会保存宠物 ID、所选原因、状态和时间。
+          每一份投稿的照片和文字在公开前都会由授权人员审核，举报同样如此。审核请求通过 Cloudflare 邮件服务发送给
+          审核人员，包含昵称、审核原因和七天有效的一次性私密链接；打开该链接即可看到你上传的照片和资料文字。
+          举报会保存宠物 ID、所选原因、状态和时间。
           投稿与举报时，Cloudflare Turnstile 会处理必要的安全信号。
         </p>
         <p>
@@ -88,7 +89,7 @@ export default function PrivacyPolicyZh() {
           了解汇总功能使用情况和曝光公平性。我们不出售个人数据，也不用于定向广告。
         </p>
         <p>
-          Cloudflare 提供托管、网络、安全、实时基础设施、R2、D1、图片处理、Workers AI、邮件、
+          Cloudflare 提供托管、网络、安全、实时基础设施、R2、D1、图片处理、邮件、
           Turnstile、日志和可选分析，并可能在包括美国和欧洲经济区在内的全球地点处理服务数据。详情参见{' '}
           <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare 隐私政策</a>。
         </p>
@@ -97,7 +98,7 @@ export default function PrivacyPolicyZh() {
       <section>
         <h2>保留与删除</h2>
         <p>
-          公开宠物和照片在 90 天后过期；待自动或人工审核的投稿在七天后过期；被拒照片立即删除。
+          公开宠物和照片在 90 天后过期；待审核的投稿在七天后过期；被拒照片立即删除。
           替换、删除、移除和过期对象由清理流程删除。删除宠物会一并删除资料、照片、城市、审核案件、
           举报和匿名所有者记录。全球总计数作为不关联个人的游戏状态保留。
         </p>

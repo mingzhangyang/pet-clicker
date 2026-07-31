@@ -3,10 +3,31 @@ import type {
   ClickEvent,
   ClickSubmission,
   InitialStateEvent,
+  PublicPetLocation,
 } from '../shared/types';
+import {applyPetCountDeltas, clickablePet} from './community';
 
 export const INITIAL_GLOBAL_CLICKS = 0;
 const LEGACY_DEMO_CLICK_BASELINE = 142_083;
+// How long a pet's approval state and location stay trusted without re-reading D1.
+const CLICK_CACHE_TTL_MS = 30_000;
+// How long buffered click counts wait before being written back to D1.
+const FLUSH_INTERVAL_MS = 10_000;
+// Bounded so one alarm stays well inside the per-invocation D1 query limit.
+const FLUSH_BATCH = 200;
+
+interface PetClickRow extends Record<string, SqlStorageValue> {
+  pet_id: string;
+  base_count: number;
+  pending: number;
+  location_json: string | null;
+  refreshed_at: number;
+}
+
+interface CountedPetClick {
+  petClicks: number;
+  location: PublicPetLocation | null;
+}
 
 export class PetClicker extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -50,6 +71,21 @@ export class PetClicker extends DurableObject<Env> {
         INSERT INTO _sql_schema_migrations (id) VALUES (2);
       `);
     }
+
+    if (currentVersion < 3) {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS pet_clicks (
+          pet_id TEXT PRIMARY KEY,
+          base_count INTEGER NOT NULL,
+          pending INTEGER NOT NULL DEFAULT 0 CHECK (pending >= 0),
+          location_json TEXT,
+          refreshed_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS pet_clicks_pending
+        ON pet_clicks(pending) WHERE pending > 0;
+        INSERT INTO _sql_schema_migrations (id) VALUES (3);
+      `);
+    }
   }
 
   getCount(): number {
@@ -58,7 +94,17 @@ export class PetClicker extends DurableObject<Env> {
       .one().value;
   }
 
-  recordClick(click: ClickSubmission): ClickEvent {
+  async recordClick(click: ClickSubmission): Promise<ClickEvent> {
+    const pet = click.petId ? await this.countPetClick(click.petId) : null;
+    const effective: ClickSubmission = pet?.location
+      ? {
+          ...click,
+          lat: pet.location.lat,
+          lng: pet.location.lng,
+          locationId: pet.location.id,
+        }
+      : click;
+
     const globalClicks = this.ctx.storage.sql
       .exec<{value: number}>(
         'UPDATE counters SET value = value + ? WHERE id = 1 RETURNING value',
@@ -68,12 +114,174 @@ export class PetClicker extends DurableObject<Env> {
 
     const event: ClickEvent = {
       type: 'click',
-      ...click,
+      ...effective,
       globalClicks,
+      ...(pet ? {petClicks: pet.petClicks} : {}),
     };
 
     this.broadcast(event);
     return event;
+  }
+
+  /** Drops a pet from the click cache, e.g. once moderation unpublishes it. */
+  invalidatePet(petId: string): void {
+    this.ctx.storage.sql.exec(
+      'DELETE FROM pet_clicks WHERE pet_id = ?',
+      petId,
+    );
+  }
+
+  private cachedPet(petId: string): PetClickRow | null {
+    return (
+      this.ctx.storage.sql
+        .exec<PetClickRow>('SELECT * FROM pet_clicks WHERE pet_id = ?', petId)
+        .toArray()[0] ?? null
+    );
+  }
+
+  private async countPetClick(
+    petId: string,
+  ): Promise<CountedPetClick | null> {
+    const now = Date.now();
+    const cached = this.cachedPet(petId);
+
+    if (!cached || cached.refreshed_at <= now - CLICK_CACHE_TTL_MS) {
+      if (!(await this.refreshPet(petId))) {
+        return null;
+      }
+    }
+
+    const row = this.ctx.storage.sql
+      .exec<PetClickRow>(
+        `UPDATE pet_clicks SET pending = pending + ?
+         WHERE pet_id = ? RETURNING *`,
+        1,
+        petId,
+      )
+      .toArray()[0];
+    if (!row) {
+      return null;
+    }
+    await this.scheduleFlush();
+
+    return {
+      petClicks: row.base_count + row.pending,
+      location: row.location_json
+        ? (JSON.parse(row.location_json) as PublicPetLocation)
+        : null,
+    };
+  }
+
+  /** Returns false when the pet is not publicly clickable or D1 is unreachable. */
+  private async refreshPet(petId: string): Promise<boolean> {
+    let fresh: Awaited<ReturnType<typeof clickablePet>>;
+    try {
+      fresh = await clickablePet(petId, this.env);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          message: 'pet_click_lookup_failed',
+          petId,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+      return false;
+    }
+
+    if (!fresh) {
+      this.invalidatePet(petId);
+      return false;
+    }
+
+    // `base_count` is only ever assigned a value read straight from D1, here or
+    // in the flush below. A refresh racing a flush can therefore leave the live
+    // count transiently stale by the in-flight amount, but never drifts: D1
+    // itself stays exact and the next refresh reconciles.
+    const location = JSON.stringify(fresh.location);
+    this.ctx.storage.sql.exec(
+      `INSERT INTO pet_clicks (
+         pet_id, base_count, pending, location_json, refreshed_at
+       ) VALUES (?, ?, 0, ?, ?)
+       ON CONFLICT (pet_id) DO UPDATE SET
+         base_count = excluded.base_count,
+         location_json = excluded.location_json,
+         refreshed_at = excluded.refreshed_at`,
+      petId,
+      fresh.petCount,
+      location,
+      Date.now(),
+    );
+    return true;
+  }
+
+  private async scheduleFlush(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const rows = this.ctx.storage.sql
+      .exec<PetClickRow>(
+        `SELECT * FROM pet_clicks WHERE pending > 0
+         ORDER BY pet_id LIMIT ?`,
+        FLUSH_BATCH,
+      )
+      .toArray();
+
+    if (rows.length > 0) {
+      let counts: Map<string, number>;
+      try {
+        counts = await applyPetCountDeltas(
+          this.env,
+          rows.map((row) => ({petId: row.pet_id, delta: row.pending})),
+        );
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            level: 'error',
+            message: 'pet_click_flush_failed',
+            pets: rows.length,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        // The buffered counts stay in durable storage and retry on the next alarm.
+        await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
+        return;
+      }
+
+      for (const row of rows) {
+        const authoritative = counts.get(row.pet_id);
+        if (authoritative === undefined) {
+          // No longer approved, so the buffered clicks are dropped with it.
+          this.invalidatePet(row.pet_id);
+          continue;
+        }
+        // Subtract only what was flushed; clicks may have arrived meanwhile.
+        this.ctx.storage.sql.exec(
+          `UPDATE pet_clicks SET base_count = ?, pending = pending - ?
+           WHERE pet_id = ?`,
+          authoritative,
+          row.pending,
+          row.pet_id,
+        );
+      }
+    }
+
+    this.ctx.storage.sql.exec(
+      'DELETE FROM pet_clicks WHERE pending = 0 AND refreshed_at <= ?',
+      Date.now() - CLICK_CACHE_TTL_MS,
+    );
+
+    const remaining = this.ctx.storage.sql
+      .exec<{count: number}>(
+        'SELECT COUNT(*) AS count FROM pet_clicks WHERE pending > 0',
+      )
+      .one().count;
+    if (remaining > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
+    }
   }
 
   fetch(request: Request): Response {

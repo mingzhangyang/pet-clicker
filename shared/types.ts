@@ -10,6 +10,7 @@ export interface ClickSubmission {
 export interface ClickEvent extends ClickSubmission {
   type: 'click';
   globalClicks: number;
+  petClicks?: number;
 }
 
 export interface InitialStateEvent {

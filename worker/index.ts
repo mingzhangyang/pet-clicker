@@ -19,9 +19,9 @@ import {
   handleReviewImage,
   handleReviewResolution,
   handleReviewSession,
-  incrementPetCount,
   processModerationMessage,
 } from './community';
+import {GLOBAL_OBJECT_NAME} from './click-object';
 import {handleLocationResolve} from './locations';
 import {PetClicker} from './pet-clicker';
 import {
@@ -33,7 +33,6 @@ import {handlePetPage} from './pet-page';
 
 export {PetClicker};
 
-const GLOBAL_OBJECT_NAME = 'global-v1';
 const VISITOR_HEADER = 'X-Pet-Visitor-Id';
 const CLEANUP_CRON = '17 3 * * *';
 const WEEKLY_REPORT_CRON = '0 13 * * MON';
@@ -51,9 +50,19 @@ function errorResponse(error: string, status: number, headers?: HeadersInit) {
   });
 }
 
+type RateLimitCategory =
+  | 'click'
+  | 'upload'
+  | 'report'
+  | 'location'
+  | 'metrics'
+  | 'browse'
+  | 'map'
+  | 'share-image';
+
 async function rateLimitKey(
   request: Request,
-  category: 'click' | 'upload' | 'report' | 'location' | 'metrics',
+  category: RateLimitCategory,
 ): Promise<string | null> {
   const visitorId = request.headers.get(VISITOR_HEADER);
   if (category === 'click' && visitorId && !UUID_PATTERN.test(visitorId)) {
@@ -76,7 +85,7 @@ async function rateLimitKey(
 async function enforceRateLimit(
   request: Request,
   limiter: RateLimit,
-  category: 'click' | 'upload' | 'report' | 'location' | 'metrics',
+  category: RateLimitCategory,
   retryAfter: 10 | 60,
 ): Promise<Response | null> {
   const key = await rateLimitKey(request, category);
@@ -188,38 +197,12 @@ async function handleClick(request: Request, env: Env): Promise<Response> {
     return errorResponse('Invalid click payload', 400);
   }
 
-  let petClicks: number | undefined;
-  let effectiveClick = click;
-
-  if (click.petId) {
-    try {
-      const increment = await incrementPetCount(click.petId, env);
-      if (increment) {
-        petClicks = increment.petClicks;
-        if (increment.location) {
-          effectiveClick = {
-            ...click,
-            lat: increment.location.lat,
-            lng: increment.location.lng,
-            locationId: increment.location.id,
-          };
-        }
-      }
-    } catch (error) {
-      console.error(
-        JSON.stringify({
-          level: 'error',
-          message: 'pet_count_increment_failed',
-          petId: click.petId,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    }
-  }
-
+  // Per-pet counts are buffered in the Durable Object and flushed to D1 on an
+  // alarm, so no D1 write happens on the click path.
   const event = await env.PET_CLICKER.getByName(
     GLOBAL_OBJECT_NAME,
-  ).recordClick(effectiveClick);
+  ).recordClick(click);
+  const petClicks = event.petClicks;
   recordProductEvent(env, 'pet_click_accepted', {
     ...(petClicks !== undefined && click.petId ? {petId: click.petId} : {}),
   });
@@ -251,7 +234,11 @@ function handleStream(request: Request, env: Env): Response | Promise<Response> 
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
     const url = new URL(request.url);
 
     try {
@@ -313,10 +300,28 @@ export default {
       }
 
       if (url.pathname === '/api/pets/random') {
+        const limited = await enforceRateLimit(
+          request,
+          env.BROWSE_RATE_LIMITER,
+          'browse',
+          60,
+        );
+        if (limited) {
+          return limited;
+        }
         return await handleRandomPet(request, env);
       }
 
       if (url.pathname === '/api/pets/map') {
+        const limited = await enforceRateLimit(
+          request,
+          env.MAP_RATE_LIMITER,
+          'map',
+          60,
+        );
+        if (limited) {
+          return limited;
+        }
         return await handlePetMap(request, env);
       }
 
@@ -351,7 +356,16 @@ export default {
         /^\/api\/pets\/([0-9a-f-]+)\/share-image$/iu,
       );
       if (shareImageMatch && UUID_PATTERN.test(shareImageMatch[1])) {
-        return await handlePetShareImage(request, env, shareImageMatch[1]);
+        const limited = await enforceRateLimit(
+          request,
+          env.SHARE_IMAGE_RATE_LIMITER,
+          'share-image',
+          60,
+        );
+        if (limited) {
+          return limited;
+        }
+        return await handlePetShareImage(request, env, shareImageMatch[1], ctx);
       }
 
       const petDetailMatch = url.pathname.match(

@@ -9,6 +9,11 @@ export default defineConfig(async () => {
   return {
     test: {
       include: ['test/**/*.test.ts'],
+      // Running files in parallel intermittently fails to start a pool worker
+      // ("socket hang up"), and vitest still reports the shortened run as
+      // passing -- a green result with a whole file never executed. Serial file
+      // execution costs a few seconds and makes the suite trustworthy.
+      fileParallelism: false,
     },
     plugins: [
       cloudflareTest({

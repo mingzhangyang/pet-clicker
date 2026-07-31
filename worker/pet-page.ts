@@ -1,5 +1,6 @@
 import type {PetSummary} from '../shared/types';
 import {publicPetSummary} from './community';
+import {isFlagEnabled} from './feature-flags';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -144,7 +145,7 @@ export async function handlePetPage(
   }
 
   const pet =
-    env.COMMUNITY_PETS_ENABLED === 'true' &&
+    isFlagEnabled(env.COMMUNITY_PETS_ENABLED) &&
     petId &&
     UUID_PATTERN.test(petId)
       ? await publicPetSummary(petId, env)

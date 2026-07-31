@@ -11,6 +11,10 @@ import type {
   PublicPetLocation,
 } from '../shared/types';
 import {coarsenCoordinates, isCoarseCoordinate} from '../shared/location';
+import {
+  cleanupExpiredPets,
+  processModerationMessage,
+} from '../worker/community';
 import {INITIAL_GLOBAL_CLICKS, PetClicker} from '../worker/pet-clicker';
 import {petPageMetadata, rewritePetPage} from '../worker/pet-page';
 
@@ -499,7 +503,9 @@ describe('Worker API', () => {
     );
     expect(shareImageHead.status).toBe(200);
     expect(shareImageHead.headers.get('Content-Type')).toBe('image/jpeg');
-    expect(shareImageHead.headers.get('Cache-Control')).toBe('no-store');
+    expect(shareImageHead.headers.get('Cache-Control')).toBe(
+      'public, max-age=300',
+    );
 
     await env.COMMUNITY_DB.prepare(
       "UPDATE pets SET status = 'review' WHERE id = ?",
@@ -766,5 +772,314 @@ describe('Worker API', () => {
       }),
     );
     expect(response.status).toBe(401);
+  });
+});
+
+describe('human-only moderation', () => {
+  async function petStatus(petId: string): Promise<string | undefined> {
+    const row = await env.COMMUNITY_DB.prepare(
+      'SELECT status FROM pets WHERE id = ?',
+    )
+      .bind(petId)
+      .first<{status: string}>();
+    return row?.status;
+  }
+
+  it('sends an uploaded pet to a human reviewer instead of publishing it', async () => {
+    const {petId} = await insertPet({status: 'pending'});
+
+    await processModerationMessage({type: 'upload', petId}, env);
+
+    expect(await petStatus(petId)).toBe('review');
+    const openCase = await env.COMMUNITY_DB.prepare(
+      "SELECT kind FROM moderation_cases WHERE pet_id = ? AND status = 'open'",
+    )
+      .bind(petId)
+      .first<{kind: string}>();
+    expect(openCase?.kind).toBe('upload');
+  });
+
+  it('ignores an approving AI verdict while the flag is off', async () => {
+    // A stub that would auto-publish, to prove the flag -- not the missing AI
+    // binding -- is what keeps the pet out of the public gallery.
+    const approvingAi = {
+      run: () =>
+        Promise.resolve({
+          response: JSON.stringify({decision: 'approve', reason: 'Looks fine.'}),
+        }),
+    };
+
+    const withAiOff = {...env, AI: approvingAi} as unknown as typeof env;
+    const {petId: offPet} = await insertPet({status: 'pending'});
+    await processModerationMessage({type: 'upload', petId: offPet}, withAiOff);
+    expect(await petStatus(offPet)).toBe('review');
+    expect(await env.PET_IMAGES.get(`pets/${offPet}.webp`)).not.toBeNull();
+
+    const withAiOn = {
+      ...env,
+      AI: approvingAi,
+      AI_MODERATION_ENABLED: 'true',
+    } as unknown as typeof env;
+    const {petId: onPet} = await insertPet({status: 'pending'});
+    await processModerationMessage({type: 'upload', petId: onPet}, withAiOn);
+    expect(await petStatus(onPet)).toBe('approved');
+  });
+
+  it('routes a report to a human reviewer and resolves the report row', async () => {
+    const {petId} = await insertPet();
+    const reportId = crypto.randomUUID();
+    await env.COMMUNITY_DB.prepare(
+      `INSERT INTO reports (id, pet_id, reason, status, created_at)
+       VALUES (?, ?, 'other', 'pending', ?)`,
+    )
+      .bind(reportId, petId, Date.now())
+      .run();
+
+    await processModerationMessage({type: 'report', petId, reportId}, env);
+
+    expect(await petStatus(petId)).toBe('review');
+    const report = await env.COMMUNITY_DB.prepare(
+      'SELECT status FROM reports WHERE id = ?',
+    )
+      .bind(reportId)
+      .first<{status: string}>();
+    expect(report?.status).toBe('reviewed');
+  });
+});
+
+describe('public read protection', () => {
+  it('rate limits the browse, map, and share image endpoints', async () => {
+    const cases = [
+      {
+        ip: '192.0.2.20',
+        category: 'browse',
+        limiter: env.BROWSE_RATE_LIMITER,
+        limit: 120,
+        path: '/api/pets/random',
+      },
+      {
+        ip: '192.0.2.21',
+        category: 'map',
+        limiter: env.MAP_RATE_LIMITER,
+        limit: 30,
+        path: '/api/pets/map',
+      },
+      {
+        ip: '192.0.2.22',
+        category: 'share-image',
+        limiter: env.SHARE_IMAGE_RATE_LIMITER,
+        limit: 60,
+        path: `/api/pets/${crypto.randomUUID()}/share-image`,
+      },
+    ];
+
+    for (const {ip, category, limiter, limit, path} of cases) {
+      await exhaustRateLimit(limiter, await sha256(`${category}:network:${ip}`), limit);
+      const response = await exports.default.fetch(
+        new Request(`https://example.com${path}`, {
+          headers: {'CF-Connecting-IP': ip},
+        }),
+      );
+      expect(response.status, `${category} should be rate limited`).toBe(429);
+      expect(response.headers.get('Retry-After')).toBe('60');
+    }
+  });
+
+  it('serves a repeated share image from cache instead of transforming again', async () => {
+    const {petId} = await insertPet();
+    const url = `https://example.com/api/pets/${petId}/share-image`;
+
+    const first = await exports.default.fetch(new Request(url));
+    expect(first.status).toBe(200);
+    await first.arrayBuffer();
+
+    // Unpublishing the pet would 404 an uncached request, so a 200 here can only
+    // come from the cache entry written by the first response.
+    await env.COMMUNITY_DB.prepare(
+      "UPDATE pets SET status = 'review' WHERE id = ?",
+    )
+      .bind(petId)
+      .run();
+
+    const second = await exports.default.fetch(new Request(url));
+    expect(second.status).toBe(200);
+    expect(second.headers.get('Cache-Control')).toBe('public, max-age=300');
+  });
+});
+
+describe('expired pet cleanup', () => {
+  it('deletes more pets than D1 allows bound parameters in one statement', async () => {
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners').run();
+
+    // D1 rejects statements with more than 100 bound parameters, so a single
+    // `IN (?, ? ...)` list cannot cover the 500-row sweep.
+    // `pets_one_approved_per_owner` allows a single approved pet per owner.
+    const expiredPets = 250;
+    const now = Date.now();
+    const imageKeys: string[] = [];
+    const statements = [];
+    for (let index = 0; index < expiredPets; index += 1) {
+      const ownerId = crypto.randomUUID();
+      const petId = crypto.randomUUID();
+      const imageKey = `pets/${petId}.webp`;
+      imageKeys.push(imageKey);
+      statements.push(
+        env.COMMUNITY_DB.prepare(
+          `INSERT INTO owners (id, token_hash, created_at, updated_at)
+           VALUES (?, ?, ?, ?)`,
+        ).bind(ownerId, await sha256(petId), now, now),
+        env.COMMUNITY_DB.prepare(
+          `INSERT INTO pets (
+            id, owner_id, image_key, nickname, bio, status, random_key,
+            created_at, published_at, expires_at
+          ) VALUES (?, ?, ?, 'Mochi', '', 'approved', 0.5, ?, ?, ?)`,
+        ).bind(petId, ownerId, imageKey, now, now, now - 1_000),
+      );
+      await env.PET_IMAGES.put(imageKey, new Uint8Array([1]));
+    }
+    await env.COMMUNITY_DB.batch(statements);
+
+    expect(await cleanupExpiredPets(env)).toBe(expiredPets);
+
+    const remaining = await env.COMMUNITY_DB.prepare(
+      'SELECT COUNT(*) AS count FROM pets',
+    ).first<{count: number}>();
+    expect(remaining?.count).toBe(0);
+    const orphanOwners = await env.COMMUNITY_DB.prepare(
+      'SELECT COUNT(*) AS count FROM owners',
+    ).first<{count: number}>();
+    expect(orphanOwners?.count).toBe(0);
+    expect(await env.PET_IMAGES.get(imageKeys[0])).toBeNull();
+    expect(await env.PET_IMAGES.get(imageKeys[expiredPets - 1])).toBeNull();
+  });
+
+  it('removes orphaned owners even when nothing expired', async () => {
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners').run();
+    const ownerId = crypto.randomUUID();
+    const now = Date.now();
+    await env.COMMUNITY_DB.prepare(
+      `INSERT INTO owners (id, token_hash, created_at, updated_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+      .bind(ownerId, await sha256(crypto.randomUUID()), now, now)
+      .run();
+
+    expect(await cleanupExpiredPets(env)).toBe(0);
+
+    expect(
+      await env.COMMUNITY_DB.prepare('SELECT id FROM owners WHERE id = ?')
+        .bind(ownerId)
+        .first(),
+    ).toBeNull();
+  });
+});
+
+describe('pet click buffering', () => {
+  async function petCountInD1(petId: string): Promise<number | null> {
+    const row = await env.COMMUNITY_DB.prepare(
+      'SELECT pet_count FROM pets WHERE id = ?',
+    )
+      .bind(petId)
+      .first<{pet_count: number}>();
+    return row?.pet_count ?? null;
+  }
+
+  it('buffers clicks in the object and flushes them to D1 on the alarm', async () => {
+    const {petId} = await insertPet();
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+
+    for (let index = 0; index < 3; index += 1) {
+      const event = await stub.recordClick({...clickPayload(), petId});
+      expect(event.petClicks).toBe(index + 1);
+    }
+
+    // Nothing has reached D1 yet — the click path performs no D1 write.
+    expect(await petCountInD1(petId)).toBe(0);
+
+    await runInDurableObject(stub, async (instance: PetClicker) => {
+      await instance.alarm();
+    });
+
+    expect(await petCountInD1(petId)).toBe(3);
+
+    // The buffer is drained, so a later flush must not double count.
+    await runInDurableObject(stub, async (instance: PetClicker) => {
+      await instance.alarm();
+    });
+    expect(await petCountInD1(petId)).toBe(3);
+  });
+
+  it('survives eviction with buffered clicks intact', async () => {
+    const {petId} = await insertPet();
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+
+    await stub.recordClick({...clickPayload(), petId});
+    await evictDurableObject(stub);
+
+    await runInDurableObject(stub, async (instance: PetClicker) => {
+      await instance.alarm();
+    });
+    expect(await petCountInD1(petId)).toBe(1);
+  });
+
+  it('does not count clicks for pets that are not publicly approved', async () => {
+    const {petId} = await insertPet({status: 'pending'});
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+
+    const event = await stub.recordClick({...clickPayload(), petId});
+    expect(event.petClicks).toBeUndefined();
+    // The submitted coordinates are kept when there is no pet location to use.
+    expect(event.lat).toBe(40.7128);
+
+    await runInDurableObject(stub, async (instance: PetClicker) => {
+      await instance.alarm();
+    });
+    expect(await petCountInD1(petId)).toBe(0);
+  });
+
+  it('stops counting once a pet is invalidated by moderation', async () => {
+    const {petId} = await insertPet();
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+
+    expect((await stub.recordClick({...clickPayload(), petId})).petClicks).toBe(
+      1,
+    );
+
+    await env.COMMUNITY_DB.prepare(
+      "UPDATE pets SET status = 'rejected' WHERE id = ?",
+    )
+      .bind(petId)
+      .run();
+    await stub.invalidatePet(petId);
+
+    const afterRemoval = await stub.recordClick({...clickPayload(), petId});
+    expect(afterRemoval.petClicks).toBeUndefined();
+
+    await runInDurableObject(stub, async (instance: PetClicker) => {
+      await instance.alarm();
+    });
+    // The buffered click is dropped with the pet rather than applied.
+    expect(await petCountInD1(petId)).toBe(0);
+  });
+
+  it('replaces the click coordinates with the pet location', async () => {
+    const location: PublicPetLocation = {
+      id: 'us-ny-nyc',
+      label: 'New York, NY, US',
+      city: 'New York',
+      region: 'NY',
+      countryCode: 'US',
+      lat: 40.5,
+      lng: -74,
+    };
+    const {petId} = await insertPet({location});
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+
+    const event = await stub.recordClick({...clickPayload(), petId});
+    expect(event).toMatchObject({
+      lat: location.lat,
+      lng: location.lng,
+      locationId: location.id,
+    });
   });
 });

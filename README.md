@@ -12,16 +12,19 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
 ## 架构
 
 - React + Vite：多页面前端（游戏、隐私、条款、私密人工审核页）。
-- Durable Object：精确保存全局点击数，并通过可休眠 WebSocket 广播实时事件。
+- Durable Object：精确保存全局点击数，缓冲每只宠物的互动数，并通过可休眠 WebSocket
+  广播实时事件。
 - D1：保存匿名所有者、宠物资料、审核任务和举报记录。
 - GeoNames 本地索引：把浏览器端已降精度的坐标解析为可公开的近似城市，无运行时第三方请求。
 - R2：保存服务器移除元数据并重新编码后的 WebP 宠物图片。
 - Cloudflare Images binding：解码、校验并限制图片最大边长为 1024px。
-- Cloudflare Queue + Workers AI：异步执行多模态安全审核。
-- Cloudflare Email Service：把不确定的上传或举报发送给人工审核者。
+- Cloudflare Queue：把每份投稿和举报异步转交人工审核。Workers AI 预筛由
+  `AI_MODERATION_ENABLED` 控制，当前为 `false`（全部人工审核）。
+- Cloudflare Email Service：把待审的上传和举报发送给人工审核者。
 - Workers Analytics Engine：保存不含访客或 owner 标识的产品事件和公开宠物曝光。
 - Turnstile：保护上传和举报接口。
-- Workers Rate Limiting binding：在业务处理前分别限制点击、上传、位置解析、举报和指标入口。
+- Workers Rate Limiting binding：在业务处理前限制点击、上传、位置解析、举报、指标、
+  随机取宠物、地图和分享卡片图入口。
 - Cron Trigger：每天清除过期内容，每周发送内部产品指标报告。
 
 匿名所有权通过浏览器生成的 256-bit 随机密钥实现。原始密钥只保存在该浏览器的
@@ -34,8 +37,9 @@ Pet Clicker 是一个部署在 Cloudflare Workers 上的全球宠物互动小游
    也可主动授权定位，浏览器先把坐标舍入到 0.5° 网格，再由本地 GeoNames 索引解析城市。
 2. Worker 验证 Turnstile 和输入，经 Images binding 解码并重新编码为静态 WebP，
    然后写入私有 R2 bucket；原文件不保留。
-3. Queue 调用 Workers AI 审核图片和文字。明确安全的内容自动发布，明确违规的内容
-   拒绝并删除图片，不确定内容进入人工审核。
+3. Queue 把投稿转入人工审核队列并发出审核邮件。若 `AI_MODERATION_ENABLED` 为
+   `true`，则先由 Workers AI 预筛：明确安全的自动发布，明确违规的拒绝并删除图片，
+   不确定的才进入人工审核。
 4. 人工审核邮件只包含一次性链接。令牌放在 URL fragment 中，不进入普通 HTTP
    请求日志；链接七天过期，决策后立即失效。
 5. 审核通过的宠物拥有不被搜索引擎收录的公开分享页；主人或访客可以通过系统分享面板
@@ -60,7 +64,7 @@ npm run dev
 快照时运行 `npm run locations:data`；普通构建与生产请求不会下载或调用 GeoNames。
 
 `.dev.vars.example` 使用 Cloudflare 官方的测试 Turnstile 密钥。它只能用于本地测试，
-不能用于生产。Images、Workers AI、Queue 和 Email 等托管绑定需要相应 Cloudflare
+不能用于生产。Images、Queue 和 Email 等托管绑定需要相应 Cloudflare
 资源；不测试上传时可以在 `wrangler.jsonc` 临时把 `COMMUNITY_PETS_ENABLED` 设为
 `false`，游戏全局点击功能仍可运行。
 
@@ -106,7 +110,8 @@ ANALYTICS_ACCOUNT_ID=... ANALYTICS_READ_TOKEN=... \
 - Queues `pet-moderation` 和 `pet-moderation-dlq`；
 - 正式 Turnstile site key；`TURNSTILE_SECRET` 以 Worker secret 保存。
 - Analytics Engine dataset `pet_clicker_product_events`；
-- 五个 Rate Limiting namespace，分别用于点击、上传、举报、位置解析和指标入口。
+- 八个 Rate Limiting namespace，分别用于点击、上传、举报、位置解析、指标入口、
+  随机取宠物、宠物地图和分享卡片图。
 
 若要部署到另一个 Cloudflare 账号，先确认资源名称没有冲突，再重新创建：
 
@@ -134,7 +139,8 @@ npm run d1:migrations:apply:production
    npx wrangler secret put TURNSTILE_SECRET
    ```
 
-2. 启用 Cloudflare Images 和 Workers AI。
+2. 启用 Cloudflare Images。仅在打算把 `AI_MODERATION_ENABLED` 设为 `true` 时才需要
+   启用 Workers AI。
 3. 为域名启用 Email Routing / Email Service，验证 `review@petclicker.app` 发件地址
    和 `privacy@petclicker.app` 收件地址。若使用其他地址，同时修改
    `REVIEW_SENDER`、`REVIEW_DESTINATION` 及 `send_email` allowlist。
@@ -160,6 +166,9 @@ npm run d1:migrations:apply:production
 - 举报：每个网络摘要每分钟 10 次；
 - 位置解析：每个网络摘要每分钟 10 次。
 - 产品指标：每个网络摘要每分钟 120 次。
+- 随机取宠物：每个网络摘要每分钟 120 次；
+- 宠物地图：每个网络摘要每分钟 30 次（最重的 D1 聚合查询）；
+- 分享卡片图：每个网络摘要每分钟 60 次（每次未命中缓存都是一次计费的 Images 变换）。
 
 超限请求在进入 Durable Object、Turnstile、D1、R2 或 Queue 前返回 `429` 和
 `Retry-After`。Rate Limiting API 是按 Cloudflare 数据中心本地、最终一致的防滥用
@@ -171,6 +180,47 @@ npm run d1:migrations:apply:production
 npm run preview
 npm run deploy
 ```
+
+## 数据读写约定
+
+- **点击不写 D1。** `/api/click` 只写全局 Durable Object：它缓存宠物的公开状态与
+  位置（TTL 30 秒），把互动数缓冲在自己的 SQLite 里，再由 alarm 每 10 秒批量写回
+  D1。因此 `pets.pet_count` 最终一致，最多滞后一个刷新周期；受影响的是随机宠物、
+  分享页和 `/api/pets/map` 的展示值，而 `/api/click` 的响应仍是实时值。缓冲量存在
+  Durable Object 的持久化存储中，对象被驱逐后由 alarm 唤醒继续写回。
+- **审核下架立即生效。** `approvePet` / `rejectPet` 会调用 Durable Object 的
+  `invalidatePet` 清掉缓存，不必等 TTL 过期。
+- **D1 每条语句最多 100 个绑定参数。** 任何按 id 列表批量读写的地方都必须分块，
+  参见 `worker/community.ts` 中的 `D1_PARAM_LIMIT`。R2 单次 `delete()` 最多
+  1000 个 key，对应 `R2_DELETE_BATCH`。
+- **先删 R2 再删 D1 行。** 数据库行是找到 R2 key 的唯一指针，先删行会让对象永远
+  无法回收。清理 cron 和 `DELETE /api/my-pet` 都遵循这个顺序。
+- **分享卡片图缓存 5 分钟。** `/api/pets/{id}/share-image` 每次未命中都是一次计费的
+  Cloudflare Images 变换，因此用 Cache API 缓存 300 秒。同一个 pet id 的卡片内容不变
+  （替换宠物会产生新 id），代价是**被下架的宠物最多还能在社交预览里出现 5 分钟**——
+  分享页本身会立刻停止解析。错误响应不缓存，所以新通过审核的宠物即时可见。
+- **Worker 响应不会被 Cloudflare 自动边缘缓存。** 只写 `Cache-Control` 头仅对浏览器
+  生效；要在服务端省下开销必须显式使用 Cache API。`/api/pets/map` 的 `max-age=60`
+  就属于只保护浏览器的情况，它的服务端开销靠限流控制。
+
+## 上线前检查
+
+```bash
+npm run verify
+
+# 确认生产库已应用全部 migrations
+npx wrangler d1 migrations list pet-clicker-community --remote
+
+# 0001 里的 PRAGMA 在 D1 中是 no-op，确认外键级联（删除所有者时连带删除宠物）生效
+npx wrangler d1 execute pet-clicker-community --remote --command "PRAGMA foreign_keys"
+```
+
+部署后观察一次每日清理 cron 的 `pet_cleanup_complete` 日志，以及首个刷新周期后
+`pets.pet_count` 是否正常增长。
+
+已知的后续扩容点：`/api/pets/map` 每次未命中都会对全部公开宠物做一次聚合，开销随
+宠物数线性增长（2 万只时约 2.3 ms/次）。目前靠限流控制；如果地图成为主要入口，
+下一步是用 Cache API 缓存聚合结果，或改为定时物化。
 
 ## API
 

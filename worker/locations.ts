@@ -1,5 +1,6 @@
 import type {PublicPetLocation} from '../shared/types';
 import {isCoarseCoordinate} from '../shared/location';
+import {isFlagEnabled} from './feature-flags';
 import {
   LOCATION_BUCKETS,
   LOCATION_DATA_META,
@@ -141,7 +142,7 @@ export async function handleLocationResolve(
   }
   if (
     env.COMMUNITY_PETS_ENABLED !== 'true' ||
-    env.PET_LOCATIONS_ENABLED !== 'true'
+    !isFlagEnabled(env.PET_LOCATIONS_ENABLED)
   ) {
     return Response.json(
       {error: 'Approximate pet locations are not available'},

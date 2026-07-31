@@ -58,7 +58,7 @@ const en = {
   'game.trust':
     'Shared photos are stripped of metadata, re-encoded, moderated, and removed after 90 days.',
   'game.ownerKey': 'Your anonymous owner key stays in this browser.',
-  'game.status.pending': 'Automated safety review is in progress.',
+  'game.status.pending': 'Waiting for a reviewer to take a look.',
   'game.status.review': 'A human reviewer is taking a closer look.',
   'game.status.rejected': 'This submission could not be published.',
   'game.status.expired': 'This pet is no longer public.',
@@ -244,7 +244,7 @@ const zh: Record<keyof typeof en, string> = {
   'game.communityUnavailable': '社区宠物暂时不可用，但你仍然可以摸摸这只小猫。',
   'game.trust': '共享照片会移除元数据、重新编码、接受审核，并在 90 天后删除。',
   'game.ownerKey': '匿名所有者密钥只保存在这个浏览器中。',
-  'game.status.pending': '正在进行自动安全审核。',
+  'game.status.pending': '正在等待审核。',
   'game.status.review': '人工审核员正在进一步查看。',
   'game.status.rejected': '这次投稿无法公开。',
   'game.status.expired': '这只宠物已不再公开。',

@@ -115,9 +115,9 @@ function TermsOfUse() {
           accept or publish a street address through the location control.
         </p>
         <p>
-          Submissions are reviewed automatically and may be reviewed by a
-          person. We may reject, remove, or decline to display content, respond
-          to reports, and change moderation rules to keep the service safe.
+          Every submission is reviewed by a person before it can be published.
+          We may reject, remove, or decline to display content, respond to
+          reports, and change moderation rules to keep the service safe.
           Moderation is not guaranteed to catch every issue. Use the report
           control or email us if something should be reviewed.
         </p>

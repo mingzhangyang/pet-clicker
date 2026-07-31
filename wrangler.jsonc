@@ -26,6 +26,7 @@
 	"vars": {
 		"COMMUNITY_PETS_ENABLED": "true",
 		"PET_LOCATIONS_ENABLED": "true",
+		"AI_MODERATION_ENABLED": "false",
 		"TURNSTILE_SITE_KEY": "0x4AAAAAAEBkSaBZIP95hJUU",
 		"PUBLIC_BASE_URL": "https://petclicker.app",
 		"REVIEW_DESTINATION": "privacy@petclicker.app",
@@ -34,6 +35,7 @@
 		"REPORT_DESTINATION": "reports@petclicker.app",
 		"REPORT_SENDER": "reports@petclicker.app"
 	},
+	// Declared for `wrangler types`; set the values with `wrangler secret put`.
 	"secrets": {
 		"required": [
 			"TURNSTILE_SECRET",
@@ -78,6 +80,30 @@
 			"namespace_id": "2026073005",
 			"simple": {
 				"limit": 120,
+				"period": 60
+			}
+		},
+		{
+			"name": "BROWSE_RATE_LIMITER",
+			"namespace_id": "2026073006",
+			"simple": {
+				"limit": 120,
+				"period": 60
+			}
+		},
+		{
+			"name": "MAP_RATE_LIMITER",
+			"namespace_id": "2026073007",
+			"simple": {
+				"limit": 30,
+				"period": 60
+			}
+		},
+		{
+			"name": "SHARE_IMAGE_RATE_LIMITER",
+			"namespace_id": "2026073008",
+			"simple": {
+				"limit": 60,
 				"period": 60
 			}
 		}

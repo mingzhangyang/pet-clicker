@@ -123,13 +123,15 @@ function PrivacyPolicy() {
 
         <h3>Safety review and reports</h3>
         <p>
-          Uploaded images and profile text are checked by Cloudflare Workers AI
-          to decide whether they are suitable for a friendly, all-ages pet
-          gallery. Uncertain uploads and community reports may be sent to an
-          authorized human reviewer through Cloudflare&apos;s email service.
-          Review emails contain the pet nickname, moderation reason, and a
-          private one-time link that expires after seven days. Reports store the
-          pet identifier, selected reason, status, and timestamps.
+          Every uploaded image and profile text is reviewed by an authorized
+          person before it can be published, to decide whether it is suitable
+          for a friendly, all-ages pet gallery. Community reports are reviewed
+          the same way. Review requests reach the reviewer through
+          Cloudflare&apos;s email service and contain the pet nickname, the
+          reason for review, and a private one-time link that expires after
+          seven days. Opening that link shows the reviewer your uploaded photo
+          and profile text. Reports store the pet identifier, selected reason,
+          status, and timestamps.
         </p>
         <p>
           Cloudflare Turnstile processes security signals when you submit or
@@ -209,8 +211,8 @@ function PrivacyPolicy() {
         <p>
           Cloudflare provides hosting, networking, security, real-time
           infrastructure, R2 object storage, D1 database storage, image
-          transformation, Workers AI moderation, email delivery, Turnstile,
-          logs, and optional aggregate analytics. Cloudflare operates a global
+          transformation, email delivery, Turnstile, logs, and optional
+          aggregate analytics. Cloudflare operates a global
           network and may process service data in countries outside your own,
           including the United States and the European Economic Area. Read{' '}
           <a href="https://www.cloudflare.com/privacypolicy/">
@@ -223,8 +225,8 @@ function PrivacyPolicy() {
       <section>
         <h2>Storage and retention</h2>
         <p>
-          Approved pet profiles and images expire after 90 days. Pending or
-          human-review submissions expire after seven days. Rejected images
+          Approved pet profiles and images expire after 90 days. Submissions
+          waiting for review expire after seven days. Rejected images
           are removed immediately, while rejection status may remain available
           to the submitting browser for up to seven days. Replaced, deleted,
           and expired image objects are removed by the service&apos;s cleanup

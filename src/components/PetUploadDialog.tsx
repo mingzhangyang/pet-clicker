@@ -700,7 +700,7 @@ export default function PetUploadDialog({
                   }}
                   maxLength={160}
                   rows={3}
-                  className="w-full resize-none rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
+                  className="scroll-quiet w-full resize-none rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
                   placeholder={t('upload.bioPlaceholder')}
                 />
                 <span className="mt-1 block text-right text-xs text-ink-muted">

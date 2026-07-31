@@ -69,6 +69,8 @@
 
   --focus: light-dark(#db2777, #f472b6);
   --backdrop: light-dark(rgb(15 23 42 / 0.45), rgb(2 6 23 / 0.88));
+  --scroll-thumb: light-dark(rgb(15 23 42 / 0.18), rgb(255 255 255 / 0.16));
+  --scroll-thumb-hover: light-dark(rgb(15 23 42 / 0.32), rgb(255 255 255 / 0.3));
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -308,6 +310,58 @@ a:focus-visible {
 
 .dialog-panel.dialog-panel-flush {
   padding: 0;
+}
+
+/* A scroll bar inside a dialog is noise until the moment you reach for it, so
+   the thumb starts invisible and only fades in while the pointer or the focus
+   is inside the scroller. Firefox gets the same two states through
+   `scrollbar-color`; WebKit needs the pseudo-elements below. */
+.dialog-panel,
+.scroll-quiet {
+  scrollbar-color: transparent transparent;
+  scrollbar-width: thin;
+}
+
+.dialog-panel:hover,
+.dialog-panel:focus-within,
+.scroll-quiet:hover,
+.scroll-quiet:focus-within,
+.scroll-quiet:focus {
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.dialog-panel::-webkit-scrollbar,
+.scroll-quiet::-webkit-scrollbar {
+  width: 10px;
+}
+
+.dialog-panel::-webkit-scrollbar-track,
+.scroll-quiet::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* The transparent border plus `content-box` clipping is what keeps a 10px-wide
+   track carrying a 4px-wide thumb — WebKit has no width of its own for it. */
+.dialog-panel::-webkit-scrollbar-thumb,
+.scroll-quiet::-webkit-scrollbar-thumb {
+  background-clip: content-box;
+  background-color: transparent;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  transition: background-color 200ms ease;
+}
+
+.dialog-panel:hover::-webkit-scrollbar-thumb,
+.dialog-panel:focus-within::-webkit-scrollbar-thumb,
+.scroll-quiet:hover::-webkit-scrollbar-thumb,
+.scroll-quiet:focus-within::-webkit-scrollbar-thumb,
+.scroll-quiet:focus::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+}
+
+.dialog-panel::-webkit-scrollbar-thumb:hover,
+.scroll-quiet::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
 }
 
 .pet-feedback {

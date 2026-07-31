@@ -116,7 +116,7 @@ export default function PetShareButton({
         open={manualUrl !== null}
         onClose={() => setManualUrl(null)}
         title={t('share.title')}
-        className="w-full max-w-md"
+        className="max-w-md"
       >
         {manualUrl && (
           <section className="dialog-panel">

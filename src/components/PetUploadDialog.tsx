@@ -452,371 +452,385 @@ export default function PetUploadDialog({
       onClose={onClose}
       title={t('upload.title')}
       dismissible={!submitting}
-      className="w-full max-w-lg"
+      className="max-w-lg md:max-w-4xl"
     >
       <section className="dialog-panel dialog-panel-flush">
-        <div className="p-6 pb-0">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 p-6 pb-0">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent-icon">
-                {t('upload.eyebrow')}
+              {t('upload.eyebrow')}
             </p>
-              <h2
-                className="mt-2 text-2xl font-black"
-                tabIndex={-1}
-                data-dialog-autofocus
-              >
-                {t('upload.title')}
+            <h2
+              className="mt-2 text-2xl font-black"
+              tabIndex={-1}
+              data-dialog-autofocus
+            >
+              {t('upload.title')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={submitting}
-              className="icon-control"
-              aria-label={t('upload.close')}
+            className="icon-control"
+            aria-label={t('upload.close')}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        </div>
 
-        <form className="mt-6 space-y-5 px-6 pb-6" onSubmit={submit} noValidate>
-          <div className="block">
-            <p className="mb-2 block text-sm font-bold text-ink-body">
-              {t('upload.photo')}
-            </p>
-            {decodedImage ? (
-              <div
-                ref={cropPanelRef}
-                role="group"
-                aria-label={t('upload.actualPreview')}
-                aria-describedby={cropHintId}
-                tabIndex={-1}
-                data-crop-x={cropPosition.xPercent}
-                data-crop-y={cropPosition.yPercent}
-                data-crop-zoom={cropZoom}
-                className="rounded-2xl border border-accent-line bg-surface-sunken p-4 focus:outline-none focus:ring-4 focus:ring-focus"
-              >
-                <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-accent-ink">
-                  {t('upload.actualPreview')}
-                </p>
-                <div className="mt-4 flex justify-center">
-                  <PetImageCropPreview
-                    image={decodedImage}
-                    position={cropPosition}
-                    zoom={cropZoom}
-                    onPositionChange={setCropPosition}
-                  />
-                </div>
-                <p
-                  id={cropHintId}
-                  className="mx-auto mt-4 max-w-sm text-center text-xs leading-5 text-ink-muted"
+        <form className="mt-6 px-6 pb-6" onSubmit={submit} noValidate>
+          {/* The photo takes 3 of 5 columns against the text fields' 2. Below
+              `md` there is no room for the crop circle beside an input. */}
+          <div className="grid gap-5 md:grid-cols-5">
+            <div className="flex flex-col md:col-span-3">
+              <p className="mb-2 block text-sm font-bold text-ink-body">
+                {t('upload.photo')}
+              </p>
+              {decodedImage ? (
+                <div
+                  ref={cropPanelRef}
+                  role="group"
+                  aria-label={t('upload.actualPreview')}
+                  aria-describedby={cropHintId}
+                  tabIndex={-1}
+                  data-crop-x={cropPosition.xPercent}
+                  data-crop-y={cropPosition.yPercent}
+                  data-crop-zoom={cropZoom}
+                  className="rounded-2xl border border-accent-line bg-surface-sunken p-4 focus:outline-none focus:ring-4 focus:ring-focus"
                 >
-                  {t('upload.cropHelp')}
-                </p>
-                <label className="mx-auto mt-4 block max-w-sm">
-                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
-                    <span>{t('upload.zoom')}</span>
-                    <span className="tabular-nums text-accent-ink">
-                      {Math.round(cropZoom * 100)}%
-                    </span>
-                  </span>
-                  <span className="mt-2 flex items-center gap-3">
-                    <ZoomOut
-                      className="h-4 w-4 shrink-0 text-ink-subtle"
-                      aria-hidden="true"
+                  <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-accent-ink">
+                    {t('upload.actualPreview')}
+                  </p>
+                  <div className="mt-4 flex justify-center">
+                    <PetImageCropPreview
+                      image={decodedImage}
+                      position={cropPosition}
+                      zoom={cropZoom}
+                      onPositionChange={setCropPosition}
                     />
-                    <input
-                      type="range"
-                      min={MIN_CROP_ZOOM}
-                      max={MAX_CROP_ZOOM}
-                      step={0.05}
-                      value={cropZoom}
-                      onChange={(event) =>
-                        setCropZoom(Number(event.target.value))
-                      }
+                  </div>
+                  <p
+                    id={cropHintId}
+                    className="mx-auto mt-3 max-w-sm text-center text-xs leading-5 text-ink-muted"
+                  >
+                    {t('upload.cropHelp')}
+                  </p>
+                  <label className="mx-auto mt-3 block max-w-sm md:max-w-md">
+                    <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
+                      <span>{t('upload.zoom')}</span>
+                      <span className="tabular-nums text-accent-ink">
+                        {Math.round(cropZoom * 100)}%
+                      </span>
+                    </span>
+                    <span className="mt-2 flex items-center gap-3">
+                      <ZoomOut
+                        className="h-4 w-4 shrink-0 text-ink-subtle"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="range"
+                        min={MIN_CROP_ZOOM}
+                        max={MAX_CROP_ZOOM}
+                        step={0.05}
+                        value={cropZoom}
+                        onChange={(event) =>
+                          setCropZoom(Number(event.target.value))
+                        }
+                        disabled={submitting}
+                        className="h-11 min-w-0 flex-1 cursor-pointer accent-pink-500"
+                      />
+                      <ZoomIn
+                        className="h-4 w-4 shrink-0 text-ink-subtle"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </label>
+                  {/* Side by side once the column is wide enough, which keeps
+                      the panel short enough to leave the submit bar in view. */}
+                  <div className="mx-auto mt-3 grid max-w-sm gap-x-4 md:max-w-md md:grid-cols-2">
+                    <label className="block">
+                      <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
+                        <span>{t('upload.positionX')}</span>
+                        <span className="tabular-nums text-accent-ink">
+                          {Math.round(cropPosition.xPercent)}%
+                        </span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={cropPosition.xPercent}
+                        onChange={(event) =>
+                          setCropPosition((current) => ({
+                            ...current,
+                            xPercent: Number(event.target.value),
+                          }))
+                        }
+                        disabled={submitting || !cropAxes.horizontal}
+                        className="mt-2 h-11 w-full cursor-pointer accent-pink-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      />
+                    </label>
+                    <label className="mt-1 block md:mt-0">
+                      <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
+                        <span>{t('upload.positionY')}</span>
+                        <span className="tabular-nums text-accent-ink">
+                          {Math.round(cropPosition.yPercent)}%
+                        </span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={cropPosition.yPercent}
+                        onChange={(event) =>
+                          setCropPosition((current) => ({
+                            ...current,
+                            yPercent: Number(event.target.value),
+                          }))
+                        }
+                        disabled={submitting || !cropAxes.vertical}
+                        className="mt-2 h-11 w-full cursor-pointer accent-pink-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      />
+                    </label>
+                  </div>
+                  <div className="mt-3 flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={submitting || imageLoading}
+                      className="button-secondary"
+                    >
+                      <ImagePlus className="h-4 w-4" />
+                      {t('upload.changePhoto')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCropPosition(CENTERED_CROP);
+                        setCropZoom(MIN_CROP_ZOOM);
+                      }}
                       disabled={submitting}
-                      className="h-11 min-w-0 flex-1 cursor-pointer accent-pink-500"
-                    />
-                    <ZoomIn
-                      className="h-4 w-4 shrink-0 text-ink-subtle"
-                      aria-hidden="true"
-                    />
-                  </span>
-                </label>
-                <label className="mx-auto mt-3 block max-w-sm">
-                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
-                    <span>{t('upload.positionX')}</span>
-                    <span className="tabular-nums text-accent-ink">
-                      {Math.round(cropPosition.xPercent)}%
-                    </span>
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={cropPosition.xPercent}
-                    onChange={(event) =>
-                      setCropPosition((current) => ({
-                        ...current,
-                        xPercent: Number(event.target.value),
-                      }))
-                    }
-                    disabled={submitting || !cropAxes.horizontal}
-                    className="mt-2 h-11 w-full cursor-pointer accent-pink-500 disabled:cursor-not-allowed disabled:opacity-40"
-                  />
-                </label>
-                <label className="mx-auto mt-1 block max-w-sm">
-                  <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
-                    <span>{t('upload.positionY')}</span>
-                    <span className="tabular-nums text-accent-ink">
-                      {Math.round(cropPosition.yPercent)}%
-                    </span>
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={cropPosition.yPercent}
-                    onChange={(event) =>
-                      setCropPosition((current) => ({
-                        ...current,
-                        yPercent: Number(event.target.value),
-                      }))
-                    }
-                    disabled={submitting || !cropAxes.vertical}
-                    className="mt-2 h-11 w-full cursor-pointer accent-pink-500 disabled:cursor-not-allowed disabled:opacity-40"
-                  />
-                </label>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={submitting || imageLoading}
-                    className="button-secondary"
-                  >
-                    <ImagePlus className="h-4 w-4" />
-                    {t('upload.changePhoto')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCropPosition(CENTERED_CROP);
-                      setCropZoom(MIN_CROP_ZOOM);
-                    }}
-                    disabled={submitting}
-                    className="button-secondary bg-transparent"
-                  >
-                    {t('upload.reset')}
-                  </button>
+                      className="button-secondary bg-transparent"
+                    >
+                      {t('upload.reset')}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <button
-                ref={dropzoneRef}
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
+              ) : (
+                <button
+                  ref={dropzoneRef}
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={submitting || imageLoading}
+                  // Grows to fill the column so the empty state does not leave
+                  // a hole where the crop panel will land.
+                  className="flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-accent-line bg-surface-sunken p-4 text-center text-ink-muted hover:border-accent-icon focus-visible:ring-4 focus-visible:ring-focus md:h-auto md:min-h-40 md:flex-1"
+                >
+                  <ImagePlus className="h-8 w-8 text-accent-icon" />
+                  {imageLoading ? t('upload.preparing') : t('upload.photoHelp')}
+                </button>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                // Driven by the visible buttons, so it must not be its own
+                // (invisible) tab stop.
+                tabIndex={-1}
+                className="sr-only"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 disabled={submitting || imageLoading}
-                className="flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-accent-line bg-surface-sunken p-4 text-center text-ink-muted hover:border-accent-icon focus-visible:ring-4 focus-visible:ring-focus"
-              >
-                <ImagePlus className="h-8 w-8 text-accent-icon" />
-                {imageLoading ? t('upload.preparing') : t('upload.photoHelp')}
-              </button>
-            )}
-            <input
-              ref={fileInputRef}
-              type="file"
-              // Driven by the visible buttons, so it must not be its own
-              // (invisible) tab stop.
-              tabIndex={-1}
-              className="sr-only"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              disabled={submitting || imageLoading}
-              aria-label={t('upload.photo')}
-              onClick={(event) => {
-                event.currentTarget.value = '';
-              }}
-              onChange={(event) => {
-                void selectImage(event.target.files?.[0]);
-              }}
-              aria-describedby={fieldErrors.photo ? 'pet-photo-error' : undefined}
+                aria-label={t('upload.photo')}
+                onClick={(event) => {
+                  event.currentTarget.value = '';
+                }}
+                onChange={(event) => {
+                  void selectImage(event.target.files?.[0]);
+                }}
+                aria-describedby={fieldErrors.photo ? 'pet-photo-error' : undefined}
+              />
+              {fieldErrors.photo && (
+                <p
+                  id="pet-photo-error"
+                  role="alert"
+                  className="mt-2 block text-sm font-semibold text-danger"
+                >
+                  {fieldErrors.photo}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-5 md:col-span-2">
+              <label className="block">
+                <span className="mb-2 block text-sm font-bold text-ink-body">
+                  {t('upload.nickname')}
+                </span>
+                <input
+                  value={nickname}
+                  onChange={(event) => {
+                    markFormStarted();
+                    setNickname(event.target.value);
+                    setFieldErrors((current) => ({...current, nickname: undefined}));
+                  }}
+                  maxLength={30}
+                  required
+                  className="w-full rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
+                  placeholder={t('upload.nicknamePlaceholder')}
+                  aria-invalid={Boolean(fieldErrors.nickname)}
+                  aria-describedby={fieldErrors.nickname ? 'pet-nickname-error' : undefined}
+                />
+                {fieldErrors.nickname && (
+                  <span id="pet-nickname-error" className="mt-2 block text-sm font-semibold text-danger">
+                    {fieldErrors.nickname}
+                  </span>
+                )}
+              </label>
+
+              <label className="block">
+                <span className="mb-2 block text-sm font-bold text-ink-body">
+                  {t('upload.bio')}
+                </span>
+                <textarea
+                  value={bio}
+                  onChange={(event) => {
+                    markFormStarted();
+                    setBio(event.target.value);
+                  }}
+                  maxLength={160}
+                  rows={3}
+                  className="w-full resize-none rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
+                  placeholder={t('upload.bioPlaceholder')}
+                />
+                <span className="mt-1 block text-right text-xs text-ink-muted">
+                  {bio.length}/160
+                </span>
+              </label>
+
+              {locationsEnabled && (
+                <section className="rounded-2xl border border-info-line bg-info-surface p-4">
+                  <div className="flex items-start gap-3">
+                    <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-info" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-ink-strong">
+                        {t('upload.locationTitle')}
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-ink-subtle">
+                        {t('upload.locationHelp')}
+                      </p>
+                      {location ? (
+                        <div className="mt-3">
+                          <p className="rounded-xl bg-surface-sunken px-3 py-2 text-sm font-semibold text-info-ink">
+                            {t('game.near', {location: location.label})}
+                          </p>
+                          <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-ink-muted">
+                            <input
+                              type="checkbox"
+                              checked={locationConsent}
+                              onChange={(event) => {
+                                markFormStarted();
+                                setLocationConsent(event.target.checked);
+                                setFieldErrors((current) => ({...current, location: undefined}));
+                              }}
+                              className="mt-1 h-4 w-4 accent-sky-400"
+                            />
+                            <span>
+                              {t('upload.locationConsent')}
+                            </span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLocation(null);
+                              setLocationConsent(false);
+                              setLocationError(null);
+                            }}
+                            className="mt-2 inline-flex min-h-11 items-center rounded-lg text-xs font-bold text-ink-muted hover:text-ink"
+                          >
+                            {t('upload.locationRemove')}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={locate}
+                          disabled={locating}
+                          className="button-secondary mt-3 border-info-line bg-info-surface text-xs text-info-ink hover:bg-info-surface"
+                        >
+                          <LocateFixed
+                            className={`h-4 w-4 ${locating ? 'animate-pulse' : ''}`}
+                          />
+                          {locating
+                            ? t('upload.locationFinding')
+                            : t('upload.locationUse')}
+                        </button>
+                      )}
+                      {locationError && (
+                        <p className="mt-2 text-xs leading-5 text-warn">
+                          {locationError}
+                        </p>
+                      )}
+                      {fieldErrors.location && (
+                        <p className="mt-2 text-xs font-semibold leading-5 text-danger">
+                          {fieldErrors.location}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              <label className="flex items-start gap-3 rounded-xl bg-surface-sunken p-4 text-sm leading-6 text-ink-muted">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(event) => {
+                    markFormStarted();
+                    setConsent(event.target.checked);
+                    setFieldErrors((current) => ({...current, consent: undefined}));
+                  }}
+                  className="mt-1 h-4 w-4 accent-pink-500"
+                />
+                <span>
+                  {t('upload.consent')}
+                </span>
+              </label>
+              {fieldErrors.consent && (
+                <p className="-mt-3 text-sm font-semibold text-danger">
+                  {fieldErrors.consent}
+                </p>
+              )}
+
+              <div className="flex gap-2 rounded-xl border border-success-line bg-success-surface p-3 text-xs leading-5 text-success-ink">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                {t('upload.security')}
+              </div>
+            </div>
+          </div>
+
+          {/* Full width below the split: the Turnstile widget is a fixed 300px
+              that would overflow the narrow column at the `md` breakpoint. */}
+          <div className="mt-5 space-y-5">
+            <TurnstileWidget
+              siteKey={siteKey}
+              onToken={handleTurnstileToken}
+              resetSignal={turnstileReset}
             />
-            {fieldErrors.photo && (
-              <p
-                id="pet-photo-error"
-                role="alert"
-                className="mt-2 block text-sm font-semibold text-danger"
-              >
-                {fieldErrors.photo}
+            {fieldErrors.verification && (
+              <p className="-mt-3 text-sm font-semibold text-danger">
+                {fieldErrors.verification}
+              </p>
+            )}
+
+            {error && (
+              <p role="alert" className="text-sm font-semibold text-danger">
+                {error}
               </p>
             )}
           </div>
 
-          <label className="block">
-            <span className="mb-2 block text-sm font-bold text-ink-body">
-              {t('upload.nickname')}
-            </span>
-            <input
-              value={nickname}
-              onChange={(event) => {
-                markFormStarted();
-                setNickname(event.target.value);
-                setFieldErrors((current) => ({...current, nickname: undefined}));
-              }}
-              maxLength={30}
-              required
-              className="w-full rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
-              placeholder={t('upload.nicknamePlaceholder')}
-              aria-invalid={Boolean(fieldErrors.nickname)}
-              aria-describedby={fieldErrors.nickname ? 'pet-nickname-error' : undefined}
-            />
-            {fieldErrors.nickname && (
-              <span id="pet-nickname-error" className="mt-2 block text-sm font-semibold text-danger">
-                {fieldErrors.nickname}
-              </span>
-            )}
-          </label>
-
-          <label className="block">
-            <span className="mb-2 block text-sm font-bold text-ink-body">
-              {t('upload.bio')}
-            </span>
-            <textarea
-              value={bio}
-              onChange={(event) => {
-                markFormStarted();
-                setBio(event.target.value);
-              }}
-              maxLength={160}
-              rows={3}
-              className="w-full resize-none rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
-              placeholder={t('upload.bioPlaceholder')}
-            />
-            <span className="mt-1 block text-right text-xs text-ink-muted">
-              {bio.length}/160
-            </span>
-          </label>
-
-          {locationsEnabled && (
-            <section className="rounded-2xl border border-info-line bg-info-surface p-4">
-              <div className="flex items-start gap-3">
-                <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-info" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-ink-strong">
-                    {t('upload.locationTitle')}
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-ink-subtle">
-                    {t('upload.locationHelp')}
-                  </p>
-                  {location ? (
-                    <div className="mt-3">
-                      <p className="rounded-xl bg-surface-sunken px-3 py-2 text-sm font-semibold text-info-ink">
-                        {t('game.near', {location: location.label})}
-                      </p>
-                      <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-ink-muted">
-                        <input
-                          type="checkbox"
-                          checked={locationConsent}
-                          onChange={(event) => {
-                            markFormStarted();
-                            setLocationConsent(event.target.checked);
-                            setFieldErrors((current) => ({...current, location: undefined}));
-                          }}
-                          className="mt-1 h-4 w-4 accent-sky-400"
-                        />
-                        <span>
-                          {t('upload.locationConsent')}
-                        </span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocation(null);
-                          setLocationConsent(false);
-                          setLocationError(null);
-                        }}
-                        className="mt-2 inline-flex min-h-11 items-center rounded-lg text-xs font-bold text-ink-muted hover:text-ink"
-                      >
-                        {t('upload.locationRemove')}
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={locate}
-                      disabled={locating}
-                      className="button-secondary mt-3 border-info-line bg-info-surface text-xs text-info-ink hover:bg-info-surface"
-                    >
-                      <LocateFixed
-                        className={`h-4 w-4 ${locating ? 'animate-pulse' : ''}`}
-                      />
-                      {locating
-                        ? t('upload.locationFinding')
-                        : t('upload.locationUse')}
-                    </button>
-                  )}
-                  {locationError && (
-                    <p className="mt-2 text-xs leading-5 text-warn">
-                      {locationError}
-                    </p>
-                  )}
-                  {fieldErrors.location && (
-                    <p className="mt-2 text-xs font-semibold leading-5 text-danger">
-                      {fieldErrors.location}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </section>
-          )}
-
-          <label className="flex items-start gap-3 rounded-xl bg-surface-sunken p-4 text-sm leading-6 text-ink-muted">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(event) => {
-                markFormStarted();
-                setConsent(event.target.checked);
-                setFieldErrors((current) => ({...current, consent: undefined}));
-              }}
-              className="mt-1 h-4 w-4 accent-pink-500"
-            />
-            <span>
-              {t('upload.consent')}
-            </span>
-          </label>
-          {fieldErrors.consent && (
-            <p className="-mt-3 text-sm font-semibold text-danger">
-              {fieldErrors.consent}
-            </p>
-          )}
-
-          <TurnstileWidget
-            siteKey={siteKey}
-            onToken={handleTurnstileToken}
-            resetSignal={turnstileReset}
-          />
-          {fieldErrors.verification && (
-            <p className="-mt-3 text-sm font-semibold text-danger">
-              {fieldErrors.verification}
-            </p>
-          )}
-
-          <div className="flex gap-2 rounded-xl border border-success-line bg-success-surface p-3 text-xs leading-5 text-success-ink">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-            {t('upload.security')}
-          </div>
-
-          {error && (
-            <p role="alert" className="text-sm font-semibold text-danger">
-              {error}
-            </p>
-          )}
-
-          <div className="sticky -bottom-6 -mx-6 border-t border-hairline bg-surface px-6 py-4 backdrop-blur">
+          <div className="sticky -bottom-6 -mx-6 mt-5 border-t border-hairline bg-surface px-6 py-4 backdrop-blur">
             <button
               type="submit"
               disabled={submitting || imageLoading}

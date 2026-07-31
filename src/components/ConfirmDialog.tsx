@@ -30,7 +30,7 @@ export default function ConfirmDialog({
       onClose={onClose}
       title={title}
       dismissible={!busy}
-      className="w-full max-w-md"
+      className="max-w-md"
     >
       <section className="dialog-panel">
         <div className="flex items-start justify-between gap-4">

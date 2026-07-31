@@ -276,15 +276,19 @@ a:focus-visible {
   opacity: 0.55;
 }
 
+/* The width baseline lives here, but the cap belongs to each dialog's
+   `max-w-*` utility. It has to be `width`, not `max-width` — this rule is
+   unlayered, so a `max-width` here would silently beat the utilities layer
+   the same way the bare `button { font: inherit }` above once did. */
 .app-dialog {
   background: transparent;
   border: 0;
   color: var(--ink-strong);
   margin: auto;
   max-height: calc(100dvh - 2rem);
-  max-width: calc(100vw - 2rem);
   overflow: visible;
   padding: 0;
+  width: calc(100vw - 2rem);
 }
 
 .app-dialog::backdrop {

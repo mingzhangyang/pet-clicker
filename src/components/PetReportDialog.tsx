@@ -88,7 +88,7 @@ export default function PetReportDialog({
       onClose={onClose}
       title={t('report.title', {name: pet.nickname})}
       dismissible={!submitting}
-      className="w-full max-w-md"
+      className="max-w-md"
     >
       <section className="dialog-panel">
         <div className="flex items-start justify-between">

@@ -15,6 +15,7 @@ export default defineConfig(() => {
             input: {
               main: path.resolve(__dirname, 'index.html'),
               pet: path.resolve(__dirname, 'pet/index.html'),
+              about: path.resolve(__dirname, 'about/index.html'),
               privacy: path.resolve(__dirname, 'privacy/index.html'),
               terms: path.resolve(__dirname, 'terms/index.html'),
               review: path.resolve(__dirname, 'review/index.html'),

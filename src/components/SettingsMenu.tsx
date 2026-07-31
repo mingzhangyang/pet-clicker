@@ -1,4 +1,4 @@
-import {Settings, Volume2, VolumeX} from 'lucide-react';
+import {Info, Settings, Volume2, VolumeX} from 'lucide-react';
 import {useEffect, useId, useRef, useState} from 'react';
 import {useI18n} from '../lib/i18n';
 import LanguageOption from './settings/LanguageOption';
@@ -99,6 +99,15 @@ export default function SettingsMenu({
               {soundEnabled ? t('sound.mute') : t('sound.enable')}
             </button>
           )}
+          {/* A link, not a toggle: it leaves the page, so it sits below a
+              hairline instead of pretending to be another switch. */}
+          <a
+            href="/about/"
+            className="menu-item mt-1 border-t border-hairline"
+          >
+            <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {t('menu.about')}
+          </a>
         </div>
       )}
     </div>

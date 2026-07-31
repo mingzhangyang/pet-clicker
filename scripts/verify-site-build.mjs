@@ -11,6 +11,7 @@ const clientDirectory = path.join(rootDirectory, 'dist', 'client');
 const requiredFiles = [
   'index.html',
   'pet/index.html',
+  'about/index.html',
   'privacy/index.html',
   'terms/index.html',
   'review/index.html',
@@ -48,6 +49,19 @@ for (const expected of [
 ]) {
   if (!homepage.includes(expected)) {
     throw new Error(`Homepage is missing expected metadata: ${expected}`);
+  }
+}
+
+const aboutPage = await readFile(
+  path.join(clientDirectory, 'about', 'index.html'),
+  'utf8',
+);
+for (const expected of [
+  'rel="canonical" href="https://petclicker.app/about/"',
+  'name="robots" content="index,follow,max-image-preview:large"',
+]) {
+  if (!aboutPage.includes(expected)) {
+    throw new Error(`About page is missing expected metadata: ${expected}`);
   }
 }
 

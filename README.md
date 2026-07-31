@@ -11,7 +11,8 @@ Level/Affection 进度只保存在当前浏览器的 `localStorage` 中。
 
 ## 架构
 
-- React + Vite：多页面前端（游戏、隐私、条款、私密人工审核页）。
+- React + Vite：多页面前端（游戏、产品介绍、隐私、条款、私密人工审核页）。
+  产品介绍页 `/about/` 从页头设置菜单进入，与首页一样允许搜索引擎收录。
 - 主题：`src/index.css` 的 `:root` 用 `light-dark()` 一次性声明浅色 / 深色两套语义色标
   （`--canvas`、`--surface`、`--ink-*`、`--accent-*` 等），再由 `@theme inline` 暴露成
   `bg-canvas`、`text-ink-muted` 这类 Tailwind 工具类。默认跟随系统；`src/lib/theme.ts`

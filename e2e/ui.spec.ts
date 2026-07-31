@@ -661,6 +661,7 @@ test('home page has no serious or critical axe violations', async ({page}) => {
   expect(await blockingAxeViolations(page)).toEqual([]);
 });
 
+
 // One client rect per line box, so this counts the rendered lines rather than
 // inferring them from a height.
 async function renderedLineCount(page: Page, selector: string) {
@@ -777,6 +778,30 @@ test('the settings menu opens, closes on Escape, and returns focus', async ({
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', {name: /Language:/})).toHaveCount(0);
   await expect(settings).toBeFocused();
+});
+
+test('the settings menu reaches the product introduction in both languages', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Settings'}).click();
+  await page.getByRole('link', {name: 'About Pet Clicker'}).click();
+
+  await expect(page).toHaveURL(/\/about\/$/);
+  await expect(page.getByRole('heading', {level: 1})).toHaveText(
+    'Pet an animal on the other side of the world.',
+  );
+  await expect(page.getByRole('link', {name: 'Start petting'})).toBeVisible();
+  expect(await blockingAxeViolations(page)).toEqual([]);
+
+  // The page carries the language the visitor already chose in the game.
+  await page.getByRole('button', {name: 'Settings'}).click();
+  await page.getByRole('button', {name: /Language:/}).click();
+  await expect(page.getByRole('heading', {level: 1})).toHaveText(
+    '摸摸世界另一端的宠物。',
+  );
+  await expect(page).toHaveTitle(/关于 Pet Clicker/);
+  expect(await blockingAxeViolations(page)).toEqual([]);
 });
 
 test('the settings menu closes when a click lands outside it', async ({

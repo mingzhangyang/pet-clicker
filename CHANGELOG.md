@@ -1,5 +1,20 @@
 # 更新日志
 
+## 1.1.1 — 2026-07-31
+
+### 修复
+
+- 每周产品指标报告改发到 `report@petclicker.app`。此前配置成了 `reports@`（复数），
+  Email Routing 上没有对应规则，而 catch-all 已禁用并设为丢弃，报告邮件会在投递时
+  被直接丢掉。
+
+### 运维
+
+- 为 `petclicker.app` 完成 Email Sending 域名 onboarding。此前发件域名未开通，
+  `REVIEW_EMAIL.send()` 每次都以 `E_SENDER_NOT_VERIFIED` 失败，投稿虽然入库并置为
+  `review`，却没有人收到审核链接；死信队列的告警邮件走同一个 binding，因此连失败
+  通知也发不出来。该项在 Cloudflare 控制台完成，不含代码改动。
+
 ## 1.1.0 — 2026-07-31
 
 ### 界面

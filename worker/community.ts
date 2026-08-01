@@ -16,6 +16,7 @@ import {GLOBAL_OBJECT_NAME} from './click-object';
 import {isFlagEnabled} from './feature-flags';
 import {locationById} from './locations';
 import {recordProductEvent} from './product-analytics';
+import {readLimitedJson} from './request-body';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
@@ -32,8 +33,15 @@ const D1_PARAM_LIMIT = 100;
 // running the cron invocation out of time, and the rest goes the following night.
 const CLEANUP_BATCH = 500;
 const CLEANUP_MAX_ROUNDS = 10;
+// An upload that is not referenced by D1 after a full day can only be debris
+// from a request that stopped between the R2 put and the D1 batch.
+const ORPHAN_IMAGE_GRACE_MS = 24 * 60 * 60 * 1_000;
+const ORPHAN_SCAN_MAX_PAGES = 10;
 // Share cards are billed image transforms, so repeat requests are served from cache.
 const SHARE_IMAGE_CACHE_SECONDS = 300;
+const PUBLIC_IMAGE_CACHE_SECONDS = 300;
+const MAX_REPORT_JSON_BYTES = 4_096;
+const MAX_REVIEW_JSON_BYTES = 1_024;
 const AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct' as const;
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/gif',
@@ -505,7 +513,7 @@ export async function handlePetUpload(
   await env.PET_IMAGES.put(imageKey, transformed, {
     httpMetadata: {
       contentType: 'image/webp',
-      cacheControl: 'public, max-age=3600, must-revalidate',
+      cacheControl: 'private, no-store',
     },
   });
 
@@ -651,15 +659,18 @@ export async function handleMyPet(
 
   if (request.method === 'DELETE') {
     const pets = await env.COMMUNITY_DB.prepare(
-      'SELECT image_key FROM pets WHERE owner_id = ?',
+      'SELECT id, image_key FROM pets WHERE owner_id = ?',
     )
       .bind(owner.id)
-      .all<{image_key: string}>();
+      .all<{id: string; image_key: string}>();
     // Images first, then the rows that point at them, so a failed R2 delete
     // leaves a retryable state instead of unreachable objects.
     await deletePetObjects(
       env,
       pets.results.map((row) => row.image_key),
+    );
+    await Promise.all(
+      pets.results.map((row) => invalidatePublicPet(row.id, env)),
     );
     await env.COMMUNITY_DB.prepare('DELETE FROM owners WHERE id = ?')
       .bind(owner.id)
@@ -685,7 +696,7 @@ export async function handleMyPetImage(
   if (!pet) {
     return jsonError('Pet not found', 404);
   }
-  return r2ImageResponse(await env.PET_IMAGES.get(pet.image_key), false);
+  return r2ImageResponse(await env.PET_IMAGES.get(pet.image_key));
 }
 
 export async function handleRandomPet(
@@ -761,6 +772,7 @@ interface PetMapRow {
 export async function handlePetMap(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<Response> {
   const unavailable = requireCommunity(env);
   if (unavailable) return unavailable;
@@ -769,6 +781,14 @@ export async function handlePetMap(
   }
   if (request.method !== 'GET') {
     return methodNotAllowed('GET');
+  }
+
+  const cache = caches.default;
+  const cacheUrl = new URL('/api/pets/map', request.url);
+  const cacheKey = new Request(cacheUrl, {method: 'GET'});
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    return cached;
   }
 
   const result = await env.COMMUNITY_DB.prepare(
@@ -815,24 +835,21 @@ export async function handlePetMap(
     })),
     truncated,
   };
-  return Response.json(response, {
+  const resultResponse = Response.json(response, {
     headers: {'Cache-Control': 'public, max-age=60'},
   });
+  ctx.waitUntil(cache.put(cacheKey, resultResponse.clone()));
+  return resultResponse;
 }
 
-function r2ImageResponse(
-  object: R2ObjectBody | null,
-  publicCache: boolean,
-): Response {
+function r2ImageResponse(object: R2ObjectBody | null): Response {
   if (!object) {
     return jsonError('Image not found', 404);
   }
   return new Response(object.body, {
     headers: {
       'Content-Type': object.httpMetadata?.contentType ?? 'image/webp',
-      'Cache-Control': publicCache
-        ? 'public, max-age=3600, must-revalidate'
-        : 'private, no-store',
+      'Cache-Control': 'private, no-store',
       ETag: object.httpEtag,
       'X-Content-Type-Options': 'nosniff',
     },
@@ -860,6 +877,29 @@ function conditionalImageResponse(
   return new Response(null, {status: 304, headers});
 }
 
+function publicImageClientResponse(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set('Cache-Control', 'private, no-store');
+  headers.delete('Cloudflare-CDN-Cache-Control');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function publicImageEdgeResponse(response: Response): Response {
+  const headers = new Headers(response.headers);
+  // Cache API observes Cache-Control itself. The response is rewritten to the
+  // browser policy on every match, so this shared TTL never reaches clients.
+  headers.set('Cache-Control', `public, max-age=${PUBLIC_IMAGE_CACHE_SECONDS}`);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export async function handlePublicPetImage(
   request: Request,
   env: Env,
@@ -879,7 +919,10 @@ export async function handlePublicPetImage(
   const cacheKey = new Request(request.url, {method: 'GET'});
   const cached = await cache.match(cacheKey);
   if (cached) {
-    return conditionalImageResponse(request, cached);
+    return conditionalImageResponse(
+      request,
+      publicImageClientResponse(cached),
+    );
   }
 
   const pet = await env.COMMUNITY_DB.prepare(
@@ -892,15 +935,14 @@ export async function handlePublicPetImage(
   if (!pet) {
     return jsonError('Pet not found', 404);
   }
-  const response = r2ImageResponse(
-    await env.PET_IMAGES.get(pet.image_key),
-    true,
-  );
+  const response = r2ImageResponse(await env.PET_IMAGES.get(pet.image_key));
   if (!response.ok) {
     // A missing object is never cached, so restoring it takes effect at once.
     return response;
   }
-  ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  ctx.waitUntil(
+    cache.put(cacheKey, publicImageEdgeResponse(response.clone())),
+  );
   return conditionalImageResponse(request, response);
 }
 
@@ -1053,14 +1095,30 @@ export async function applyPetCountDeltas(
  * its cache entry expires. Never blocks moderation: a failure only means the
  * pet keeps counting until the object refreshes it from D1.
  */
-async function invalidateClickCache(petId: string, env: Env): Promise<void> {
+async function invalidatePublicPet(petId: string, env: Env): Promise<void> {
   try {
-    await env.PET_CLICKER.getByName(GLOBAL_OBJECT_NAME).invalidatePet(petId);
+    const baseUrl = new URL(env.PUBLIC_BASE_URL);
+    await Promise.all([
+      env.PET_CLICKER.getByName(GLOBAL_OBJECT_NAME).invalidatePet(petId),
+      caches.default.delete(
+        new Request(
+          new URL(`/api/pets/${encodeURIComponent(petId)}/image`, baseUrl),
+        ),
+      ),
+      caches.default.delete(
+        new Request(
+          new URL(
+            `/api/pets/${encodeURIComponent(petId)}/share-image`,
+            baseUrl,
+          ),
+        ),
+      ),
+    ]);
   } catch (error) {
     console.error(
       JSON.stringify({
         level: 'error',
-        message: 'click_cache_invalidate_failed',
+        message: 'public_pet_cache_invalidate_failed',
         petId,
         error: error instanceof Error ? error.message : String(error),
       }),
@@ -1110,12 +1168,13 @@ export async function handlePetReport(
     return jsonError('Content-Type must be application/json', 415);
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError('Request body must be valid JSON', 400);
+  const parsed = await readLimitedJson(request, MAX_REPORT_JSON_BYTES);
+  if (parsed.ok === false) {
+    return parsed.reason === 'too-large'
+      ? jsonError('Report request is too large', 413)
+      : jsonError('Request body must be valid JSON', 400);
   }
+  const body = parsed.value;
   if (
     !isRecord(body) ||
     typeof body.reason !== 'string' ||
@@ -1244,7 +1303,7 @@ async function approvePet(
   pet: PetRow,
   env: Env,
   caseId?: string,
-): Promise<void> {
+): Promise<boolean> {
   const now = Date.now();
   const oldPets = await env.COMMUNITY_DB.prepare(
     `SELECT id, image_key
@@ -1258,16 +1317,24 @@ async function approvePet(
     env.COMMUNITY_DB.prepare(
       `UPDATE pets
        SET status = 'deleted', deleted_at = ?
-       WHERE owner_id = ? AND status = 'approved' AND id != ?`,
-    ).bind(now, pet.owner_id, pet.id),
+       WHERE owner_id = ? AND status = 'approved' AND id != ?
+       ${caseId ? `AND EXISTS (
+         SELECT 1 FROM moderation_cases
+         WHERE id = ? AND status = 'open'
+       )` : ''}`,
+    ).bind(now, pet.owner_id, pet.id, ...(caseId ? [caseId] : [])),
     env.COMMUNITY_DB.prepare(
       `UPDATE pets
        SET status = 'approved',
            moderation_message = NULL,
            published_at = COALESCE(published_at, ?),
            expires_at = COALESCE(expires_at, ?)
-       WHERE id = ?`,
-    ).bind(now, now + PUBLIC_LIFETIME_MS, pet.id),
+       WHERE id = ?
+       ${caseId ? `AND EXISTS (
+         SELECT 1 FROM moderation_cases
+         WHERE id = ? AND status = 'open'
+       )` : ''}`,
+    ).bind(now, now + PUBLIC_LIFETIME_MS, pet.id, ...(caseId ? [caseId] : [])),
   ];
   if (caseId) {
     statements.push(
@@ -1278,9 +1345,13 @@ async function approvePet(
       ).bind(now, caseId),
     );
   }
-  await env.COMMUNITY_DB.batch(statements);
+  const results = await env.COMMUNITY_DB.batch(statements);
+  const applied = !caseId || (results[1]?.meta.changes ?? 0) > 0;
+  if (!applied) {
+    return false;
+  }
   await Promise.all(
-    oldPets.results.map((row) => invalidateClickCache(row.id, env)),
+    oldPets.results.map((row) => invalidatePublicPet(row.id, env)),
   );
   await deletePetObjects(
     env,
@@ -1288,6 +1359,7 @@ async function approvePet(
   );
   await announcePetPublished(pet.id, env);
   recordProductEvent(env, 'pet_published', {petId: pet.id});
+  return true;
 }
 
 async function rejectPet(
@@ -1296,14 +1368,18 @@ async function rejectPet(
   env: Env,
   caseId?: string,
   decision: 'reject' | 'remove' = 'reject',
-): Promise<void> {
+): Promise<boolean> {
   const now = Date.now();
   const statements = [
     env.COMMUNITY_DB.prepare(
       `UPDATE pets
        SET status = 'rejected', moderation_message = ?, deleted_at = ?
-       WHERE id = ?`,
-    ).bind(reason, now, pet.id),
+       WHERE id = ?
+       ${caseId ? `AND EXISTS (
+         SELECT 1 FROM moderation_cases
+         WHERE id = ? AND status = 'open'
+       )` : ''}`,
+    ).bind(reason, now, pet.id, ...(caseId ? [caseId] : [])),
   ];
   if (caseId) {
     statements.push(
@@ -1314,12 +1390,17 @@ async function rejectPet(
       ).bind(now, decision, caseId),
     );
   }
-  await env.COMMUNITY_DB.batch(statements);
-  await invalidateClickCache(pet.id, env);
+  const results = await env.COMMUNITY_DB.batch(statements);
+  const applied = !caseId || (results[0]?.meta.changes ?? 0) > 0;
+  if (!applied) {
+    return false;
+  }
+  await invalidatePublicPet(pet.id, env);
   await env.PET_IMAGES.delete(pet.image_key);
   recordProductEvent(env, 'pet_rejected', {
     outcome: decision,
   });
+  return true;
 }
 
 function escapeHtml(value: string): string {
@@ -1509,16 +1590,21 @@ async function reviewFromToken(
     .first<ReviewRow>();
 }
 
-async function jsonBody(request: Request): Promise<Record<string, unknown> | null> {
+type JsonBodyResult =
+  | {ok: true; body: Record<string, unknown>}
+  | {ok: false; tooLarge: boolean};
+
+async function jsonBody(request: Request): Promise<JsonBodyResult> {
   if (!request.headers.get('Content-Type')?.includes('application/json')) {
-    return null;
+    return {ok: false, tooLarge: false};
   }
-  try {
-    const body: unknown = await request.json();
-    return isRecord(body) ? body : null;
-  } catch {
-    return null;
+  const parsed = await readLimitedJson(request, MAX_REVIEW_JSON_BYTES);
+  if (parsed.ok === false) {
+    return {ok: false, tooLarge: parsed.reason === 'too-large'};
   }
+  return isRecord(parsed.value)
+    ? {ok: true, body: parsed.value}
+    : {ok: false, tooLarge: false};
 }
 
 export async function handleReviewSession(
@@ -1528,7 +1614,11 @@ export async function handleReviewSession(
   if (request.method !== 'POST') {
     return methodNotAllowed('POST');
   }
-  const body = await jsonBody(request);
+  const parsed = await jsonBody(request);
+  if (parsed.ok === false && parsed.tooLarge) {
+    return jsonError('Review request is too large', 413);
+  }
+  const body = parsed.ok ? parsed.body : null;
   const review =
     body && typeof body.token === 'string'
       ? await reviewFromToken(body.token, env)
@@ -1563,7 +1653,7 @@ export async function handleReviewImage(
   if (!review) {
     return jsonError('Review link is invalid or expired', 401);
   }
-  return r2ImageResponse(await env.PET_IMAGES.get(review.image_key), false);
+  return r2ImageResponse(await env.PET_IMAGES.get(review.image_key));
 }
 
 export async function handleReviewResolution(
@@ -1573,7 +1663,11 @@ export async function handleReviewResolution(
   if (request.method !== 'POST') {
     return methodNotAllowed('POST');
   }
-  const body = await jsonBody(request);
+  const parsed = await jsonBody(request);
+  if (parsed.ok === false && parsed.tooLarge) {
+    return jsonError('Review request is too large', 413);
+  }
+  const body = parsed.ok ? parsed.body : null;
   if (
     !body ||
     typeof body.token !== 'string' ||
@@ -1589,10 +1683,11 @@ export async function handleReviewResolution(
     return jsonError('Review link is invalid or expired', 401);
   }
 
+  let applied: boolean;
   if (decision === 'approve') {
-    await approvePet(review, env, review.case_id);
+    applied = await approvePet(review, env, review.case_id);
   } else {
-    await rejectPet(
+    applied = await rejectPet(
       review,
       decision === 'remove'
         ? 'Removed after a community report.'
@@ -1601,6 +1696,9 @@ export async function handleReviewResolution(
       review.case_id,
       decision,
     );
+  }
+  if (!applied) {
+    return jsonError('Review decision was already resolved', 409);
   }
   return noStoreJson({success: true, decision});
 }
@@ -1671,5 +1769,63 @@ export async function cleanupExpiredPets(env: Env): Promise<number> {
     `DELETE FROM owners
      WHERE NOT EXISTS (SELECT 1 FROM pets WHERE pets.owner_id = owners.id)`,
   ).run();
+  return deleted;
+}
+
+/**
+ * Reaps old R2 objects that have no D1 row. Recent objects are never touched,
+ * which leaves ample room for an in-flight upload to finish its database batch.
+ */
+export async function reconcileOrphanPetImages(
+  env: Env,
+  now = Date.now(),
+): Promise<number> {
+  const cutoff = now - ORPHAN_IMAGE_GRACE_MS;
+  let cursor: string | undefined;
+  let deleted = 0;
+  let capped = false;
+
+  for (let page = 0; page < ORPHAN_SCAN_MAX_PAGES; page += 1) {
+    const listed = await env.PET_IMAGES.list({
+      prefix: 'pets/',
+      limit: R2_DELETE_BATCH,
+      ...(cursor ? {cursor} : {}),
+    });
+    const candidates = listed.objects
+      .filter((object) => object.uploaded.getTime() <= cutoff)
+      .map((object) => object.key);
+
+    if (candidates.length > 0) {
+      const referenced = new Set<string>();
+      for (const keys of chunk(candidates, D1_PARAM_LIMIT)) {
+        const rows = await env.COMMUNITY_DB.prepare(
+          `SELECT image_key FROM pets
+           WHERE image_key IN (${keys.map(() => '?').join(', ')})`,
+        )
+          .bind(...keys)
+          .all<{image_key: string}>();
+        rows.results.forEach((row) => referenced.add(row.image_key));
+      }
+      const orphans = candidates.filter((key) => !referenced.has(key));
+      await deletePetObjects(env, orphans);
+      deleted += orphans.length;
+    }
+
+    if (!listed.truncated) {
+      return deleted;
+    }
+    cursor = listed.cursor;
+    capped = page === ORPHAN_SCAN_MAX_PAGES - 1;
+  }
+
+  if (capped) {
+    console.warn(
+      JSON.stringify({
+        level: 'warn',
+        message: 'orphan_image_reconciliation_incomplete',
+        deleted,
+      }),
+    );
+  }
   return deleted;
 }

@@ -1,6 +1,7 @@
 import type {PublicPetLocation} from '../shared/types';
 import {isCoarseCoordinate} from '../shared/location';
 import {isFlagEnabled} from './feature-flags';
+import {readLimitedJson} from './request-body';
 import {
   LOCATION_BUCKETS,
   LOCATION_DATA_META,
@@ -160,23 +161,22 @@ export async function handleLocationResolve(
       {status: 415, headers: {'Cache-Control': 'no-store'}},
     );
   }
-  const contentLength = Number(request.headers.get('Content-Length') ?? 0);
-  if (contentLength > 1_024) {
+  const parsed = await readLimitedJson(request, 1_024);
+  if (parsed.ok === false) {
     return Response.json(
-      {error: 'Location request is too large'},
-      {status: 413, headers: {'Cache-Control': 'no-store'}},
+      {
+        error:
+          parsed.reason === 'too-large'
+            ? 'Location request is too large'
+            : 'Request body must be valid JSON',
+      },
+      {
+        status: parsed.reason === 'too-large' ? 413 : 400,
+        headers: {'Cache-Control': 'no-store'},
+      },
     );
   }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json(
-      {error: 'Request body must be valid JSON'},
-      {status: 400, headers: {'Cache-Control': 'no-store'}},
-    );
-  }
+  const body = parsed.value;
   if (typeof body !== 'object' || body === null) {
     return Response.json(
       {error: 'Invalid approximate location'},

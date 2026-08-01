@@ -20,6 +20,7 @@ import {
   handleReviewResolution,
   handleReviewSession,
   processModerationMessage,
+  reconcileOrphanPetImages,
 } from './community';
 import {GLOBAL_OBJECT_NAME} from './click-object';
 import {handleLocationResolve} from './locations';
@@ -31,6 +32,7 @@ import {
 import {sendWeeklyProductReport} from './product-report';
 import {capturePetStatsMonthly} from './pet-stats';
 import {handlePetPage} from './pet-page';
+import {readLimitedJson} from './request-body';
 
 export {PetClicker};
 
@@ -40,6 +42,7 @@ const WEEKLY_REPORT_CRON = '0 13 * * MON';
 // Runs after the nightly cleanup so the census counts a settled table.
 const MONTHLY_STATS_CRON = '7 4 1 * *';
 const MODERATION_DLQ = 'pet-moderation-dlq';
+const MAX_CLICK_JSON_BYTES = 1_024;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -65,7 +68,9 @@ type RateLimitCategory =
   | 'map'
   | 'share-image'
   | 'stream'
-  | 'image';
+  | 'image'
+  | 'private-read'
+  | 'public-detail';
 
 async function rateLimitKey(
   request: Request,
@@ -199,14 +204,14 @@ async function handleClick(request: Request, env: Env): Promise<Response> {
     return limited;
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse('Request body must be valid JSON', 400);
+  const parsed = await readLimitedJson(request, MAX_CLICK_JSON_BYTES);
+  if (parsed.ok === false) {
+    return parsed.reason === 'too-large'
+      ? errorResponse('Click request is too large', 413)
+      : errorResponse('Request body must be valid JSON', 400);
   }
 
-  const click = parseClickSubmission(body);
+  const click = parseClickSubmission(parsed.value);
   if (!click) {
     return errorResponse('Invalid click payload', 400);
   }
@@ -407,26 +412,61 @@ export default {
         if (limited) {
           return limited;
         }
-        return await handlePetMap(request, env);
+        return await handlePetMap(request, env, ctx);
       }
 
       if (url.pathname === '/api/my-pet') {
+        const limited = await enforceRateLimit(
+          request,
+          env.PRIVATE_READ_RATE_LIMITER,
+          'private-read',
+          60,
+        );
+        if (limited) return limited;
         return await handleMyPet(request, env);
       }
 
       if (url.pathname === '/api/my-pet/image') {
+        const limited = await enforceRateLimit(
+          request,
+          env.PRIVATE_READ_RATE_LIMITER,
+          'private-read',
+          60,
+        );
+        if (limited) return limited;
         return await handleMyPetImage(request, env);
       }
 
       if (url.pathname === '/api/review/session') {
+        const limited = await enforceRateLimit(
+          request,
+          env.PRIVATE_READ_RATE_LIMITER,
+          'private-read',
+          60,
+        );
+        if (limited) return limited;
         return await handleReviewSession(request, env);
       }
 
       if (url.pathname === '/api/review/image') {
+        const limited = await enforceRateLimit(
+          request,
+          env.PRIVATE_READ_RATE_LIMITER,
+          'private-read',
+          60,
+        );
+        if (limited) return limited;
         return await handleReviewImage(request, env);
       }
 
       if (url.pathname === '/api/review/resolve') {
+        const limited = await enforceRateLimit(
+          request,
+          env.PRIVATE_READ_RATE_LIMITER,
+          'private-read',
+          60,
+        );
+        if (limited) return limited;
         return await handleReviewResolution(request, env);
       }
 
@@ -466,6 +506,13 @@ export default {
         /^\/api\/pets\/([0-9a-f-]+)$/iu,
       );
       if (petDetailMatch && UUID_PATTERN.test(petDetailMatch[1])) {
+        const limited = await enforceRateLimit(
+          request,
+          env.PUBLIC_DETAIL_RATE_LIMITER,
+          'public-detail',
+          60,
+        );
+        if (limited) return limited;
         return await handlePublicPetDetail(request, env, petDetailMatch[1]);
       }
 
@@ -488,6 +535,13 @@ export default {
       }
 
       if (url.pathname.startsWith('/pet/')) {
+        const limited = await enforceRateLimit(
+          request,
+          env.PUBLIC_DETAIL_RATE_LIMITER,
+          'public-detail',
+          60,
+        );
+        if (limited) return limited;
         const pageMatch = url.pathname.match(
           /^\/pet\/([0-9a-f-]+)\/?$/iu,
         );
@@ -546,11 +600,13 @@ export default {
   ): Promise<void> {
     if (controller.cron === CLEANUP_CRON) {
       const deleted = await cleanupExpiredPets(env);
+      const orphanImagesDeleted = await reconcileOrphanPetImages(env);
       console.log(
         JSON.stringify({
           level: 'info',
           message: 'pet_cleanup_complete',
           deleted,
+          orphanImagesDeleted,
         }),
       );
       return;

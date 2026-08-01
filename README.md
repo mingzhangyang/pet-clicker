@@ -200,10 +200,13 @@ npm run d1:migrations:apply:production
 - 随机取宠物：每个网络摘要每分钟 120 次；
 - 宠物地图：每个网络摘要每分钟 30 次（最重的 D1 聚合查询）；
 - 分享卡片图：每个网络摘要每分钟 60 次（每次未命中缓存都是一次计费的 Images 变换）。
+- 私有 owner / 审核读取：每个网络摘要每分钟 120 次；
+- 公开宠物资料与分享页：每个网络摘要每分钟 180 次。
 
 超限请求在进入 Durable Object、Turnstile、D1、R2 或 Queue 前返回 `429` 和
 `Retry-After`。Rate Limiting API 是按 Cloudflare 数据中心本地、最终一致的防滥用
-控制，不应被用于精确计费。
+控制，不应被用于精确计费。所有 JSON 接口还会按流读取并执行独立的字节上限；即使客户端
+省略 `Content-Length` 或使用 chunked body，也会在解析大对象前返回 `413`。
 
 资源就绪后可预览和部署：
 
@@ -227,16 +230,17 @@ npm run deploy
   「连接数 × 固定频率」。缓冲只在内存里：每帧都带当前全局总数，丢一帧只丢几个装饰性的地图
   光点，计数不会漂移。合流用 `setTimeout` 而非 `setAlarm`——一个对象只有一个 alarm，
   已经归 D1 回写使用。
-- **审核下架立即生效。** `approvePet` / `rejectPet` 会调用 Durable Object 的
-  `invalidatePet` 清掉缓存，不必等 TTL 过期。
+- **审核下架立即生效。** `approvePet` / `rejectPet` 会同时清掉 Durable Object 的
+  点击缓存和当前数据中心的图片 Cache API 条目，不必等 TTL 过期。其他数据中心最多保留
+  5 分钟，浏览器不再自行保存公开原图。
 - **Worker 响应不会被 CDN 自动缓存。** 公开图片和分享卡片图都显式走 `caches.default`，
-  否则每次浏览都是一次 D1 读加一次 R2 GET。边缘 TTL 都取 300 秒并短于浏览器的
-  `max-age`，因为宠物被下架后边缘还会继续供图，这个窗口必须短。
+  否则每次浏览都是一次 D1 读加一次 R2 GET。边缘 TTL 都取 300 秒；公开原图对浏览器使用
+  `private, no-store`，Cache API 内部另存共享响应，不把边缘 TTL 发给浏览器。
 - **点击限流有两道。** 每访客那道的键取自客户端可自选的 `X-Pet-Visitor-Id`，单靠它换个
   UUID 就能绕过；`CLICK_NETWORK_RATE_LIMITER` 按 IP 兜底，是不能被轮换掉的那道。
-- **R2 孤儿对象**：上传先写 R2 再写 D1，两者之间进程若中断，对象就失去了唯一的指针
-  （key 是随机 UUID），目前没有对账机制。上传有限流且需过审，量极小；若将来放宽上传，
-  应在清理 cron 里补一次基于 `PET_IMAGES.list()` 的对账。
+- **R2 孤儿对象每日对账。** 上传先写 R2 再写 D1，两者之间进程若中断，对象会暂时没有
+  数据库指针。每日清理会分页列出 `pets/` 对象，只删除上传已超过 24 小时且仍未被任何
+  `pets.image_key` 引用的对象；24 小时宽限避免碰到尚未完成数据库批次的请求。
 - **D1 每条语句最多 100 个绑定参数。** 任何按 id 列表批量读写的地方都必须分块，
   参见 `worker/community.ts` 中的 `D1_PARAM_LIMIT`。R2 单次 `delete()` 最多
   1000 个 key，对应 `R2_DELETE_BATCH`。
@@ -250,9 +254,9 @@ npm run deploy
   Cloudflare Images 变换，因此用 Cache API 缓存 300 秒。同一个 pet id 的卡片内容不变
   （替换宠物会产生新 id），代价是**被下架的宠物最多还能在社交预览里出现 5 分钟**——
   分享页本身会立刻停止解析。错误响应不缓存，所以新通过审核的宠物即时可见。
-- **Worker 响应不会被 Cloudflare 自动边缘缓存。** 只写 `Cache-Control` 头仅对浏览器
-  生效；要在服务端省下开销必须显式使用 Cache API。`/api/pets/map` 的 `max-age=60`
-  就属于只保护浏览器的情况，它的服务端开销靠限流控制。
+- **地图聚合缓存 60 秒。** `/api/pets/map` 对全部公开宠物分组，开销随社区规模增长；
+  Worker 用标准化 cache key 显式写入 Cache API，查询参数不能制造无限缓存变体，同一数据
+  中心一分钟内只需执行一次 D1 聚合。限流仍是缓存未命中时的后备保护。
 
 ## 上线前检查
 
@@ -265,6 +269,9 @@ npx wrangler d1 migrations list pet-clicker-community --remote
 # 0001 里的 PRAGMA 在 D1 中是 no-op，确认外键级联（删除所有者时连带删除宠物）生效
 npx wrangler d1 execute pet-clicker-community --remote --command "PRAGMA foreign_keys"
 ```
+
+同一套 `npm run verify` 由 `.github/workflows/verify.yml` 在每个 pull request 和
+`main` push 上强制执行；失败时保留 Playwright trace 与截图供排查。
 
 部署后观察一次每日清理 cron 的 `pet_cleanup_complete` 日志，以及首个刷新周期后
 `pets.pet_count` 是否正常增长。

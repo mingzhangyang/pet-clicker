@@ -140,6 +140,25 @@
 				"limit": 600,
 				"period": 60
 			}
+		},
+		{
+			// Owner and one-time review credentials still require hashing and D1
+			// lookups when invalid, so cap repeated guessing by network identity.
+			"name": "PRIVATE_READ_RATE_LIMITER",
+			"namespace_id": "2026080101",
+			"simple": {
+				"limit": 120,
+				"period": 60
+			}
+		},
+		{
+			// Public pet JSON and HTML each perform D1-backed rendering.
+			"name": "PUBLIC_DETAIL_RATE_LIMITER",
+			"namespace_id": "2026080102",
+			"simple": {
+				"limit": 180,
+				"period": 60
+			}
 		}
 	],
 	"analytics_engine_datasets": [
@@ -248,7 +267,8 @@
 			"invocation_logs": false
 		},
 		"traces": {
-			"enabled": false
+			"enabled": true,
+			"head_sampling_rate": 0.01
 		}
 	}
 }

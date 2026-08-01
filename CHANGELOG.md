@@ -1,5 +1,26 @@
 # 更新日志
 
+## 1.2.1 — 2026-08-01
+
+### 安全与可靠性
+
+- 所有小型 JSON API 改为流式限制请求体，不能再通过省略 `Content-Length` 把超大 JSON
+  送进 Worker 内存；owner、审核与公开资料入口补齐 Workers Rate Limiting。
+- 人工审核先以同一个原子 D1 batch 争用开放 case，再改变宠物状态。两个审核页同时作出相反
+  决定时只有一个能生效，数据库不再出现「宠物已批准、case 却记录拒绝」的分裂状态。
+- 公开原图不再允许浏览器缓存四小时：浏览器收到 `private, no-store`，Cache API 内部窗口缩到五分钟；
+  下架、替换和 owner 删除还会主动清理当前数据中心的原图与分享卡片缓存。
+- 每日清理新增 R2 / D1 对账，删除上传超过 24 小时且没有数据库引用的孤儿图片。
+- Workers traces 以 1% 采样开启；新增 GitHub Actions 门禁，自动执行完整 `npm run verify`。
+- Cloudflare Vite、Workers 测试池与类型、Wrangler、Sharp 和 D3 类型更新到兼容范围内的
+  最新 patch / minor 版本；依赖审计保持 0 个已知漏洞。
+
+### 测试
+
+- 新增无 `Content-Length` 超大请求、并发相反审核决定、下架图片缓存清理和新增限流面的回归测试。
+- WebSocket 合流测试改为验证「帧数有界且点击完整」，不再把并发 RPC 恰好落在同一 200ms
+  窗口当作产品正确性条件。
+
 ## 1.2.0 — 2026-08-01
 
 ### 架构

@@ -106,6 +106,22 @@
         "limit": 600,
         "period": 60
       }
+    },
+    {
+      "name": "PRIVATE_READ_RATE_LIMITER",
+      "namespace_id": "2026080101",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    },
+    {
+      "name": "PUBLIC_DETAIL_RATE_LIMITER",
+      "namespace_id": "2026080102",
+      "simple": {
+        "limit": 180,
+        "period": 60
+      }
     }
   ],
   "analytics_engine_datasets": [

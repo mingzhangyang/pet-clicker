@@ -1,15 +1,21 @@
 import {defineConfig, devices} from '@playwright/test';
 
-const PREVIEW_PORT = 4173;
+const DEV_PORT = 5177;
+const PREVIEW_PORT = 4183;
 
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
+  // Parallel browsers can starve Chromium and the two local Vite/Worker servers
+  // on ordinary two-core CI runners. Serial files keep the gate deterministic;
+  // individual application behavior remains concurrent where each test asks it
+  // to be.
+  workers: 1,
   timeout: 30_000,
   expect: {timeout: 7_500},
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: `http://127.0.0.1:${DEV_PORT}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -46,16 +52,16 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'npm run dev -- --host 127.0.0.1',
-      url: 'http://127.0.0.1:5173',
-      reuseExistingServer: true,
+      command: `npm run dev -- --host 127.0.0.1 --port ${DEV_PORT}`,
+      url: `http://127.0.0.1:${DEV_PORT}`,
+      reuseExistingServer: false,
       timeout: 60_000,
     },
     // Needs `dist/`, which `npm run verify` builds before it gets here.
     {
       command: `npm run preview -- --host 127.0.0.1 --port ${PREVIEW_PORT}`,
       url: `http://127.0.0.1:${PREVIEW_PORT}`,
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 60_000,
     },
   ],

@@ -108,6 +108,30 @@ export function moveCropByPixels(
   };
 }
 
+function normalizeQuarterTurns(quarterTurns: number): number {
+  return ((Math.trunc(quarterTurns) % 4) + 4) % 4;
+}
+
+/**
+ * Turns the crop framing with the photo, so a face the user centred stays
+ * centred after a rotation. A quarter turn clockwise maps a source point
+ * `(x, y)` to `(height - y, x)`; the crop size is unchanged and the slack on
+ * one axis becomes the slack on the other, which reduces to this swap.
+ */
+export function rotateCropPosition(
+  position: CropPosition,
+  quarterTurns: number,
+): CropPosition {
+  let current = position;
+  for (let turn = 0; turn < normalizeQuarterTurns(quarterTurns); turn += 1) {
+    current = {
+      xPercent: 100 - clampPercent(current.yPercent),
+      yPercent: clampPercent(current.xPercent),
+    };
+  }
+  return current;
+}
+
 export function orientedSize(
   width: number,
   height: number,
@@ -183,4 +207,27 @@ export function normalizedDrawPlan(
       f * scaleY,
     ],
   };
+}
+
+// A quarter turn is one of the EXIF orientations the draw plan already knows:
+// 6 is 90 degrees clockwise, 3 is 180, 8 is 90 counter-clockwise.
+const QUARTER_TURN_ORIENTATIONS = [1, 6, 3, 8];
+
+/**
+ * Canvas size and setTransform tuple that turn an already normalized image by
+ * `quarterTurns` quarter turns clockwise. The source is by definition within
+ * both caps already, so the plan's downscale ratio comes out at exactly 1 and
+ * repeated turns never soften the photo.
+ */
+export function quarterTurnDrawPlan(
+  width: number,
+  height: number,
+  quarterTurns: number,
+): NormalizedDrawPlan {
+  return normalizedDrawPlan(
+    width,
+    height,
+    QUARTER_TURN_ORIENTATIONS[normalizeQuarterTurns(quarterTurns)],
+    MAX_SOURCE_SHORT_SIDE,
+  );
 }

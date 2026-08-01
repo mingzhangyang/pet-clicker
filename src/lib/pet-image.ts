@@ -2,7 +2,9 @@ import {
   MAX_OUTPUT_SIZE,
   MAX_SOURCE_SHORT_SIDE,
   normalizedDrawPlan,
+  quarterTurnDrawPlan,
   squareCropRect,
+  type CanvasTransform,
   type CropPosition,
 } from './pet-image-crop';
 import {
@@ -21,6 +23,8 @@ export interface DecodedPetImage {
 }
 
 const EXIF_SCAN_BYTES = 256 * 1024;
+
+const IDENTITY_TRANSFORM: CanvasTransform = [1, 0, 0, 1, 0, 0];
 
 async function readFileOrientation(file: File): Promise<number> {
   if (file.type !== 'image/jpeg') return 1;
@@ -118,6 +122,47 @@ export async function decodePetImage(file: File): Promise<DecodedPetImage> {
     URL.revokeObjectURL(objectUrl);
     throw error;
   }
+}
+
+/**
+ * Turns a staged photo by whole quarter turns clockwise. At scale 1 this is a
+ * pure pixel transpose, so a user can rotate back and forth without the photo
+ * softening. The input is left intact — including when this throws — so the
+ * caller disposes it only once the replacement is in hand.
+ */
+export function rotatePetImage(
+  image: DecodedPetImage,
+  quarterTurns: number,
+): DecodedPetImage {
+  const plan = quarterTurnDrawPlan(image.width, image.height, quarterTurns);
+  const unchanged = plan.transform.every(
+    (value, index) => value === IDENTITY_TRANSFORM[index],
+  );
+  if (unchanged) {
+    return image;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = plan.width;
+  canvas.height = plan.height;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new Error('image_decode_failed');
+  }
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.setTransform(...plan.transform);
+  context.drawImage(image.source, 0, 0, image.width, image.height);
+
+  return {
+    source: canvas,
+    width: plan.width,
+    height: plan.height,
+    dispose: () => {
+      canvas.width = 0;
+      canvas.height = 0;
+    },
+  };
 }
 
 export function drawPetCrop(

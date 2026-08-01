@@ -111,6 +111,8 @@ const en = {
   'upload.actualPreview': 'Actual display preview',
   'upload.cropHelp':
     'Drag the photo to position your pet, or use the sliders below to resize it and move it around.',
+  'upload.rotateLeft': 'Rotate counter-clockwise',
+  'upload.rotateRight': 'Rotate clockwise',
   'upload.zoom': 'Photo size',
   'upload.positionX': 'Horizontal position',
   'upload.positionY': 'Vertical position',
@@ -304,6 +306,8 @@ const zh: Record<keyof typeof en, string> = {
   'upload.actualPreview': '实际显示效果',
   'upload.cropHelp':
     '拖动照片调整宠物位置，也可以使用下方的滑杆调整大小和移动照片。',
+  'upload.rotateLeft': '逆时针旋转',
+  'upload.rotateRight': '顺时针旋转',
   'upload.zoom': '照片大小',
   'upload.positionX': '水平位置',
   'upload.positionY': '垂直位置',

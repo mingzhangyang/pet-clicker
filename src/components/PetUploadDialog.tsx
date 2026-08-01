@@ -10,6 +10,8 @@ import {
   ImagePlus,
   LocateFixed,
   MapPin,
+  RotateCcw,
+  RotateCw,
   ShieldCheck,
   X,
   ZoomIn,
@@ -32,12 +34,14 @@ import {
   MAX_CROP_ZOOM,
   MIN_CROP_ZOOM,
   cropAxisRanges,
+  rotateCropPosition,
   type CropPosition,
 } from '../lib/pet-image-crop';
 import {UPLOADABLE_IMAGE_TYPES} from '../lib/pet-image-format';
 import {
   createCroppedPetFile,
   decodePetImage,
+  rotatePetImage,
   type DecodedPetImage,
 } from '../lib/pet-image';
 import AppDialog from './AppDialog';
@@ -104,6 +108,9 @@ export default function PetUploadDialog({
   const [cropPosition, setCropPosition] =
     useState<CropPosition>(CENTERED_CROP);
   const [cropZoom, setCropZoom] = useState(MIN_CROP_ZOOM);
+  // Quarter turns clockwise away from the photo as it was uploaded, so "Reset
+  // photo" knows how far to turn it back.
+  const [rotationQuarters, setRotationQuarters] = useState(0);
   const [imageLoading, setImageLoading] = useState(false);
   const [nickname, setNickname] = useState('');
   const [bio, setBio] = useState('');
@@ -157,6 +164,7 @@ export default function PetUploadDialog({
     replaceDecodedImage(null);
     setCropPosition(CENTERED_CROP);
     setCropZoom(MIN_CROP_ZOOM);
+    setRotationQuarters(0);
   }, [replaceDecodedImage]);
 
   // Swapping the dropzone button for the crop panel (or back) unmounts whatever
@@ -198,6 +206,7 @@ export default function PetUploadDialog({
       replaceDecodedImage(null);
       setCropPosition(CENTERED_CROP);
       setCropZoom(MIN_CROP_ZOOM);
+      setRotationQuarters(0);
       setImageLoading(false);
       setNickname('');
       setBio('');
@@ -255,6 +264,7 @@ export default function PetUploadDialog({
       replaceDecodedImage(nextDecoded);
       setCropPosition(CENTERED_CROP);
       setCropZoom(MIN_CROP_ZOOM);
+      setRotationQuarters(0);
       setFieldErrors((current) => ({...current, photo: undefined}));
     } catch {
       if (imageSelectionRef.current === selection) {
@@ -269,6 +279,23 @@ export default function PetUploadDialog({
       if (imageSelectionRef.current === selection) {
         setImageLoading(false);
       }
+    }
+  };
+
+  // Swaps the staged photo for a turned copy; `replaceDecodedImage` disposes the
+  // old one, and only once the new one exists, so a failed turn is a no-op.
+  const turnStagedImage = (quarterTurns: number) => {
+    const image = decodedImageRef.current;
+    if (!image) return;
+    try {
+      replaceDecodedImage(rotatePetImage(image, quarterTurns));
+      setCropPosition((current) => rotateCropPosition(current, quarterTurns));
+      setRotationQuarters((current) => (current + quarterTurns) % 4);
+    } catch {
+      setFieldErrors((current) => ({
+        ...current,
+        photo: t('upload.error.processing'),
+      }));
     }
   };
 
@@ -497,6 +524,7 @@ export default function PetUploadDialog({
                   data-crop-x={cropPosition.xPercent}
                   data-crop-y={cropPosition.yPercent}
                   data-crop-zoom={cropZoom}
+                  data-rotation={rotationQuarters}
                   className="rounded-2xl border border-accent-line bg-surface-sunken p-4 focus:outline-none focus:ring-4 focus:ring-focus"
                 >
                   <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-accent-ink">
@@ -509,6 +537,26 @@ export default function PetUploadDialog({
                       zoom={cropZoom}
                       onPositionChange={setCropPosition}
                     />
+                  </div>
+                  <div className="mt-3 flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => turnStagedImage(3)}
+                      disabled={submitting || imageLoading}
+                      className="icon-control"
+                      aria-label={t('upload.rotateLeft')}
+                    >
+                      <RotateCcw className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => turnStagedImage(1)}
+                      disabled={submitting || imageLoading}
+                      className="icon-control"
+                      aria-label={t('upload.rotateRight')}
+                    >
+                      <RotateCw className="h-5 w-5" />
+                    </button>
                   </div>
                   <p
                     id={cropHintId}
@@ -609,10 +657,11 @@ export default function PetUploadDialog({
                     <button
                       type="button"
                       onClick={() => {
+                        turnStagedImage((4 - rotationQuarters) % 4);
                         setCropPosition(CENTERED_CROP);
                         setCropZoom(MIN_CROP_ZOOM);
                       }}
-                      disabled={submitting}
+                      disabled={submitting || imageLoading}
                       className="button-secondary bg-transparent"
                     >
                       {t('upload.reset')}
@@ -716,7 +765,9 @@ export default function PetUploadDialog({
                       <p className="text-sm font-bold text-ink-strong">
                         {t('upload.locationTitle')}
                       </p>
-                      <p className="mt-1 text-xs leading-5 text-ink-subtle">
+                      {/* `ink-subtle` only reaches 4.21:1 on the info surface;
+                          `ink-muted` clears AA at 6.7:1. */}
+                      <p className="mt-1 text-xs leading-5 text-ink-muted">
                         {t('upload.locationHelp')}
                       </p>
                       {location ? (

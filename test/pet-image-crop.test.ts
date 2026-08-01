@@ -9,6 +9,8 @@ import {
   moveCropByPixels,
   normalizedDrawPlan,
   orientedSize,
+  quarterTurnDrawPlan,
+  rotateCropPosition,
   squareCropRect,
 } from '../src/lib/pet-image-crop';
 
@@ -183,5 +185,59 @@ describe('decoded source normalization', () => {
     const plan = normalizedDrawPlan(8000, 6000, 6, MAX_SOURCE_SHORT_SIDE);
     expect(plan.width).toBe(MAX_SOURCE_SHORT_SIDE);
     expect(plan.height).toBe(4096);
+  });
+
+  it('carries the crop framing around with a clockwise turn', () => {
+    expect(rotateCropPosition({xPercent: 20, yPercent: 70}, 1)).toEqual({
+      xPercent: 30,
+      yPercent: 20,
+    });
+    expect(rotateCropPosition({xPercent: 20, yPercent: 70}, 2)).toEqual({
+      xPercent: 80,
+      yPercent: 30,
+    });
+    expect(rotateCropPosition(CENTERED_CROP, 1)).toEqual(CENTERED_CROP);
+  });
+
+  it('returns the crop framing to where it started after four turns', () => {
+    const start = {xPercent: 20, yPercent: 70};
+    expect(rotateCropPosition(start, 0)).toEqual(start);
+    expect(rotateCropPosition(start, 4)).toEqual(start);
+    // One turn each way, which is how the two rotate buttons undo each other.
+    expect(rotateCropPosition(rotateCropPosition(start, 1), 3)).toEqual(start);
+  });
+
+  it('turns a staged photo without resizing it', () => {
+    expect(quarterTurnDrawPlan(200, 100, 0)).toEqual({
+      width: 200,
+      height: 100,
+      transform: [1, 0, 0, 1, 0, 0],
+    });
+    expect(quarterTurnDrawPlan(200, 100, 1)).toEqual({
+      width: 100,
+      height: 200,
+      transform: [0, 1, -1, 0, 100, 0],
+    });
+    expect(quarterTurnDrawPlan(200, 100, 2)).toEqual({
+      width: 200,
+      height: 100,
+      transform: [-1, 0, 0, -1, 200, 100],
+    });
+    expect(quarterTurnDrawPlan(200, 100, 3)).toEqual({
+      width: 100,
+      height: 200,
+      transform: [0, -1, 1, 0, 0, 200],
+    });
+    expect(quarterTurnDrawPlan(200, 100, -1)).toEqual(
+      quarterTurnDrawPlan(200, 100, 3),
+    );
+  });
+
+  it('never shrinks a photo that already sits at the caps when it turns', () => {
+    // Both caps are at their limit here, so repeated turns must stay lossless.
+    const plan = quarterTurnDrawPlan(4096, MAX_SOURCE_SHORT_SIDE, 1);
+    expect(plan.width).toBe(MAX_SOURCE_SHORT_SIDE);
+    expect(plan.height).toBe(4096);
+    expect(plan.transform).toEqual([0, 1, -1, 0, MAX_SOURCE_SHORT_SIDE, 0]);
   });
 });

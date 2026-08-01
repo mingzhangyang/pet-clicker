@@ -343,6 +343,78 @@ test('upload preview matches the circular display and submits the positioned squ
   });
 });
 
+test('rotating the upload turns the photo and takes the framing with it', async ({
+  page,
+}) => {
+  // Decodes, re-crops and re-encodes a real photo in the page under mobile
+  // emulation. That work is genuinely slow and gets slower as the suite fills
+  // every worker, so it needs a budget above the default.
+  test.slow();
+  await captureUploadedImage(page);
+
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+  await dialog.locator('input[type="file"]').setInputFiles(WIDE_PET);
+
+  const preview = dialog.getByRole('group', {name: 'Actual display preview'});
+  const positionX = dialog.getByRole('slider', {name: 'Horizontal position'});
+  const positionY = dialog.getByRole('slider', {name: 'Vertical position'});
+  const rotateRight = dialog.getByRole('button', {name: 'Rotate clockwise'});
+  const rotateLeft = dialog.getByRole('button', {
+    name: 'Rotate counter-clockwise',
+  });
+
+  // The 16x8 fixture starts landscape, so only the horizontal axis has slack.
+  await expect(preview).toHaveAttribute('data-rotation', '0');
+  await expect(positionX).toBeEnabled();
+  await expect(positionY).toBeDisabled();
+  await positionX.fill('70');
+
+  await rotateRight.click();
+  await expect(preview).toHaveAttribute('data-rotation', '1');
+  // Now 8x16: the movable axis swaps, which only happens if the pixels moved.
+  await expect(positionX).toBeDisabled();
+  await expect(positionY).toBeEnabled();
+  // The framing followed the photo: the old vertical centre became horizontal.
+  await expect(preview).toHaveAttribute('data-crop-x', '50');
+  await expect(preview).toHaveAttribute('data-crop-y', '70');
+
+  await rotateLeft.click();
+  await expect(preview).toHaveAttribute('data-rotation', '0');
+  await expect(preview).toHaveAttribute('data-crop-x', '70');
+  await expect(positionX).toBeEnabled();
+  await expect(positionY).toBeDisabled();
+
+  // Half a turn leaves the aspect ratio alone but mirrors the framing.
+  await rotateRight.click();
+  await rotateRight.click();
+  await expect(preview).toHaveAttribute('data-rotation', '2');
+  await expect(preview).toHaveAttribute('data-crop-x', '30');
+  await expect(positionX).toBeEnabled();
+  await expect(positionY).toBeDisabled();
+
+  await dialog.getByRole('button', {name: 'Reset photo'}).click();
+  await expect(preview).toHaveAttribute('data-rotation', '0');
+  await expect(preview).toHaveAttribute('data-crop-x', '50');
+  await expect(preview).toHaveAttribute('data-crop-y', '50');
+  await expect(preview).toHaveAttribute('data-crop-zoom', '1');
+  await expect(positionX).toBeEnabled();
+  await expect(positionY).toBeDisabled();
+
+  // A quarter turn puts the short side on the other axis, so the square that
+  // comes out is still the 8px short side of the now upright photo.
+  await rotateRight.click();
+  await submitPetForm(dialog);
+
+  await expect.poll(() => readUploadedImage(page)).toEqual({
+    name: 'pet-cropped.webp',
+    type: 'image/webp',
+    width: 8,
+    height: 8,
+  });
+});
+
 test('upload falls back to another format when WebP cannot be encoded', async ({
   page,
 }) => {

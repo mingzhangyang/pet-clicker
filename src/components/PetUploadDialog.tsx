@@ -33,6 +33,7 @@ import {
   CENTERED_CROP,
   MAX_CROP_ZOOM,
   MIN_CROP_ZOOM,
+  clampCropZoom,
   cropAxisRanges,
   rotateCropPosition,
   type CropPosition,
@@ -49,6 +50,8 @@ import PetImageCropPreview from './PetImageCropPreview';
 import TurnstileWidget from './TurnstileWidget';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+const ZOOM_BUTTON_STEP = 0.25;
 
 /** Carries an already localized message; anything else gets a generic one. */
 class UploadFailure extends Error {}
@@ -138,6 +141,7 @@ export default function PetUploadDialog({
   const pendingFocusRef = useRef<'preview' | 'dropzone' | null>(null);
   const imageSelectionRef = useRef(0);
   const cropHintId = useId();
+  const zoomId = useId();
 
   const markFormStarted = () => {
     if (formStartedRef.current) return;
@@ -280,6 +284,17 @@ export default function PetUploadDialog({
         setImageLoading(false);
       }
     }
+  };
+
+  // A slider step of 0.05 is far too small to be worth a click, so the buttons
+  // move in a step the eye can actually see. Rounded to keep the percentage
+  // readout and `data-crop-zoom` free of binary float dust.
+  const stepZoom = (direction: 1 | -1) => {
+    setCropZoom((current) =>
+      clampCropZoom(
+        Math.round((current + direction * ZOOM_BUTTON_STEP) * 100) / 100,
+      ),
+    );
   };
 
   // Swaps the staged photo for a turned copy; `replaceDecodedImage` disposes the
@@ -564,19 +579,28 @@ export default function PetUploadDialog({
                   >
                     {t('upload.cropHelp')}
                   </p>
-                  <label className="mx-auto mt-3 block max-w-sm md:max-w-md">
+                  {/* A plain `div`, not a `label`: the zoom buttons are
+                      interactive content, which a label may not wrap without
+                      also firing at the slider it labels. */}
+                  <div className="mx-auto mt-3 max-w-sm md:max-w-md">
                     <span className="flex items-center justify-between gap-3 text-xs font-bold text-ink-body">
-                      <span>{t('upload.zoom')}</span>
+                      <label htmlFor={zoomId}>{t('upload.zoom')}</label>
                       <span className="tabular-nums text-accent-ink">
                         {Math.round(cropZoom * 100)}%
                       </span>
                     </span>
                     <span className="mt-2 flex items-center gap-3">
-                      <ZoomOut
-                        className="h-4 w-4 shrink-0 text-ink-subtle"
-                        aria-hidden="true"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => stepZoom(-1)}
+                        disabled={submitting || cropZoom <= MIN_CROP_ZOOM}
+                        className="icon-control shrink-0"
+                        aria-label={t('upload.zoomOut')}
+                      >
+                        <ZoomOut className="h-4 w-4" />
+                      </button>
                       <input
+                        id={zoomId}
                         type="range"
                         min={MIN_CROP_ZOOM}
                         max={MAX_CROP_ZOOM}
@@ -588,12 +612,17 @@ export default function PetUploadDialog({
                         disabled={submitting}
                         className="h-11 min-w-0 flex-1 cursor-pointer accent-pink-500"
                       />
-                      <ZoomIn
-                        className="h-4 w-4 shrink-0 text-ink-subtle"
-                        aria-hidden="true"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => stepZoom(1)}
+                        disabled={submitting || cropZoom >= MAX_CROP_ZOOM}
+                        className="icon-control shrink-0"
+                        aria-label={t('upload.zoomIn')}
+                      >
+                        <ZoomIn className="h-4 w-4" />
+                      </button>
                     </span>
-                  </label>
+                  </div>
                   {/* Side by side once the column is wide enough, which keeps
                       the panel short enough to leave the submit bar in view. */}
                   <div className="mx-auto mt-3 grid max-w-sm gap-x-4 md:max-w-md md:grid-cols-2">

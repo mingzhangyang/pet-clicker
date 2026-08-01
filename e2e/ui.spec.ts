@@ -320,6 +320,24 @@ test('upload preview matches the circular display and submits the positioned squ
   await expect(preview).toHaveAttribute('data-crop-x', '50');
   await expect(preview).toHaveAttribute('data-crop-y', '50');
   await expect(preview).toHaveAttribute('data-crop-zoom', '1');
+
+  // The buttons flanking the slider step it; at 1x there is nothing to zoom
+  // out of, so that one is off until the photo has been enlarged.
+  const zoomIn = dialog.getByRole('button', {name: 'Zoom in'});
+  const zoomOut = dialog.getByRole('button', {name: 'Zoom out'});
+  await expect(zoomOut).toBeDisabled();
+  await zoomIn.click();
+  await expect(preview).toHaveAttribute('data-crop-zoom', '1.25');
+  await expect(zoomOut).toBeEnabled();
+  await zoomOut.click();
+  await expect(preview).toHaveAttribute('data-crop-zoom', '1');
+  await expect(zoomOut).toBeDisabled();
+  // A step that would overshoot the top clamps to it instead of exceeding it.
+  await zoom.fill('2.9');
+  await zoomIn.click();
+  await expect(preview).toHaveAttribute('data-crop-zoom', '3');
+  await expect(zoomIn).toBeDisabled();
+
   await zoom.fill('2');
 
   const accessibility = await new AxeBuilder({page})

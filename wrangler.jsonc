@@ -32,8 +32,10 @@
 		"REVIEW_DESTINATION": "privacy@petclicker.app",
 		"REVIEW_SENDER": "review@petclicker.app",
 		"ANALYTICS_ACCOUNT_ID": "d7eff6e2aeb583f893a249d84d6e700a",
-		"REPORT_DESTINATION": "reports@petclicker.app",
-		"REPORT_SENDER": "reports@petclicker.app"
+		// `report@`, not `reports@`: that is the address Email Routing actually
+		// has a rule for, and the catch-all is disabled and drops.
+		"REPORT_DESTINATION": "report@petclicker.app",
+		"REPORT_SENDER": "report@petclicker.app"
 	},
 	// Declared for `wrangler types`; set the values with `wrangler secret put`.
 	"secrets": {
@@ -206,10 +208,10 @@
 		{
 			"name": "REPORT_EMAIL",
 			"allowed_destination_addresses": [
-				"reports@petclicker.app"
+				"report@petclicker.app"
 			],
 			"allowed_sender_addresses": [
-				"reports@petclicker.app"
+				"report@petclicker.app"
 			]
 		}
 	],

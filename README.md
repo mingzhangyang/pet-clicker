@@ -150,7 +150,7 @@ npm run d1:migrations:apply:production
 3. 为域名启用 Email Routing / Email Service，验证 `review@petclicker.app` 发件地址
    和 `privacy@petclicker.app` 收件地址。若使用其他地址，同时修改
    `REVIEW_SENDER`、`REVIEW_DESTINATION` 及 `send_email` allowlist。
-4. 验证 `reports@petclicker.app` 的收发能力，并创建只有
+4. 验证 `report@petclicker.app` 的收发能力，并创建只有
    `Account Analytics: Read` 权限的 token：
 
    ```bash

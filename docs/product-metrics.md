@@ -82,7 +82,7 @@ SUM(_sample_interval * double1)
 ## 每周邮件
 
 - Cron：`0 13 * * MON`，即每周一 13:00 UTC。
-- 收件人与发件人：`reports@petclicker.app`。
+- 收件人与发件人：`report@petclicker.app`。
 - 范围：过去 7 天，与此前 7 天比较。
 - 内容：活动量、首次互动和升级、空状态投稿、发布表单开始/提交/失败漏斗、地图到达、
   宠物分享完成率、分享页访问、曝光来源、点击/曝光、审核结果、Top 10 宠物和曝光集中度。
@@ -91,7 +91,7 @@ SUM(_sample_interval * double1)
 
 生产部署前：
 
-1. 在 Email Routing / Email Service 中验证 `reports@petclicker.app` 的收发能力。
+1. 在 Email Routing / Email Service 中验证 `report@petclicker.app` 的收发能力。
 2. 创建仅含 `Account Analytics: Read` 的 API token。
 3. 运行 `npx wrangler secret put ANALYTICS_READ_TOKEN`。
 4. 部署后触发若干真实事件，等待 dataset 可查询，再用本地脚本验证。

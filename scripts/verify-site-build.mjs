@@ -99,9 +99,10 @@ if (!reviewPage.includes('name="robots" content="noindex,nofollow,noarchive"')) 
   throw new Error('review/index.html must remain private from search indexes');
 }
 
-// The dev server serves `_headers` as a plain file, so no test sees these
-// headers take effect. An empty Permissions-Policy allowlist blocks the origin
-// itself: `geolocation=()` would make the upload dialog's
+// The dev server serves `_headers` as a plain file, so none of the tests that
+// run against it see these headers take effect -- only `e2e/csp.spec.ts`, which
+// runs against the preview server, does. An empty Permissions-Policy allowlist
+// blocks the origin itself: `geolocation=()` would make the upload dialog's
 // `navigator.geolocation` call fail in production only.
 const siteHeaders = await readFile(
   path.join(clientDirectory, '_headers'),

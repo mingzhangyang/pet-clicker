@@ -50,6 +50,7 @@ import {
   isPublicPetLocation,
   isRecord,
 } from './lib/pet-guards';
+import {fireLevelUpConfetti} from './lib/confetti';
 import {recordProductMetric} from './lib/product-metrics';
 import {TRICK_TEXT_KEY} from './lib/pet-tricks';
 import {
@@ -769,16 +770,7 @@ export default function App() {
       setLevelAnnouncement(
         t('game.levelUp', {level: advancement.progress.level}),
       );
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        void import('canvas-confetti').then(({default: confetti}) => {
-          void confetti({
-            particleCount: 100,
-            spread: 70,
-            origin: {y: 0.6},
-            colors: ['#ffb7b2', '#ff9a9e', '#fecfef'],
-          });
-        });
-      }
+      fireLevelUpConfetti();
     }
     const eventId = crypto.randomUUID();
     const origin = petFeedbackOrigin(event);

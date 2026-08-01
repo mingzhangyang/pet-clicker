@@ -35,6 +35,7 @@ import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
 import GameProgress from './components/GameProgress';
 import ModerationBell from './components/ModerationBell';
+import ModerationNoticeDialog from './components/ModerationNoticeDialog';
 import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
@@ -188,36 +189,58 @@ function statusCopy(
   }
 }
 
+/**
+ * The two lines the review-result modal shows.
+ *
+ * A decided pet leads with the verdict and follows with the specifics: how long
+ * it stays public, or the moderator's own note where they left one. Any other
+ * status has no verdict to announce, so the status line is the whole message.
+ */
+function moderationNoticeCopy(
+  pet: OwnedPet | null,
+  t: (key: TranslationKey, params?: TranslationParams) => string,
+  formatDate: (value: string | number | Date) => string,
+): {headline: string; detail?: string} {
+  if (!pet) {
+    return {headline: t('notice.noPet')};
+  }
+  if (pet.status === 'approved') {
+    return {
+      headline: t('notice.approvedToast'),
+      detail: pet.expiresAt
+        ? t('game.status.publicUntil', {date: formatDate(pet.expiresAt)})
+        : undefined,
+    };
+  }
+  if (pet.status === 'rejected') {
+    return {
+      headline: t('notice.rejectedToast'),
+      detail: pet.moderationMessage ?? undefined,
+    };
+  }
+  return {headline: statusCopy(pet, t, formatDate)};
+}
+
 // The status line outlives the moment it was set: a visitor can read it, then
 // switch languages. Keeping the translation keys instead of the finished
-// sentence lets the message follow the interface. Only text that comes from the
-// server -- a moderator's note -- is stored as-is, because there is no key for
-// it.
-type CommunityMessage =
-  | {kind: 'keys'; keys: TranslationKey[]; params?: TranslationParams}
-  | {kind: 'text'; text: string}
-  | {kind: 'petStatus'; pet: OwnedPet};
+// sentence lets the message follow the interface.
+interface CommunityMessage {
+  keys: TranslationKey[];
+  params?: TranslationParams;
+}
 
 function keyMessage(
   keys: TranslationKey | TranslationKey[],
   params?: TranslationParams,
 ): CommunityMessage {
-  return {kind: 'keys', keys: Array.isArray(keys) ? keys : [keys], params};
+  return {keys: Array.isArray(keys) ? keys : [keys], params};
 }
 
 function communityMessageText(
   message: CommunityMessage,
   t: (key: TranslationKey, params?: TranslationParams) => string,
-  formatDate: (value: string | number | Date) => string,
 ): string {
-  switch (message.kind) {
-    case 'keys':
-      return message.keys.map((key) => t(key, message.params)).join(' ');
-    case 'text':
-      return message.text;
-    case 'petStatus':
-      return statusCopy(message.pet, t, formatDate);
-  }
+  return message.keys.map((key) => t(key, message.params)).join(' ');
 }
 
 export default function App() {
@@ -245,6 +268,7 @@ export default function App() {
   const [visitorId] = useState(browserVisitorId);
   const [ownedImageUrl, setOwnedImageUrl] = useState<string | null>(null);
   const [showOwnedPet, setShowOwnedPet] = useState(false);
+  const [moderationNoticeOpen, setModerationNoticeOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [reportPet, setReportPet] = useState<PetSummary | null>(null);
   const [communityMessage, setCommunityMessage] =
@@ -445,21 +469,19 @@ export default function App() {
   };
 
   const unreadModeration = hasUnseenModeration(ownedPet, seenModeration);
+  const moderationNotice = moderationNoticeCopy(ownedPet, t, formatDate);
 
+  // The outcome goes in a modal rather than the status line at the foot of the
+  // section: the bell is in the header, and that line renders about a thousand
+  // pixels further down, so setting it left the click with nothing to show for
+  // itself. Switching the stage to the owner's pet still happens, so dismissing
+  // the modal lands on the pet the news is about.
   const openModerationNotice = () => {
     setShowOwnedPet(true);
+    setModerationNoticeOpen(true);
     if (ownedPet) {
       writeSeenModeration(ownedPet);
       setSeenModeration({petId: ownedPet.id, status: ownedPet.status});
-      setCommunityMessage(
-        ownedPet.status === 'approved'
-          ? keyMessage('notice.approvedToast')
-          : ownedPet.status === 'rejected'
-            ? ownedPet.moderationMessage
-              ? {kind: 'text', text: ownedPet.moderationMessage}
-              : keyMessage('notice.rejectedToast')
-            : {kind: 'petStatus', pet: ownedPet},
-      );
     }
   };
 
@@ -1108,8 +1130,7 @@ export default function App() {
             role="status"
             aria-live="polite"
           >
-            {communityMessage &&
-              communityMessageText(communityMessage, t, formatDate)}
+            {communityMessage && communityMessageText(communityMessage, t)}
           </p>
           <p className="sr-only" role="status" aria-live="polite">
             {levelAnnouncement}
@@ -1156,6 +1177,13 @@ export default function App() {
           />
         </>
       )}
+      <ModerationNoticeDialog
+        open={moderationNoticeOpen}
+        status={ownedPet?.status ?? null}
+        headline={moderationNotice.headline}
+        detail={moderationNotice.detail}
+        onClose={() => setModerationNoticeOpen(false)}
+      />
       <ConfirmDialog
         open={deleteConfirmOpen}
         title={t('game.deleteConfirmTitle')}

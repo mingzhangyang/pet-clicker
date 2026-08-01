@@ -734,9 +734,22 @@ test('an approved pet raises a notification dot until it is opened', async ({
   await expect(bell).toBeVisible();
 
   await bell.click();
+
+  // The verdict has to arrive where the click was. It used to be written into
+  // the status line at the foot of the game section, about 1,100px below a bell
+  // that sits in the header, so `toBeVisible` passed while the owner saw
+  // nothing at all -- hence `toBeInViewport`.
+  const notice = page.getByRole('dialog');
+  await expect(notice).toBeInViewport();
   await expect(
-    page.getByText('Your pet passed review and is public now.'),
+    notice.getByText('Your pet passed review and is public now.'),
   ).toBeVisible();
+  expect(await blockingAxeViolations(page)).toEqual([]);
+
+  await notice.getByRole('button', {name: 'Got it'}).click();
+  await expect(notice).toBeHidden();
+
+  // Dismissing lands on the pet the news was about.
   await expect(page.getByRole('heading', {name: 'Mochi'})).toBeVisible();
   await expect(
     page.getByRole('button', {name: 'Your pet: no new review result'}),
@@ -752,8 +765,18 @@ test('an approved pet raises a notification dot until it is opened', async ({
 test('a pet still awaiting review raises no notification', async ({page}) => {
   await mockOwnedPet(page, 'pending');
   await page.goto('/');
+  const bell = page.getByRole('button', {
+    name: 'Your pet: no new review result',
+  });
+  await expect(bell).toBeVisible();
+
+  // No dot is not the same as nothing to say: opening the bell still has to
+  // answer "where is my pet up to?".
+  await bell.click();
+  const notice = page.getByRole('dialog');
+  await expect(notice).toBeInViewport();
   await expect(
-    page.getByRole('button', {name: 'Your pet: no new review result'}),
+    notice.getByText('Waiting for a reviewer to take a look.'),
   ).toBeVisible();
 });
 

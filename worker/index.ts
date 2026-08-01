@@ -29,6 +29,7 @@ import {
   recordProductEvent,
 } from './product-analytics';
 import {sendWeeklyProductReport} from './product-report';
+import {capturePetStatsMonthly} from './pet-stats';
 import {handlePetPage} from './pet-page';
 
 export {PetClicker};
@@ -36,6 +37,8 @@ export {PetClicker};
 const VISITOR_HEADER = 'X-Pet-Visitor-Id';
 const CLEANUP_CRON = '17 3 * * *';
 const WEEKLY_REPORT_CRON = '0 13 * * MON';
+// Runs after the nightly cleanup so the census counts a settled table.
+const MONTHLY_STATS_CRON = '7 4 1 * *';
 const MODERATION_DLQ = 'pet-moderation-dlq';
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -548,6 +551,17 @@ export default {
           level: 'info',
           message: 'pet_cleanup_complete',
           deleted,
+        }),
+      );
+      return;
+    }
+    if (controller.cron === MONTHLY_STATS_CRON) {
+      const census = await capturePetStatsMonthly(env, controller.scheduledTime);
+      console.log(
+        JSON.stringify({
+          level: 'info',
+          message: 'pet_stats_monthly_captured',
+          ...census,
         }),
       );
       return;

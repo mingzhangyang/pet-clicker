@@ -255,6 +255,17 @@ function PrivacyPolicy() {
           remove copies controlled by those third parties.
         </p>
         <p>
+          Once a month Pet Clicker records aggregate statistics about the size of
+          the community and keeps them indefinitely, so the game can describe how
+          it has changed over time. These statistics are counts only: how many
+          public pets a country or city held in a given month, and how much
+          affection they received. They contain no photo, nickname,
+          introduction, pet identifier, or owner identifier, and a city with
+          fewer than three public pets is recorded as part of its country rather
+          than by name. Deleting a pet does not change counts already recorded
+          for earlier months.
+        </p>
+        <p>
           Pet Clicker stores the anonymous owner key and random visitor ID in
           local storage until you delete the pet or clear the browser data. It
           does not set application cookies. Cloudflare may use strictly

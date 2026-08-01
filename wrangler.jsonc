@@ -218,7 +218,10 @@
 	"triggers": {
 		"crons": [
 			"17 3 * * *",
-			"0 13 * * MON"
+			"0 13 * * MON",
+			// The monthly community census. Public pets are deleted 90 days after
+			// publication, so this is the only record of earlier months.
+			"7 4 1 * *"
 		]
 	},
 	"durable_objects": {

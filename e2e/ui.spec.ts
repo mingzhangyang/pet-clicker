@@ -727,6 +727,48 @@ test('sustained petting does not pile up feedback elements', async ({page}) => {
   await expect(feedback).toHaveCount(0);
 });
 
+/**
+ * The sweep used to stop for good if one of its timers ran early.
+ *
+ * A timeout can fire a hair before the deadline it was handed, because the
+ * clock the scheduler works from is not the one `Date.now()` reads. The filter
+ * then dropped nothing, which left the head entry -- and so the effect's
+ * dependency -- unchanged, so no further timer was ever scheduled and every
+ * later label stayed in the document for the life of the tab.
+ *
+ * It surfaced as a rare failure of the test above: roughly one run in three,
+ * the count climbed by one per click from some point onward and never came
+ * back down. Shaving a few milliseconds off every timer reproduces it on
+ * demand instead of waiting for the machine to be unlucky.
+ */
+test('feedback still drains when a sweep timer runs early', async ({page}) => {
+  test.slow();
+  await page.addInitScript(() => {
+    const nativeSetTimeout = window.setTimeout.bind(window);
+    window.setTimeout = ((
+      handler: TimerHandler,
+      delay?: number,
+      ...args: unknown[]
+    ) =>
+      nativeSetTimeout(
+        handler,
+        typeof delay === 'number' && delay > 20 ? delay - 5 : delay,
+        ...args,
+      )) as typeof window.setTimeout;
+  });
+
+  await page.goto('/');
+  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const feedback = page.locator('.pet-feedback');
+
+  for (let interaction = 0; interaction < 30; interaction += 1) {
+    await petButton.click({force: true});
+    await page.waitForTimeout(100);
+    expect(await feedback.count()).toBeLessThanOrEqual(12);
+  }
+  await expect(feedback).toHaveCount(0);
+});
+
 const OWNED_PET_ID = '99999999-8888-4777-8666-555555555555';
 
 /** Signs the browser in as an owner whose pet is in the given review state. */

@@ -391,6 +391,13 @@ function PetPage() {
               aria-label={t('game.petNamed', {name: pet.nickname})}
             >
               <img
+                // Same reason as the game page: a cached photo is done before
+                // React attaches `onLoad`, and the impression would go
+                // unrecorded for exactly the visitors who came back a second
+                // time. `recordImpression` already fires at most once.
+                ref={(node) => {
+                  if (node?.complete) recordImpression();
+                }}
                 src={pet.imageUrl}
                 alt={t('game.imageAlt', {name: pet.nickname})}
                 onLoad={recordImpression}

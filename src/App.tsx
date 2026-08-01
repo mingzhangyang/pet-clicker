@@ -723,11 +723,12 @@ export default function App() {
 
   const visiblePet = showOwnedPet ? ownedPet : publicPet;
   const visibleImage = showOwnedPet ? ownedImageUrl : publicPet?.imageUrl ?? null;
-  const [imageReady, setImageReady] = useState(false);
-
-  useEffect(() => {
-    setImageReady(false);
-  }, [visibleImage]);
+  // Which photo has finished, rather than a flag an effect resets. A photo the
+  // browser already holds can finish before React attaches `onLoad`, and `load`
+  // never fires a second time; keying readiness to the URL means a new photo
+  // starts out unready with no reset to race against.
+  const [loadedImage, setLoadedImage] = useState<string | null>(null);
+  const imageReady = visibleImage !== null && loadedImage === visibleImage;
   const clickablePetId = showOwnedPet
     ? ownedPet?.status === 'approved'
       ? ownedPet.id
@@ -755,6 +756,13 @@ export default function App() {
       petId: publicPet.id,
       source: publicPetSource,
     });
+  };
+
+  // Safe to reach more than once for the same photo: the state lands on the URL
+  // it already holds and the impression guards against repeats.
+  const markImageLoaded = () => {
+    setLoadedImage(visibleImage);
+    recordVisiblePetImpression();
   };
 
   const handlePet = (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -982,6 +990,15 @@ export default function App() {
                     />
                   )}
                   <img
+                    // A photo the browser already holds finishes before React
+                    // can attach `onLoad`, and `load` will not fire again, so
+                    // the element is asked directly on attach. Without this,
+                    // arriving from a share page -- which just cached this very
+                    // photo -- left the placeholder pulsing over a picture that
+                    // was already on screen.
+                    ref={(node) => {
+                      if (node?.complete) markImageLoaded();
+                    }}
                     src={visibleImage}
                     alt={
                       visiblePet
@@ -994,13 +1011,10 @@ export default function App() {
                     draggable={false}
                     decoding="async"
                     fetchPriority="high"
-                    onLoad={() => {
-                      setImageReady(true);
-                      recordVisiblePetImpression();
-                    }}
+                    onLoad={markImageLoaded}
                     // Settle on failure too, so a broken image cannot leave the
                     // placeholder pulsing forever.
-                    onError={() => setImageReady(true)}
+                    onError={markImageLoaded}
                   />
                 </>
               ) : (

@@ -123,6 +123,40 @@ test('twenty interactions complete one persistent level', async ({page}) => {
   await expect(page.getByText('Level 2', {exact: true})).toBeVisible();
 });
 
+/**
+ * A photo the browser already holds finishes loading before React can attach
+ * its `onLoad`, and `load` never fires a second time -- so the placeholder went
+ * on pulsing over a picture that was already on screen. Arriving at the game
+ * from a share page did it in production, that page having just cached the very
+ * photo the home page then asked for. A `data:` URL is the deterministic form
+ * of the same timing.
+ */
+test('a photo the browser already holds still clears the placeholder', async ({
+  page,
+}) => {
+  const petId = '11111111-2222-4333-8444-555555555555';
+  await page.route('**/api/pets/random**', (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: petId,
+          nickname: 'Cocoa',
+          bio: '',
+          imageUrl: `data:image/png;base64,${PIXEL_PNG.toString('base64')}`,
+          petCount: 7,
+          expiresAt: null,
+          location: null,
+        },
+      },
+    }),
+  );
+  await page.goto('/');
+
+  await expect(page.getByRole('heading', {name: 'Cocoa'})).toBeVisible();
+  await expect(page.locator('.pet-button img')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.pet-button .animate-pulse')).toHaveCount(0);
+});
+
 test('upload dialog manages focus, Escape, and background scroll lock', async ({
   page,
 }) => {

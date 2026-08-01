@@ -242,8 +242,8 @@ npm run deploy
   数据库指针。每日清理会分页列出 `pets/` 对象，只删除上传已超过 24 小时且仍未被任何
   `pets.image_key` 引用的对象；24 小时宽限避免碰到尚未完成数据库批次的请求。
 - **D1 每条语句最多 100 个绑定参数。** 任何按 id 列表批量读写的地方都必须分块，
-  参见 `worker/community.ts` 中的 `D1_PARAM_LIMIT`。R2 单次 `delete()` 最多
-  1000 个 key，对应 `R2_DELETE_BATCH`。
+  参见 `worker/storage-batches.ts` 中的 `D1_PARAM_LIMIT`。R2 单次 `delete()` 最多
+  1000 个 key，对应 `worker/community/images.ts` 和维护任务中的批次上限。
 - **外键子键必须有非 partial 索引。** D1 默认强制外键，而 SQLite 不会用 partial index
   执行 `ON DELETE` 动作——少一条索引，每删一行 `pets` 就会全表扫描一次子表。新增指向
   `pets` 或 `owners` 的外键时，务必在 migration 里补一条普通索引，参见

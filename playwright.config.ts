@@ -55,14 +55,14 @@ export default defineConfig({
       command: `npm run dev -- --host 127.0.0.1 --port ${DEV_PORT}`,
       url: `http://127.0.0.1:${DEV_PORT}`,
       reuseExistingServer: false,
-      timeout: 60_000,
+      timeout: 120_000,
     },
     // Needs `dist/`, which `npm run verify` builds before it gets here.
     {
       command: `npm run preview -- --host 127.0.0.1 --port ${PREVIEW_PORT}`,
       url: `http://127.0.0.1:${PREVIEW_PORT}`,
       reuseExistingServer: false,
-      timeout: 60_000,
+      timeout: 120_000,
     },
   ],
 });

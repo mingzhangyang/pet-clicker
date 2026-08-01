@@ -12,7 +12,7 @@
  * lifetime of the pets it counted acceptable.
  */
 
-const D1_PARAM_LIMIT = 100;
+import {chunkItems, D1_PARAM_LIMIT} from './storage-batches';
 
 /**
  * Locations with fewer than this many public pets are folded into a
@@ -99,14 +99,6 @@ export function suppressSmallLocations(rows: CensusRow[]): CensusRow[] {
   return [...kept, ...buckets.values()];
 }
 
-function chunk<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let offset = 0; offset < items.length; offset += size) {
-    chunks.push(items.slice(offset, offset + size));
-  }
-  return chunks;
-}
-
 export async function capturePetStatsMonthly(
   env: Env,
   scheduledTime: number,
@@ -148,7 +140,7 @@ export async function capturePetStatsMonthly(
       'DELETE FROM pet_stats_monthly WHERE month = ?',
     ).bind(month),
   ];
-  for (const batch of chunk(rows, Math.floor(D1_PARAM_LIMIT / 11))) {
+  for (const batch of chunkItems(rows, Math.floor(D1_PARAM_LIMIT / 11))) {
     statements.push(
       env.COMMUNITY_DB.prepare(
         `INSERT INTO pet_stats_monthly (

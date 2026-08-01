@@ -12,12 +12,11 @@ import {
   type ProductMetricSubmission,
   type PublishFormFailureOutcome,
 } from '../shared/product-analytics';
+import {isRecord, isUuid} from './validation';
 
 const GLOBAL_INDEX = 'global';
 const SCHEMA_VERSION = 'v1';
 const MAX_METRIC_BODY_BYTES = 2_048;
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface ProductEventDetails {
   petId?: string;
@@ -53,10 +52,6 @@ export function recordProductEvent(
   details: ProductEventDetails = {},
 ): void {
   env.PRODUCT_ANALYTICS.writeDataPoint(productDataPoint(event, details));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 export function parseProductMetric(
@@ -97,7 +92,7 @@ export function parseProductMetric(
         (key) => key !== 'event' && key !== 'petId' && key !== 'source',
       ) ||
       typeof value.petId !== 'string' ||
-      !UUID_PATTERN.test(value.petId) ||
+      !isUuid(value.petId) ||
       typeof value.source !== 'string' ||
       !PET_IMPRESSION_SOURCES.includes(
         value.source as (typeof PET_IMPRESSION_SOURCES)[number],
@@ -118,7 +113,7 @@ export function parseProductMetric(
         (key) => key !== 'event' && key !== 'petId',
       ) ||
       typeof value.petId !== 'string' ||
-      !UUID_PATTERN.test(value.petId)
+      !isUuid(value.petId)
     ) {
       return null;
     }
@@ -139,7 +134,7 @@ export function parseProductMetric(
           (!completed || key !== 'outcome'),
       ) ||
       typeof value.petId !== 'string' ||
-      !UUID_PATTERN.test(value.petId) ||
+      !isUuid(value.petId) ||
       typeof value.source !== 'string' ||
       !PET_SHARE_SOURCES.includes(value.source as PetShareSource) ||
       (completed &&

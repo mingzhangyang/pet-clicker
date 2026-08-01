@@ -8,7 +8,10 @@ import type {
   StreamData,
 } from '../shared/types';
 import type {StreamConnectionSource} from '../shared/product-analytics';
-import {applyPetCountDeltas, clickablePet} from './community';
+import {
+  applyPetCountDeltas,
+  clickablePet,
+} from './community/discovery';
 import {recordProductEvent} from './product-analytics';
 
 export const INITIAL_GLOBAL_CLICKS = 0;

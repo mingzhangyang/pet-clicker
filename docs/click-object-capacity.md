@@ -8,8 +8,8 @@
 `worker/click-object.ts` 里的 `GLOBAL_OBJECT_NAME = 'global-v1'` 意味着**全站只有一个
 `PetClicker` 实例**。它同时承担两件事：
 
-1. 每一次 `/api/click` 都是对它的一次同步 RPC（`worker/index.ts:213-215`）；
-2. 每一位在线访客都对它保持一条 WebSocket（`worker/index.ts:244`）。
+1. 每一次 `/api/click` 都通过 `worker/click-api.ts` 对它进行一次同步 RPC；
+2. 每一位在线访客都通过同一模块对它保持一条 WebSocket。
 
 Durable Object 是单线程的，并且只存在于一个地理位置。所以这个对象**既是全站的写入
 串行点，也是全站的广播扇出点**。当前的点击量下这不是问题，本次上线不动它，但它是这个
@@ -113,5 +113,5 @@ ORDER BY bucket
 `setGlobalClicks`），这个代价是可以接受的。
 
 **注意**：分片会改变 `pet_clicks` 缓冲表的归属——同一只宠物的点击会散落到多个分片。
-`applyPetCountDeltas`（`worker/community.ts:1021`）本身是加法、天然可交换，所以多个
+`applyPetCountDeltas`（`worker/community/discovery.ts`）本身是加法、天然可交换，所以多个
 分片各自刷回 D1 是安全的；但 `invalidatePet` 需要广播到所有分片，而不是只调用一个。

@@ -1,6 +1,7 @@
 import type {PublicPetLocation} from '../shared/types';
 import {isCoarseCoordinate} from '../shared/location';
 import {isFlagEnabled} from './feature-flags';
+import {jsonError, methodNotAllowed} from './http';
 import {readLimitedJson} from './request-body';
 import {
   LOCATION_BUCKETS,
@@ -136,19 +137,13 @@ export async function handleLocationResolve(
   env: Env,
 ): Promise<Response> {
   if (request.method !== 'POST') {
-    return Response.json(
-      {error: 'Method not allowed'},
-      {status: 405, headers: {Allow: 'POST', 'Cache-Control': 'no-store'}},
-    );
+    return methodNotAllowed('POST');
   }
   if (
     env.COMMUNITY_PETS_ENABLED !== 'true' ||
     !isFlagEnabled(env.PET_LOCATIONS_ENABLED)
   ) {
-    return Response.json(
-      {error: 'Approximate pet locations are not available'},
-      {status: 503, headers: {'Cache-Control': 'no-store'}},
-    );
+    return jsonError('Approximate pet locations are not available', 503);
   }
   if (
     !request.headers
@@ -156,32 +151,20 @@ export async function handleLocationResolve(
       ?.toLowerCase()
       .includes('application/json')
   ) {
-    return Response.json(
-      {error: 'Content-Type must be application/json'},
-      {status: 415, headers: {'Cache-Control': 'no-store'}},
-    );
+    return jsonError('Content-Type must be application/json', 415);
   }
   const parsed = await readLimitedJson(request, 1_024);
   if (parsed.ok === false) {
-    return Response.json(
-      {
-        error:
-          parsed.reason === 'too-large'
-            ? 'Location request is too large'
-            : 'Request body must be valid JSON',
-      },
-      {
-        status: parsed.reason === 'too-large' ? 413 : 400,
-        headers: {'Cache-Control': 'no-store'},
-      },
+    return jsonError(
+      parsed.reason === 'too-large'
+        ? 'Location request is too large'
+        : 'Request body must be valid JSON',
+      parsed.reason === 'too-large' ? 413 : 400,
     );
   }
   const body = parsed.value;
   if (typeof body !== 'object' || body === null) {
-    return Response.json(
-      {error: 'Invalid approximate location'},
-      {status: 400, headers: {'Cache-Control': 'no-store'}},
-    );
+    return jsonError('Invalid approximate location', 400);
   }
   const candidate = body as Record<string, unknown>;
   const {lat, lng} = candidate;
@@ -197,10 +180,7 @@ export async function handleLocationResolve(
     lng > 180 ||
     !isCoarseCoordinate(lng)
   ) {
-    return Response.json(
-      {error: 'Location must use the privacy-preserving 0.5° grid'},
-      {status: 400, headers: {'Cache-Control': 'no-store'}},
-    );
+    return jsonError('Location must use the privacy-preserving 0.5° grid', 400);
   }
 
   const location = resolveCoarseLocation(lat, lng);

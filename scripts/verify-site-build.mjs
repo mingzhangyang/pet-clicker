@@ -99,6 +99,25 @@ if (!reviewPage.includes('name="robots" content="noindex,nofollow,noarchive"')) 
   throw new Error('review/index.html must remain private from search indexes');
 }
 
+// The dev server serves `_headers` as a plain file, so no test sees these
+// headers take effect. An empty Permissions-Policy allowlist blocks the origin
+// itself: `geolocation=()` would make the upload dialog's
+// `navigator.geolocation` call fail in production only.
+const siteHeaders = await readFile(
+  path.join(clientDirectory, '_headers'),
+  'utf8',
+);
+if (!siteHeaders.includes('geolocation=(self)')) {
+  throw new Error(
+    'Permissions-Policy must allow geolocation=(self); the upload dialog asks the browser for a position',
+  );
+}
+for (const closed of ['camera=()', 'microphone=()', 'payment=()', 'usb=()']) {
+  if (!siteHeaders.includes(closed)) {
+    throw new Error(`Permissions-Policy must keep ${closed}`);
+  }
+}
+
 const petPage = await readFile(
   path.join(clientDirectory, 'pet/index.html'),
   'utf8',

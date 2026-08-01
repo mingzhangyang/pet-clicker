@@ -13,6 +13,8 @@ Level/Affection 进度只保存在当前浏览器的 `localStorage` 中。
 
 - React + Vite：多页面前端（游戏、产品介绍、隐私、条款、私密人工审核页）。
   产品介绍页 `/about/` 从页头设置菜单进入，与首页一样允许搜索引擎收录。
+- 内容站 `/journal/`：构建期由 Markdown 生成的静态页，正文直接写进 HTML，
+  只加载约 1 KB 的 JavaScript（引入样式表并应用已存的主题）。详见下面的「内容站」。
 - 主题：`src/index.css` 的 `:root` 用 `light-dark()` 一次性声明浅色 / 深色两套语义色标
   （`--canvas`、`--surface`、`--ink-*`、`--accent-*` 等），再由 `@theme inline` 暴露成
   `bg-canvas`、`text-ink-muted` 这类 Tailwind 工具类。默认跟随系统；`src/lib/theme.ts`
@@ -38,6 +40,27 @@ Level/Affection 进度只保存在当前浏览器的 `localStorage` 中。
 匿名所有权通过浏览器生成的 256-bit 随机密钥实现。原始密钥只保存在该浏览器的
 `localStorage`，D1 仅保存 SHA-256 摘要。拥有密钥的浏览器可以查看审核状态、替换或
 永久删除宠物。
+
+## 内容站 `/journal/`
+
+站点其余部分都是客户端渲染的，正文不出现在服务器返回的 HTML 里。这对游戏没有影响，
+对文章却是致命的：Google 以外的搜索引擎、社交平台的抓取器，以及各家 AI 爬虫读的都是
+HTML 而不是渲染后的 DOM。所以文章页在构建之前就生成好，正文已经在标记里。
+
+- 写作：`content/journal/<slug>.md`，格式和字段见 `content/journal/_README.md`。
+  文件名就是网址；下划线开头的文件是草稿，不发布。
+- 生成：`npm run journal:build` 写出 `journal/<slug>/index.html`、`public/sitemap.xml`
+  和 `public/journal/feed.xml`（Atom）。**产物需要一并提交**，这和
+  `worker/location-data.generated.ts` 的做法一致：内容改动可审查，且 Tailwind 在
+  构建开始前就能扫到生成的标记。
+- 校验：`npm run verify` 里的 `generate-journal.mjs --check` 会在 Markdown 改了却忘了
+  重新生成时失败。删掉某篇的 Markdown 再生成，对应的页面目录也会被清掉。
+- 纯逻辑在 `shared/journal.js`（普通 JS，Node 脚本和 Vitest 都直接 import），
+  页面模板复用法律页的 `.legal-document` 排版样式。
+- 内容站只有英文，页面上没有语言 / 主题切换按钮（切换器是 React 组件，会把整个运行时
+  拖进来）；主题仍然跟随系统和已存的手动选择。
+- 一篇文章都没有时，`/journal/` 仍会生成，但标记为 `noindex` 且不进 sitemap——
+  空页面不该被收录，而它的存在让整条构建链路从第一天起就被验证到。
 
 ## 内容生命周期
 

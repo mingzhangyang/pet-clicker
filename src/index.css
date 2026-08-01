@@ -583,6 +583,69 @@ a:focus-visible {
   color: var(--accent-ink-hover);
 }
 
+/* The legal pages never used these; journal articles do. Same block so the two
+   kinds of standing page keep reading as one set. */
+.legal-document ol {
+  list-style: decimal;
+  margin: 1rem 0;
+  padding-left: 1.5rem;
+}
+
+.legal-document blockquote {
+  border-left: 3px solid var(--accent-icon);
+  margin: 1.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.legal-document blockquote p {
+  color: var(--ink-body);
+  font-style: italic;
+}
+
+.legal-document code {
+  background: var(--canvas-veil);
+  border-radius: 0.25rem;
+  font-size: 0.9em;
+  padding: 0.1rem 0.35rem;
+}
+
+.legal-document pre {
+  background: var(--canvas-veil);
+  border: 1px solid var(--hairline);
+  border-radius: 0.5rem;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+  padding: 1rem;
+}
+
+.legal-document pre code {
+  background: none;
+  padding: 0;
+}
+
+.legal-document figure {
+  margin: 1.75rem 0;
+}
+
+.legal-document img,
+.legal-document svg {
+  border-radius: 0.5rem;
+  height: auto;
+  max-width: 100%;
+}
+
+.legal-document figcaption {
+  color: var(--ink-subtle);
+  font-size: 0.875rem;
+  margin-top: 0.625rem;
+}
+
+.legal-document hr {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  margin: 2.5rem 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

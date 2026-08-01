@@ -21,6 +21,9 @@
 /terms/*
   Cache-Control: public, max-age=0, must-revalidate
 
+/journal/*
+  Cache-Control: public, max-age=0, must-revalidate
+
 /review/*
   Cache-Control: private, no-store
   Referrer-Policy: no-referrer

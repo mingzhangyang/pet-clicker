@@ -838,7 +838,13 @@ test('the standing pages have no serious or critical axe violations', async ({
   page,
 }) => {
   test.slow();
-  for (const path of ['/privacy/', '/terms/', '/about/', '/404.html']) {
+  for (const path of [
+    '/privacy/',
+    '/terms/',
+    '/about/',
+    '/journal/',
+    '/404.html',
+  ]) {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({colorScheme});
       await page.goto(path);

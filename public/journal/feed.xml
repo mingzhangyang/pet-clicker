@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Pet Clicker Journal</title>
+  <subtitle>Notes on living with animals, and what the pets shared on Pet Clicker say about the people who share them.</subtitle>
+  <link href="https://petclicker.app/journal/feed.xml" rel="self" />
+  <link href="https://petclicker.app/journal/" />
+  <id>https://petclicker.app/journal/</id>
+  <updated>1970-01-01T00:00:00Z</updated>
+  <author>
+    <name>Lingming</name>
+    <uri>https://orangely.xyz/</uri>
+  </author>
+
+</feed>

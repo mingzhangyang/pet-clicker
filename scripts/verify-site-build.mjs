@@ -15,6 +15,8 @@ const requiredFiles = [
   'privacy/index.html',
   'terms/index.html',
   'review/index.html',
+  'journal/index.html',
+  'journal/feed.xml',
   '404.html',
   'robots.txt',
   'sitemap.xml',
@@ -62,6 +64,58 @@ for (const expected of [
 ]) {
   if (!aboutPage.includes(expected)) {
     throw new Error(`About page is missing expected metadata: ${expected}`);
+  }
+}
+
+// Journal articles are the only pages whose body text has to survive into the
+// served HTML: the rest of the site is client-rendered, which crawlers that do
+// not run JavaScript cannot read. Everything below checks the part of that
+// promise a build can check.
+const journalDirectory = path.join(clientDirectory, 'journal');
+const journalSlugs = (
+  await readdir(journalDirectory, {withFileTypes: true})
+).filter((entry) => entry.isDirectory());
+
+const journalIndex = await readFile(
+  path.join(journalDirectory, 'index.html'),
+  'utf8',
+);
+const expectedIndexRobots =
+  journalSlugs.length > 0 ? 'index,follow' : 'noindex,follow';
+if (
+  !journalIndex.includes(`name="robots" content="${expectedIndexRobots}"`)
+) {
+  throw new Error(
+    `journal/index.html must be ${expectedIndexRobots} while it lists ${journalSlugs.length} articles`,
+  );
+}
+if (!journalIndex.includes('rel="canonical" href="https://petclicker.app/journal/"')) {
+  throw new Error('journal/index.html is missing its canonical URL');
+}
+
+const builtSitemap = await readFile(
+  path.join(clientDirectory, 'sitemap.xml'),
+  'utf8',
+);
+for (const entry of journalSlugs) {
+  const articlePath = path.join('journal', entry.name, 'index.html');
+  const article = await readFile(
+    path.join(clientDirectory, articlePath),
+    'utf8',
+  );
+  const canonical = `https://petclicker.app/journal/${entry.name}/`;
+  for (const expected of [
+    `rel="canonical" href="${canonical}"`,
+    'name="robots" content="index,follow,max-image-preview:large"',
+    '"@type": "BlogPosting"',
+    '<article class="legal-document">',
+  ]) {
+    if (!article.includes(expected)) {
+      throw new Error(`${articlePath} is missing expected metadata: ${expected}`);
+    }
+  }
+  if (!builtSitemap.includes(`<loc>${canonical}</loc>`)) {
+    throw new Error(`${canonical} is published but missing from sitemap.xml`);
   }
 }
 

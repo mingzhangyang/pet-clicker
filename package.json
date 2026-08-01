@@ -10,6 +10,7 @@
     "deploy": "vite build && wrangler deploy",
     "assets:brand": "node scripts/generate-brand-assets.mjs",
     "locations:data": "node scripts/generate-location-data.mjs",
+    "journal:build": "node scripts/generate-journal.mjs",
     "metrics:report": "node scripts/query-product-metrics.mjs",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json",
@@ -19,7 +20,7 @@
     "test:watch": "vitest",
     "d1:migrations:apply:local": "wrangler d1 migrations apply pet-clicker-community --local",
     "d1:migrations:apply:production": "wrangler d1 migrations apply pet-clicker-community --remote",
-    "verify": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json && vitest run && vite build && node scripts/verify-site-build.mjs && playwright test"
+    "verify": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.test.json && vitest run && node scripts/generate-journal.mjs --check && vite build && node scripts/verify-site-build.mjs && playwright test"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

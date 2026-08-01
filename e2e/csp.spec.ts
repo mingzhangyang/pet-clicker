@@ -64,3 +64,20 @@ test('the production policy admits everything the game does', async ({
   await expect(dialog).toBeVisible();
   await expect.poll(() => page.evaluate(readViolations)).toEqual([]);
 });
+
+// Journal pages are generated HTML rather than a React entry, so they are the
+// one place on the site where a hand-written `<script>` could appear. The
+// policy admits no inline script, which would fail silently in the browser and
+// nowhere else -- `shared/journal.js` refuses to emit one, and this proves the
+// pages it does emit stay inside the policy.
+test('the production policy admits the journal', async ({page}) => {
+  await page.addInitScript(collectViolations);
+
+  const response = await page.goto('/journal/');
+  expect(response?.headers()['content-security-policy']).toContain(
+    "script-src 'self'",
+  );
+
+  await expect(page.getByRole('heading', {level: 1})).toBeVisible();
+  await expect.poll(() => page.evaluate(readViolations)).toEqual([]);
+});

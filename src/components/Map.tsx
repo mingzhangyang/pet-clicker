@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {memo, useEffect, useMemo, useState} from 'react';
 import {geoMercator, geoPath} from 'd3-geo';
 import {feature} from 'topojson-client';
 import type {Feature, Geometry} from 'geojson';
@@ -46,7 +46,7 @@ function isWorldTopology(value: unknown): value is WorldTopology {
   );
 }
 
-export default function WorldMap({
+function WorldMap({
   events,
   locations,
   loadingLocations,
@@ -88,6 +88,116 @@ export default function WorldMap({
 
   const pathGenerator = useMemo(() => geoPath().projection(projection), [projection]);
 
+  // Every ping the map draws is a new `events` array, so without this the
+  // roughly 180 country outlines were re-projected on each click -- the one
+  // moment the main thread is busiest. The land does not move; once the
+  // topology has loaded this layer is finished.
+  const countries = useMemo(
+    () =>
+      geographies.map((geo, i) => (
+        <path
+          key={`path-${i}`}
+          d={pathGenerator(geo) || ''}
+          className="stroke-map-stroke stroke-[0.5] transition-colors duration-300 hover:fill-map-land-hover"
+        />
+      )),
+    [geographies, pathGenerator],
+  );
+
+  const markers = useMemo(
+    () =>
+      locations.map((location) => {
+        const coords = projection([location.lng, location.lat]);
+        if (!coords) return null;
+        const [cx, cy] = coords;
+        const radius =
+          4 + Math.min(Math.log2(location.petCount + 1) * 1.5, 7);
+        const selected = location.id === selectedLocationId;
+        return (
+          <g key={location.id}>
+            <circle
+              cx={cx}
+              cy={cy}
+              r={radius + (selected ? 5 : 3)}
+              className={
+                selected
+                  ? 'fill-pink-400/25 stroke-pink-300'
+                  : 'fill-sky-400/15 stroke-sky-300/50'
+              }
+              strokeWidth={selected ? 2 : 1}
+            />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={radius}
+              className={
+                selected
+                  ? 'fill-pink-400 stroke-white'
+                  : 'fill-sky-400 stroke-sky-100'
+              }
+              strokeWidth={1.25}
+            />
+            {location.petCount > 1 && (
+              <text
+                x={cx}
+                y={cy + 2.5}
+                textAnchor="middle"
+                className="pointer-events-none fill-on-bright text-[7px] font-black"
+              >
+                {location.petCount > 99 ? '99+' : location.petCount}
+              </text>
+            )}
+          </g>
+        );
+      }),
+    [locations, projection, selectedLocationId],
+  );
+
+  const markerButtons = useMemo(
+    () =>
+      locations.map((location) => {
+        const coords = projection([location.lng, location.lat]);
+        if (!coords) return null;
+        const [cx, cy] = coords;
+        const selected = location.id === selectedLocationId;
+        const label = t('map.markerLabel', {
+          location: location.label,
+          pets: formatNumber(location.petCount),
+          affection: formatNumber(location.totalAffection),
+        });
+        return (
+          <button
+            key={location.id}
+            type="button"
+            onClick={() => onSelectLocation(location)}
+            className={`group absolute z-20 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-focus ${
+              selected ? 'bg-pink-400/20' : 'bg-transparent'
+            }`}
+            style={{left: `${(cx / 800) * 100}%`, top: `${(cy / 450) * 100}%`}}
+            aria-label={label}
+            title={label}
+          >
+            <span
+              className={`h-3 w-3 rounded-full border ${
+                selected
+                  ? 'border-white bg-pink-400'
+                  : 'border-sky-100 bg-info-fill'
+              } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-125`}
+              aria-hidden="true"
+            />
+          </button>
+        );
+      }),
+    [
+      formatNumber,
+      locations,
+      onSelectLocation,
+      projection,
+      selectedLocationId,
+      t,
+    ],
+  );
+
   return (
     <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-hairline bg-surface-muted shadow-xl">
       <div className="relative">
@@ -118,63 +228,10 @@ export default function WorldMap({
           style={{fill: 'var(--map-land)'}}
           aria-label={t('map.description')}
         >
-          <g className="countries">
-            {geographies.map((geo, i) => (
-              <path
-                key={`path-${i}`}
-                d={pathGenerator(geo) || ''}
-                className="stroke-map-stroke stroke-[0.5] transition-colors duration-300 hover:fill-map-land-hover"
-              />
-            ))}
-          </g>
+          <g className="countries">{countries}</g>
 
           <g className="pet-locations" aria-hidden="true">
-            {locations.map((location) => {
-              const coords = projection([location.lng, location.lat]);
-              if (!coords) return null;
-              const [cx, cy] = coords;
-              const radius =
-                4 + Math.min(Math.log2(location.petCount + 1) * 1.5, 7);
-              const selected = location.id === selectedLocationId;
-              return (
-                <g
-                  key={location.id}
-                >
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={radius + (selected ? 5 : 3)}
-                    className={
-                      selected
-                        ? 'fill-pink-400/25 stroke-pink-300'
-                        : 'fill-sky-400/15 stroke-sky-300/50'
-                    }
-                    strokeWidth={selected ? 2 : 1}
-                  />
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={radius}
-                    className={
-                      selected
-                        ? 'fill-pink-400 stroke-white'
-                        : 'fill-sky-400 stroke-sky-100'
-                    }
-                    strokeWidth={1.25}
-                  />
-                  {location.petCount > 1 && (
-                    <text
-                      x={cx}
-                      y={cy + 2.5}
-                      textAnchor="middle"
-                      className="pointer-events-none fill-on-bright text-[7px] font-black"
-                    >
-                      {location.petCount > 99 ? '99+' : location.petCount}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+            {markers}
           </g>
 
           <g className="events" aria-hidden="true">
@@ -216,41 +273,7 @@ export default function WorldMap({
             })}
           </g>
         </svg>
-        <div className="absolute inset-0">
-          {locations.map((location) => {
-            const coords = projection([location.lng, location.lat]);
-            if (!coords) return null;
-            const [cx, cy] = coords;
-            const selected = location.id === selectedLocationId;
-            const label = t('map.markerLabel', {
-              location: location.label,
-              pets: formatNumber(location.petCount),
-              affection: formatNumber(location.totalAffection),
-            });
-            return (
-              <button
-                key={location.id}
-                type="button"
-                onClick={() => onSelectLocation(location)}
-                className={`group absolute z-20 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-focus ${
-                  selected ? 'bg-pink-400/20' : 'bg-transparent'
-                }`}
-                style={{left: `${(cx / 800) * 100}%`, top: `${(cy / 450) * 100}%`}}
-                aria-label={label}
-                title={label}
-              >
-                <span
-                  className={`h-3 w-3 rounded-full border ${
-                    selected
-                      ? 'border-white bg-pink-400'
-                      : 'border-sky-100 bg-info-fill'
-                  } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-125`}
-                  aria-hidden="true"
-                />
-              </button>
-            );
-          })}
-        </div>
+        <div className="absolute inset-0">{markerButtons}</div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-canvas-veil px-4 py-3 text-xs leading-5 text-ink-subtle">
         <span>
@@ -268,3 +291,8 @@ export default function WorldMap({
     </div>
   );
 }
+
+// `events` changes on every ping, and it is the only prop that does during
+// normal play. Memoizing keeps the counter, the pet card and the level meter
+// from dragging the map through a re-render each time they update.
+export default memo(WorldMap);

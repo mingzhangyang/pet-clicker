@@ -7,7 +7,9 @@ import type {
   PublicPetLocation,
   StreamData,
 } from '../shared/types';
+import type {StreamConnectionSource} from '../shared/product-analytics';
 import {applyPetCountDeltas, clickablePet} from './community';
+import {recordProductEvent} from './product-analytics';
 
 export const INITIAL_GLOBAL_CLICKS = 0;
 const LEGACY_DEMO_CLICK_BASELINE = 142_083;
@@ -24,6 +26,11 @@ const BROADCAST_INTERVAL_MS = 200;
 // The map only ever renders the most recent handful of pings, so a frame carrying
 // more than this is only paying to serialise pings nobody will draw.
 const BROADCAST_MAX_CLICKS = 50;
+// How often the connection gauge is re-read while the object is already awake.
+// Connects and disconnects each record a reading, which is the complete signal,
+// but a window whose population never changed would otherwise report nothing at
+// all -- and "no rows" and "nobody connected" must not look the same.
+const CONNECTION_SAMPLE_INTERVAL_MS = 60_000;
 
 interface PetClickRow extends Record<string, SqlStorageValue> {
   pet_id: string;
@@ -49,6 +56,12 @@ export class PetClicker extends DurableObject<Env> {
    */
   private pendingClicks: BroadcastClick[] = [];
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * When the connection gauge was last written. In memory like the buffer
+   * above: losing it to an eviction costs one redundant reading, and an
+   * eviction is itself preceded by every socket reconnecting and sampling.
+   */
+  private lastConnectionSampleAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -165,8 +178,14 @@ export class PetClicker extends DurableObject<Env> {
       new Promise<void>((resolve) => {
         this.broadcastTimer = setTimeout(() => {
           this.broadcastTimer = null;
-          this.flushClickBroadcast();
-          resolve();
+          // Settled in `finally`: a throw from the flush would otherwise leave
+          // this promise pending forever, and `waitUntil` holding an
+          // invocation open behind it.
+          try {
+            this.flushClickBroadcast();
+          } finally {
+            resolve();
+          }
         }, BROADCAST_INTERVAL_MS);
       }),
     );
@@ -183,6 +202,11 @@ export class PetClicker extends DurableObject<Env> {
       globalClicks: this.getCount(),
       clicks,
     });
+    // Rides along with work the object was doing anyway rather than holding a
+    // timer of its own, so an idle object stays idle.
+    if (Date.now() - this.lastConnectionSampleAt >= CONNECTION_SAMPLE_INTERVAL_MS) {
+      this.sampleConnections('sample');
+    }
   }
 
   /**
@@ -379,6 +403,7 @@ export class PetClicker extends DurableObject<Env> {
       globalClicks: this.getCount(),
     };
     server.send(JSON.stringify(initialState));
+    this.sampleConnections('connect');
 
     return new Response(null, {
       status: 101,
@@ -390,6 +415,23 @@ export class PetClicker extends DurableObject<Env> {
     ws.close(1003, 'Client messages are not supported');
   }
 
+  /**
+   * Closes this side once the client has gone. Without it a departed socket can
+   * linger in `ctx.getWebSockets()`, and every broadcast pays to walk past it.
+   */
+  webSocketClose(
+    ws: WebSocket,
+    code: number,
+    reason: string,
+    _wasClean: boolean,
+  ): void {
+    // 1005 means the peer sent no status, which is not a code we may echo back.
+    ws.close(code === 1005 ? 1000 : code, reason);
+    // After the close, so the socket that just left is no longer OPEN and the
+    // reading is the population that remains.
+    this.sampleConnections('disconnect');
+  }
+
   webSocketError(_ws: WebSocket, error: unknown): void {
     console.error(
       JSON.stringify({
@@ -398,6 +440,42 @@ export class PetClicker extends DurableObject<Env> {
         error: error instanceof Error ? error.message : String(error),
       }),
     );
+  }
+
+  /** Sockets a broadcast would actually be sent to, counted as `broadcast` counts. */
+  private liveConnections(): number {
+    return this.ctx
+      .getWebSockets()
+      .filter((socket) => socket.readyState === WebSocket.OPEN).length;
+  }
+
+  /**
+   * Records how many sockets this object is fanning every frame out to.
+   *
+   * This is the number that decides when the single global object has to be
+   * split, because the per-frame cost is connections times frame rate and the
+   * object is one thread in one location. Thresholds and the sharding plan are
+   * in `docs/click-object-capacity.md`.
+   *
+   * Never allowed to break a connection: a dropped reading is a gap in a
+   * dashboard, while a throw here would fail the upgrade itself.
+   */
+  private sampleConnections(source: StreamConnectionSource): void {
+    this.lastConnectionSampleAt = Date.now();
+    try {
+      recordProductEvent(this.env, 'stream_connections', {
+        source,
+        gauge: this.liveConnections(),
+      });
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          message: 'stream_connection_sample_failed',
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
   }
 
   private broadcast(event: StreamData): void {

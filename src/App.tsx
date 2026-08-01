@@ -69,6 +69,12 @@ import type {MapEvent} from './types';
 const OWNER_TOKEN_KEY = 'pet-clicker-owner-token';
 const OWNED_PET_POLL_MIN_MS = 10_000;
 const OWNED_PET_POLL_MAX_MS = 5 * 60_000;
+// Matches the `.pet-feedback` animation. Past that the element is fully
+// transparent, so keeping it is keeping a node nobody can see.
+const FEEDBACK_LIFETIME_MS = 700;
+// A ceiling for the pathological case -- a held-down mouse, a script -- so the
+// list cannot outgrow what a screen could show even if a sweep is delayed.
+const MAX_FLOATING_TEXTS = 30;
 const WorldMap = lazy(() => import('./components/Map'));
 
 function storedOwnerToken(): string | null {
@@ -220,7 +226,7 @@ export default function App() {
   const [mapLocations, setMapLocations] = useState<PetMapLocation[]>([]);
   const [loadingMapLocations, setLoadingMapLocations] = useState(false);
   const [floatingTexts, setFloatingTexts] = useState<
-    Array<{id: string; x: number; y: number; text: string}>
+    Array<{id: string; x: number; y: number; text: string; expiresAt: number}>
   >([]);
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
@@ -258,10 +264,12 @@ export default function App() {
   const mapViewedRef = useRef(false);
   const triggerSound = usePetSound(soundEnabled);
 
-  const displayLocation = useRef({
+  // Lazily: a `useRef` argument is evaluated on every render, and this one is
+  // only ever read from the first.
+  const [displayLocation] = useState(() => ({
     lat: (Math.random() - 0.5) * 80,
     lng: (Math.random() - 0.5) * 360,
-  });
+  }));
 
   const setOwnedImage = useCallback((url: string | null) => {
     if (ownedImageUrlRef.current) {
@@ -360,6 +368,18 @@ export default function App() {
       observer.disconnect();
     };
   }, []);
+
+  // Stable so the memoized world map is not re-rendered by a fresh closure on
+  // every click.
+  const selectMapLocation = useCallback(
+    (location: PetMapLocation) => {
+      setCommunityMessage(
+        keyMessage('game.findingLocation', {location: location.label}),
+      );
+      void loadRandomPet(undefined, location.id, 'map_location');
+    },
+    [loadRandomPet],
+  );
 
   const loadMapLocations = useCallback(async () => {
     setLoadingMapLocations(true);
@@ -637,24 +657,46 @@ export default function App() {
     };
   }, []);
 
+  // Only runs while there is something to expire, and hands back the array it
+  // was given when nothing aged out. `filter` always allocates, so sweeping
+  // unconditionally re-rendered the whole page -- world map included -- once a
+  // second for as long as the tab stayed open, whether or not anyone was there.
+  const hasMapEvents = mapEvents.length > 0;
   useEffect(() => {
+    if (!hasMapEvents) {
+      return;
+    }
     const interval = window.setInterval(() => {
       const now = Date.now();
-      setMapEvents((events) => events.filter((event) => now - event.timestamp < 2_000));
+      setMapEvents((events) => {
+        const live = events.filter((event) => now - event.timestamp < 2_000);
+        return live.length === events.length ? events : live;
+      });
     }, 1_000);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [hasMapEvents]);
 
+  // Aimed at the oldest entry rather than restarted on every change. Petting is
+  // the one thing a visitor does continuously, and a timer that resets on each
+  // new label never fired at all under a steady click -- the finished
+  // animations just accumulated. Entries are appended in order, so the head is
+  // always the next to go, and one sweep clears everything already due.
+  const nextFeedbackExpiry = floatingTexts[0]?.expiresAt;
   useEffect(() => {
-    if (!floatingTexts.length) {
+    if (nextFeedbackExpiry === undefined) {
       return;
     }
     const timeout = window.setTimeout(
-      () => setFloatingTexts((texts) => texts.slice(1)),
-      1_000,
+      () => {
+        const now = Date.now();
+        setFloatingTexts((texts) =>
+          texts.filter((text) => text.expiresAt > now),
+        );
+      },
+      Math.max(0, nextFeedbackExpiry - Date.now()),
     );
     return () => window.clearTimeout(timeout);
-  }, [floatingTexts]);
+  }, [nextFeedbackExpiry]);
 
   const visiblePet = showOwnedPet ? ownedPet : publicPet;
   const visibleImage = showOwnedPet ? ownedImageUrl : publicPet?.imageUrl ?? null;
@@ -718,17 +760,20 @@ export default function App() {
     }
     const eventId = crypto.randomUUID();
     const origin = petFeedbackOrigin(event);
-    setFloatingTexts((current) => [
-      ...current,
-      {
-        id: eventId,
-        x: origin.x - 20 + Math.random() * 40,
-        y: origin.y - 40,
-        text: t(petTrick ? TRICK_TEXT_KEY[petTrick] : 'game.affectionGain'),
-      },
-    ]);
+    setFloatingTexts((current) =>
+      [
+        ...current,
+        {
+          id: eventId,
+          x: origin.x - 20 + Math.random() * 40,
+          y: origin.y - 40,
+          text: t(petTrick ? TRICK_TEXT_KEY[petTrick] : 'game.affectionGain'),
+          expiresAt: Date.now() + FEEDBACK_LIFETIME_MS,
+        },
+      ].slice(-MAX_FLOATING_TEXTS),
+    );
     const publicEventLocation = clickablePetId ? visiblePet?.location : null;
-    const eventLocation = publicEventLocation ?? displayLocation.current;
+    const eventLocation = publicEventLocation ?? displayLocation;
     const mapEvent: MapEvent = {
       id: eventId,
       lat: eventLocation.lat,
@@ -1083,12 +1128,7 @@ export default function App() {
             locations={mapLocations}
             loadingLocations={loadingMapLocations}
             selectedLocationId={visiblePet?.location?.id}
-            onSelectLocation={(location) => {
-              setCommunityMessage(
-                keyMessage('game.findingLocation', {location: location.label}),
-              );
-              void loadRandomPet(undefined, location.id, 'map_location');
-            }}
+            onSelectLocation={selectMapLocation}
           />
         </Suspense>
         <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-ink-subtle">

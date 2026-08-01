@@ -1,4 +1,5 @@
 import {
+  buildConnectionQuery,
   buildPetQuery,
   buildProductReport,
   buildTotalsQuery,
@@ -79,16 +80,23 @@ export async function sendWeeklyProductReport(
     start.getTime() - REPORT_DAYS * 24 * 60 * 60 * 1_000,
   );
 
-  const [currentTotalsRows, previousTotalsRows, currentPetRows] =
-    await Promise.all([
-      queryProductAnalytics(env, buildTotalsQuery(start, end), fetcher),
-      queryProductAnalytics(
-        env,
-        buildTotalsQuery(previousStart, start),
-        fetcher,
-      ),
-      queryProductAnalytics(env, buildPetQuery(start, end), fetcher),
-    ]);
+  const [
+    currentTotalsRows,
+    previousTotalsRows,
+    currentPetRows,
+    currentConnectionRows,
+    previousConnectionRows,
+  ] = await Promise.all([
+    queryProductAnalytics(env, buildTotalsQuery(start, end), fetcher),
+    queryProductAnalytics(env, buildTotalsQuery(previousStart, start), fetcher),
+    queryProductAnalytics(env, buildPetQuery(start, end), fetcher),
+    queryProductAnalytics(env, buildConnectionQuery(start, end), fetcher),
+    queryProductAnalytics(
+      env,
+      buildConnectionQuery(previousStart, start),
+      fetcher,
+    ),
+  ]);
 
   const report = buildProductReport({
     start,
@@ -96,6 +104,8 @@ export async function sendWeeklyProductReport(
     currentTotalsRows,
     previousTotalsRows,
     currentPetRows,
+    currentConnectionRows,
+    previousConnectionRows,
   });
   await env.REPORT_EMAIL.send({
     to: env.REPORT_DESTINATION,

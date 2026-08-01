@@ -9,6 +9,7 @@ export interface GameProgress {
 const PROGRESS_STORAGE_KEY = 'pet-clicker-game-progress';
 const AFFECTION_PER_INTERACTION = 5;
 const AFFECTION_PER_LEVEL = 100;
+const PERSIST_DELAY_MS = 500;
 
 const INITIAL_PROGRESS: GameProgress = {
   version: 1,
@@ -56,17 +57,36 @@ function storedProgress(): GameProgress {
   }
 }
 
+function persist(progress: GameProgress): void {
+  try {
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // Progress remains available for this page load.
+  }
+}
+
 export default function useGameProgress() {
   const [progress, setProgress] = useState<GameProgress>(storedProgress);
   const progressRef = useRef(progress);
 
+  // `localStorage` is synchronous, and petting is a held-down-thumb activity,
+  // so writing on every interaction put a blocking serialize on the click path.
+  // The trailing write is paired with one on the way out, so a visitor who
+  // closes the tab mid-burst still keeps the level they just earned.
   useEffect(() => {
     progressRef.current = progress;
-    try {
-      localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
-    } catch {
-      // Progress remains available for this page load.
-    }
+    const timer = window.setTimeout(() => persist(progress), PERSIST_DELAY_MS);
+    const flush = () => persist(progressRef.current);
+    const flushOnHide = () => {
+      if (document.hidden) flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', flushOnHide);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', flushOnHide);
+    };
   }, [progress]);
 
   const advance = useCallback(() => {

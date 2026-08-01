@@ -65,6 +65,13 @@ export default function usePetSound(enabled: boolean) {
             );
 
             oscillator.connect(gain).connect(context.destination);
+            // Petting builds a handful of nodes a second. The graph is meant to
+            // release them once a source finishes, but unhooking them here is
+            // what makes that true on every engine rather than most.
+            oscillator.addEventListener('ended', () => {
+              oscillator.disconnect();
+              gain.disconnect();
+            });
             oscillator.start(noteStart);
             oscillator.stop(noteStart + duration + 0.02);
           }

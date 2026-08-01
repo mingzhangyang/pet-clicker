@@ -35,6 +35,37 @@ describe('product analytics event schema', () => {
     });
   });
 
+  it('carries the connection gauge beside the counter, not instead of it', () => {
+    // double1 stays 1 so every existing SUM(_sample_interval * double1) keeps
+    // counting events; the level rides in double2 where MAX can read it.
+    expect(
+      productDataPoint('stream_connections', {
+        source: 'connect',
+        gauge: 1_204,
+      }),
+    ).toEqual({
+      indexes: ['global'],
+      blobs: ['stream_connections', 'connect', '', 'v1'],
+      doubles: [1, 1_204],
+    });
+    // An empty object is a real reading, not a missing one.
+    expect(
+      productDataPoint('stream_connections', {source: 'disconnect', gauge: 0}),
+    ).toEqual({
+      indexes: ['global'],
+      blobs: ['stream_connections', 'disconnect', '', 'v1'],
+      doubles: [1, 0],
+    });
+  });
+
+  it('refuses a connection gauge submitted by a browser', () => {
+    // The gauge is a server measurement. Nothing a client posts may land in it.
+    expect(parseProductMetric({event: 'stream_connections'})).toBeNull();
+    expect(
+      parseProductMetric({event: 'stream_connections', gauge: 99_999}),
+    ).toBeNull();
+  });
+
   it('accepts only the documented client payload shapes', () => {
     expect(parseProductMetric({event: 'map_viewed'})).toEqual({
       event: 'map_viewed',

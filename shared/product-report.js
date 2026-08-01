@@ -59,6 +59,25 @@ GROUP BY event, source, outcome
 ORDER BY event, source, outcome`;
 }
 
+/**
+ * Peak and typical concurrent stream connections.
+ *
+ * `stream_connections` carries a level in double2 rather than a tally in
+ * double1, so it is the one metric that must not be summed. The peak is what
+ * the capacity threshold is written against; see docs/click-object-capacity.md.
+ */
+export function buildConnectionQuery(start, end) {
+  return `SELECT
+  MAX(double2) AS peak,
+  AVG(double2) AS mean,
+  SUM(_sample_interval * double1) AS readings
+FROM ${PRODUCT_ANALYTICS_DATASET}
+WHERE timestamp >= '${sqlTimestamp(start)}'
+  AND timestamp < '${sqlTimestamp(end)}'
+  AND blob4 = 'v1'
+  AND blob1 = 'stream_connections'`;
+}
+
 export function buildPetQuery(start, end) {
   return `SELECT
   index1 AS pet_id,
@@ -74,9 +93,26 @@ GROUP BY pet_id, event
 ORDER BY total DESC`;
 }
 
+// The point at which the single global click object should be split rather than
+// tuned. Kept beside the report so the weekly mail can say so itself; the
+// reasoning and the sharding plan are in docs/click-object-capacity.md.
+export const CONNECTION_SHARDING_THRESHOLD = 2_000;
+
 function finiteCount(value) {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : 0;
+}
+
+function connectionLevels(rows) {
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    return {peak: 0, mean: 0, readings: 0};
+  }
+  return {
+    peak: finiteCount(row.peak),
+    mean: finiteCount(row.mean),
+    readings: finiteCount(row.readings),
+  };
 }
 
 function totalsByEvent(rows) {
@@ -187,6 +223,8 @@ export function buildProductReport({
   currentTotalsRows,
   previousTotalsRows,
   currentPetRows,
+  currentConnectionRows,
+  previousConnectionRows,
 }) {
   const current = mergeLegacyPublishEvents(totalsByEvent(currentTotalsRows));
   const previous = mergeLegacyPublishEvents(totalsByEvent(previousTotalsRows));
@@ -196,6 +234,10 @@ export function buildProductReport({
     'publish_form_failed',
   );
   const pets = topPets(currentPetRows);
+  const connections = connectionLevels(currentConnectionRows);
+  const previousConnections = connectionLevels(previousConnectionRows);
+  const connectionsOverThreshold =
+    connections.peak >= CONNECTION_SHARDING_THRESHOLD;
   const impressions = current.pet_impression ?? 0;
   const topTenImpressions = pets.reduce(
     (total, pet) => total + pet.impressions,
@@ -281,6 +323,23 @@ export function buildProductReport({
     `Completed pet shares / share starts: ${percent(rates.shareCompletion)}`,
     `Published pets / accepted uploads: ${percent(rates.publication)}`,
     `Top 10 pet share of impressions: ${percent(rates.topTenShare)}`,
+    '',
+    'Stream capacity',
+    `Peak concurrent connections: ${integer(connections.peak)} · ${delta(
+      connections.peak,
+      previousConnections.peak,
+    )}`,
+    `Mean concurrent connections: ${integer(connections.mean)}`,
+    `Readings: ${integer(connections.readings)}`,
+    connectionsOverThreshold
+      ? `ATTENTION: the peak reached the ${integer(
+          CONNECTION_SHARDING_THRESHOLD,
+        )} threshold at which the single global click object should be sharded. See docs/click-object-capacity.md.`
+      : `Headroom to the ${integer(
+          CONNECTION_SHARDING_THRESHOLD,
+        )} sharding threshold: ${integer(
+          Math.max(0, CONNECTION_SHARDING_THRESHOLD - connections.peak),
+        )}.`,
     '',
     'Publish form failure outcomes',
     ...Object.entries(PUBLISH_FAILURE_LABELS).map(
@@ -375,6 +434,25 @@ export function buildProductReport({
     `<li>Top 10 pet share of impressions: ${escapeHtml(
       percent(rates.topTenShare),
     )}</li></ul>` +
+    '<h2>Stream capacity</h2><ul>' +
+    `<li>Peak concurrent connections: ${escapeHtml(
+      integer(connections.peak),
+    )} (${escapeHtml(delta(connections.peak, previousConnections.peak))})</li>` +
+    `<li>Mean concurrent connections: ${escapeHtml(
+      integer(connections.mean),
+    )}</li>` +
+    `<li>Readings: ${escapeHtml(integer(connections.readings))}</li></ul>` +
+    (connectionsOverThreshold
+      ? `<p><strong>The peak reached the ${escapeHtml(
+          integer(CONNECTION_SHARDING_THRESHOLD),
+        )} threshold at which the single global click object should be sharded.</strong> See <code>docs/click-object-capacity.md</code>.</p>`
+      : `<p><small>Headroom to the ${escapeHtml(
+          integer(CONNECTION_SHARDING_THRESHOLD),
+        )} sharding threshold: ${escapeHtml(
+          integer(
+            Math.max(0, CONNECTION_SHARDING_THRESHOLD - connections.peak),
+          ),
+        )}.</small></p>`) +
     '<h2>Publish form failure outcomes</h2><ul>' +
     Object.entries(PUBLISH_FAILURE_LABELS)
       .map(
@@ -415,6 +493,12 @@ export function buildProductReport({
       publishFailures,
       rates,
       topPets: pets,
+      connections: {
+        ...connections,
+        previousPeak: previousConnections.peak,
+        threshold: CONNECTION_SHARDING_THRESHOLD,
+        overThreshold: connectionsOverThreshold,
+      },
     },
   };
 }

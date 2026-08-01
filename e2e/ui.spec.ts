@@ -581,6 +581,28 @@ test('keyboard petting shows its feedback inside the viewport', async ({
   expect(box.y + box.height).toBeLessThanOrEqual(viewport!.height);
 });
 
+test('sustained petting does not pile up feedback elements', async ({page}) => {
+  // Forty real clicks at a rate a thumb can hold, so this exercises the case
+  // the old cleanup could not: it restarted its timer on every new label, so
+  // under a steady click it never fired and the finished animations stayed in
+  // the document for as long as the tab was open.
+  test.slow();
+  await page.goto('/');
+  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const feedback = page.locator('.pet-feedback');
+
+  for (let interaction = 0; interaction < 40; interaction += 1) {
+    await petButton.click({force: true});
+    await page.waitForTimeout(100);
+    // A label lives 700ms, so a 100ms cadence keeps at most a handful on
+    // screen. Anything beyond that is an element nobody can see.
+    expect(await feedback.count()).toBeLessThanOrEqual(12);
+  }
+
+  // And the last of them leaves once the clicking stops.
+  await expect(feedback).toHaveCount(0);
+});
+
 const OWNED_PET_ID = '99999999-8888-4777-8666-555555555555';
 
 /** Signs the browser in as an owner whose pet is in the given review state. */

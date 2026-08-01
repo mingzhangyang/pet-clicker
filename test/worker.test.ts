@@ -4,7 +4,7 @@ import {
   evictDurableObject,
   runInDurableObject,
 } from 'cloudflare:test';
-import {beforeAll, describe, expect, it} from 'vitest';
+import {beforeAll, describe, expect, it, vi} from 'vitest';
 import type {
   ClickBatchEvent,
   InitialStateEvent,
@@ -400,6 +400,61 @@ describe('Worker API', () => {
       }),
     );
     expect(oversized.status).toBe(413);
+  });
+
+  it('measures how many sockets the global object is fanning out to', async () => {
+    // The object is shared across this file and may already be holding sockets,
+    // so this pins the change a connection makes rather than an absolute count.
+    const readings: {source: string; gauge: number}[] = [];
+    const spy = vi
+      .spyOn(env.PRODUCT_ANALYTICS, 'writeDataPoint')
+      .mockImplementation((point?: AnalyticsEngineDataPoint) => {
+        if (point?.blobs?.[0] === 'stream_connections') {
+          readings.push({
+            source: String(point.blobs[1]),
+            gauge: Number(point.doubles?.[1]),
+          });
+        }
+      });
+
+    const open = async () => {
+      const response = await exports.default.fetch(
+        new Request('https://example.com/api/stream', {
+          headers: {Upgrade: 'websocket'},
+        }),
+      );
+      const socket = response.webSocket;
+      if (!socket) throw new Error('Missing WebSocket on upgrade response');
+      socket.accept();
+      await nextSocketMessage<InitialStateEvent>(socket);
+      return socket;
+    };
+
+    try {
+      const first = await open();
+      const second = await open();
+
+      const connects = readings.filter((r) => r.source === 'connect');
+      expect(connects.length).toBe(2);
+      // A gauge, not a tally: the second reading is the population including
+      // the first socket, so it is exactly one higher.
+      expect(connects[1].gauge).toBe(connects[0].gauge + 1);
+      expect(connects[0].gauge).toBeGreaterThanOrEqual(1);
+
+      first.close(1000, 'Test complete');
+      // The runtime delivers the close to the object, so this waits for the
+      // reading rather than assuming it has already landed.
+      await vi.waitFor(() => {
+        expect(readings.some((r) => r.source === 'disconnect')).toBe(true);
+      }, 2_000);
+      const disconnect = readings.findLast((r) => r.source === 'disconnect')!;
+      // The socket that just left is not counted among the ones remaining.
+      expect(disconnect.gauge).toBe(connects[1].gauge - 1);
+
+      second.close(1000, 'Test complete');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('sends the initial state and broadcasts real click events', async () => {

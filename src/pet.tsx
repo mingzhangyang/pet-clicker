@@ -48,6 +48,12 @@ import './index.css';
 
 const PET_PATH_PATTERN =
   /^\/pet\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/?$/i;
+// Matches the `.pet-feedback` animation. Past that the element is fully
+// transparent, so keeping it is keeping a node nobody can see.
+const FEEDBACK_LIFETIME_MS = 700;
+// A ceiling for the pathological case -- a held-down mouse, a script -- so the
+// list cannot outgrow what a screen could show even if a sweep is delayed.
+const MAX_FLOATING_TEXTS = 30;
 
 function petIdFromPath(): string | null {
   return window.location.pathname.match(PET_PATH_PATTERN)?.[1] ?? null;
@@ -92,13 +98,15 @@ function PetPage() {
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [floating, setFloating] = useState<
-    Array<{id: string; x: number; y: number; text: string}>
+    Array<{id: string; x: number; y: number; text: string; expiresAt: number}>
   >([]);
   const [visitorId] = useState(browserVisitorId);
-  const displayLocation = useRef({
+  // Lazily: a `useRef` argument is evaluated on every render, and this one is
+  // only ever read from the first.
+  const [displayLocation] = useState(() => ({
     lat: (Math.random() - 0.5) * 80,
     lng: (Math.random() - 0.5) * 360,
-  });
+  }));
   const impressionRecorded = useRef(false);
   const firstInteractionRecorded = useRef(false);
   const triggerSound = usePetSound(soundEnabled);
@@ -214,14 +222,23 @@ function PetPage() {
     };
   }, []);
 
+  // Aimed at the oldest entry rather than restarted on every change. Petting is
+  // the one thing a visitor does continuously, and a timer that resets on each
+  // new label never fired at all under a steady click -- the finished
+  // animations just accumulated. Entries are appended in order, so the head is
+  // always the next to go, and one sweep clears everything already due.
+  const nextFeedbackExpiry = floating[0]?.expiresAt;
   useEffect(() => {
-    if (!floating.length) return;
+    if (nextFeedbackExpiry === undefined) return;
     const timer = window.setTimeout(
-      () => setFloating((items) => items.slice(1)),
-      900,
+      () => {
+        const now = Date.now();
+        setFloating((items) => items.filter((item) => item.expiresAt > now));
+      },
+      Math.max(0, nextFeedbackExpiry - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [floating]);
+  }, [nextFeedbackExpiry]);
 
   const recordImpression = () => {
     if (!pet || impressionRecorded.current) return;
@@ -258,17 +275,20 @@ function PetPage() {
     }
     const eventId = crypto.randomUUID();
     const origin = petFeedbackOrigin(event);
-    setFloating((items) => [
-      ...items,
-      {
-        id: eventId,
-        x: origin.x,
-        y: origin.y - 30,
-        text: t(petTrick ? TRICK_TEXT_KEY[petTrick] : 'game.affectionGain'),
-      },
-    ]);
+    setFloating((items) =>
+      [
+        ...items,
+        {
+          id: eventId,
+          x: origin.x,
+          y: origin.y - 30,
+          text: t(petTrick ? TRICK_TEXT_KEY[petTrick] : 'game.affectionGain'),
+          expiresAt: Date.now() + FEEDBACK_LIFETIME_MS,
+        },
+      ].slice(-MAX_FLOATING_TEXTS),
+    );
 
-    const location = pet.location ?? displayLocation.current;
+    const location = pet.location ?? displayLocation;
     void fetch('/api/click', {
       method: 'POST',
       headers: {

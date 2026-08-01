@@ -1,4 +1,5 @@
 import {
+  buildConnectionQuery,
   buildPetQuery,
   buildProductReport,
   buildTotalsQuery,
@@ -74,18 +75,27 @@ try {
     start.getTime() - days * 24 * 60 * 60 * 1_000,
   );
 
-  const [currentTotalsRows, previousTotalsRows, currentPetRows] =
-    await Promise.all([
-      queryAnalytics(accountId, token, buildTotalsQuery(start, end)),
-      queryAnalytics(accountId, token, buildTotalsQuery(previousStart, start)),
-      queryAnalytics(accountId, token, buildPetQuery(start, end)),
-    ]);
+  const [
+    currentTotalsRows,
+    previousTotalsRows,
+    currentPetRows,
+    currentConnectionRows,
+    previousConnectionRows,
+  ] = await Promise.all([
+    queryAnalytics(accountId, token, buildTotalsQuery(start, end)),
+    queryAnalytics(accountId, token, buildTotalsQuery(previousStart, start)),
+    queryAnalytics(accountId, token, buildPetQuery(start, end)),
+    queryAnalytics(accountId, token, buildConnectionQuery(start, end)),
+    queryAnalytics(accountId, token, buildConnectionQuery(previousStart, start)),
+  ]);
   const report = buildProductReport({
     start,
     end,
     currentTotalsRows,
     previousTotalsRows,
     currentPetRows,
+    currentConnectionRows,
+    previousConnectionRows,
   });
   process.stdout.write(
     format === 'json'

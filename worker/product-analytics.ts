@@ -23,6 +23,12 @@ export interface ProductEventDetails {
   petId?: string;
   source?: string;
   outcome?: string;
+  /**
+   * A measured level rather than a tally -- currently only the live stream
+   * connection count. It rides in `double2` so `double1` stays a plain 1 and
+   * every existing `SUM(_sample_interval * double1)` keeps counting events.
+   */
+  gauge?: number;
 }
 
 export function productDataPoint(
@@ -37,7 +43,7 @@ export function productDataPoint(
       details.outcome ?? '',
       SCHEMA_VERSION,
     ],
-    doubles: [1],
+    doubles: details.gauge === undefined ? [1] : [1, details.gauge],
   };
 }
 

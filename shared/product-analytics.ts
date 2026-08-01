@@ -87,12 +87,29 @@ export type ProductMetricSubmission =
       outcome: PublishFormFailureOutcome;
     };
 
+export const STREAM_CONNECTION_SOURCES = [
+  'connect',
+  'disconnect',
+  'sample',
+] as const;
+
+export type StreamConnectionSource =
+  (typeof STREAM_CONNECTION_SOURCES)[number];
+
 export type ServerProductEvent =
   | 'pet_click_accepted'
   | 'upload_accepted'
   | 'pet_published'
   | 'pet_rejected'
   | 'pet_sent_to_review'
-  | 'report_accepted';
+  | 'report_accepted'
+  /**
+   * A reading of how many sockets the global click object is broadcasting to.
+   * Unlike every other event this one carries a gauge rather than a count, so
+   * it is read with `MAX(double2)` and not `SUM(double1)`. It is the signal
+   * that decides when that object has to be split; see
+   * `docs/click-object-capacity.md`.
+   */
+  | 'stream_connections';
 
 export type ProductEvent = ClientProductEvent | ServerProductEvent;

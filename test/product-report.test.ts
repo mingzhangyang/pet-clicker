@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {
+  CONNECTION_SHARDING_THRESHOLD,
   PUBLISH_FAILURE_LABELS,
+  buildConnectionQuery,
   buildPetQuery,
   buildProductReport,
   buildTotalsQuery,
@@ -22,6 +24,71 @@ describe('product analytics reports', () => {
     expect(totals).toContain("timestamp < '2026-07-27 13:00:00.000'");
     expect(pets).toContain("index1 != 'global'");
     expect(pets).toContain("'pet_impression', 'pet_click_accepted'");
+  });
+
+  it('reads the connection gauge with MAX rather than summing it', () => {
+    const connections = buildConnectionQuery(
+      new Date('2026-07-20T13:00:00.000Z'),
+      new Date('2026-07-27T13:00:00.000Z'),
+    );
+
+    // Summing a level would report the sum of every reading taken, which grows
+    // with how often it was sampled and says nothing about capacity.
+    expect(connections).toContain('MAX(double2) AS peak');
+    expect(connections).not.toContain('SUM(_sample_interval * double2)');
+    expect(connections).toContain("blob1 = 'stream_connections'");
+    expect(connections).toContain("timestamp >= '2026-07-20 13:00:00.000'");
+    expect(connections).toContain("timestamp < '2026-07-27 13:00:00.000'");
+  });
+
+  it('reports the connection peak against the sharding threshold', () => {
+    const range = {
+      start: new Date('2026-07-20T13:00:00.000Z'),
+      end: new Date('2026-07-27T13:00:00.000Z'),
+      currentTotalsRows: [],
+      previousTotalsRows: [],
+      currentPetRows: [],
+    };
+
+    const quiet = buildProductReport({
+      ...range,
+      currentConnectionRows: [{peak: 412, mean: 180, readings: 9_000}],
+      previousConnectionRows: [{peak: 206, mean: 90, readings: 4_000}],
+    });
+    expect(quiet.data.connections.peak).toBe(412);
+    expect(quiet.data.connections.overThreshold).toBe(false);
+    expect(quiet.text).toContain('Peak concurrent connections: 412 · +100.0%');
+    expect(quiet.text).toContain(
+      `Headroom to the ${CONNECTION_SHARDING_THRESHOLD.toLocaleString('en-US')} sharding threshold: 1,588.`,
+    );
+    expect(quiet.text).not.toContain('ATTENTION');
+
+    const busy = buildProductReport({
+      ...range,
+      currentConnectionRows: [
+        {peak: CONNECTION_SHARDING_THRESHOLD, mean: 900, readings: 40_000},
+      ],
+      previousConnectionRows: [{peak: 1_400, mean: 700, readings: 30_000}],
+    });
+    expect(busy.data.connections.overThreshold).toBe(true);
+    expect(busy.text).toContain('ATTENTION');
+    expect(busy.text).toContain('docs/click-object-capacity.md');
+    expect(busy.html).toContain('<h2>Stream capacity</h2>');
+  });
+
+  it('treats a period with no connection rows as zero, not as a crash', () => {
+    // Analytics Engine returns no rows for a window it has nothing for, and a
+    // brand new deployment is exactly that.
+    const report = buildProductReport({
+      start: new Date('2026-07-20T13:00:00.000Z'),
+      end: new Date('2026-07-27T13:00:00.000Z'),
+      currentTotalsRows: [],
+      previousTotalsRows: [],
+      currentPetRows: [],
+    });
+    expect(report.data.connections.peak).toBe(0);
+    expect(report.data.connections.overThreshold).toBe(false);
+    expect(report.text).toContain('Peak concurrent connections: 0');
   });
 
   it('calculates funnel rates, comparison deltas, and pet concentration', () => {
@@ -152,8 +219,16 @@ describe('product analytics reports', () => {
       fetcher,
     );
 
-    expect(requests).toHaveLength(3);
+    // Totals for both periods, the pet breakdown, and the connection gauge for
+    // both periods -- the gauge needs its own query because it is read with
+    // MAX rather than summed alongside the counters.
+    expect(requests).toHaveLength(5);
     expect(requests.every((request) => request.method === 'POST')).toBe(true);
+    expect(
+      requests.filter((request) =>
+        String(request.body).includes("blob1 = 'stream_connections'"),
+      ),
+    ).toHaveLength(2);
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe('reports@example.com');
     expect(sent[0].subject).toBe(

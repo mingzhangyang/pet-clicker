@@ -4,7 +4,11 @@ import {
   useRef,
   type PointerEvent,
 } from 'react';
-import {moveCropByPixels, type CropPosition} from '../lib/pet-image-crop';
+import {
+  moveCropByPixels,
+  zoomFromPinch,
+  type CropPosition,
+} from '../lib/pet-image-crop';
 import {drawPetCrop, type DecodedPetImage} from '../lib/pet-image';
 
 interface PetImageCropPreviewProps {
@@ -12,6 +16,9 @@ interface PetImageCropPreviewProps {
   position: CropPosition;
   zoom: number;
   onPositionChange: (position: CropPosition) => void;
+  onZoomChange: (zoom: number) => void;
+  interactive?: boolean;
+  className?: string;
 }
 
 interface DragState {
@@ -21,15 +28,30 @@ interface DragState {
   startPosition: CropPosition;
 }
 
+interface PinchState {
+  startDistance: number;
+  startZoom: number;
+}
+
+interface PointerPosition {
+  x: number;
+  y: number;
+}
+
 export default function PetImageCropPreview({
   image,
   position,
   zoom,
   onPositionChange,
+  onZoomChange,
+  interactive = true,
+  className = 'h-52 w-52 sm:h-64 sm:w-64',
 }: PetImageCropPreviewProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const pinchRef = useRef<PinchState | null>(null);
+  const pointersRef = useRef(new Map<number, PointerPosition>());
   const imageRef = useRef(image);
   const positionRef = useRef(position);
   const zoomRef = useRef(zoom);
@@ -90,15 +112,47 @@ export default function PetImageCropPreview({
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
+    pointersRef.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    const pointers = [...pointersRef.current.entries()];
+    if (pointers.length >= 2) {
+      const [, first] = pointers[0];
+      const [, second] = pointers[1];
+      pinchRef.current = {
+        startDistance: Math.hypot(second.x - first.x, second.y - first.y),
+        startZoom: zoomRef.current,
+      };
+      dragRef.current = null;
+      return;
+    }
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      startPosition: position,
+      startPosition: positionRef.current,
     };
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(event.pointerId)) return;
+    pointersRef.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    const pinch = pinchRef.current;
+    const pointers = [...pointersRef.current.values()];
+    if (pinch && pointers.length >= 2 && pinch.startDistance > 0) {
+      const distance = Math.hypot(
+        pointers[1].x - pointers[0].x,
+        pointers[1].y - pointers[0].y,
+      );
+      onZoomChange(
+        zoomFromPinch(pinch.startZoom, pinch.startDistance, distance),
+      );
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     onPositionChange(
@@ -115,8 +169,20 @@ export default function PetImageCropPreview({
   };
 
   const finishPointer = (event: PointerEvent<HTMLDivElement>) => {
-    if (dragRef.current?.pointerId !== event.pointerId) return;
-    dragRef.current = null;
+    pointersRef.current.delete(event.pointerId);
+    pinchRef.current = null;
+    const remaining = [...pointersRef.current.entries()];
+    if (remaining.length === 1) {
+      const [pointerId, pointer] = remaining[0];
+      dragRef.current = {
+        pointerId,
+        startX: pointer.x,
+        startY: pointer.y,
+        startPosition: positionRef.current,
+      };
+    } else {
+      dragRef.current = null;
+    }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -126,11 +192,11 @@ export default function PetImageCropPreview({
     <div
       ref={viewportRef}
       // Pointer-only: keyboard users move the crop with the position sliders.
-      className="h-52 w-52 touch-none overflow-hidden rounded-full border-4 border-avatar-ring bg-surface-sunken shadow-2xl cursor-grab active:cursor-grabbing sm:h-64 sm:w-64"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={finishPointer}
-      onPointerCancel={finishPointer}
+      className={`${className} touch-none overflow-hidden rounded-full border-4 border-avatar-ring bg-surface-sunken shadow-2xl ${interactive ? 'cursor-grab active:cursor-grabbing' : ''}`}
+      onPointerDown={interactive ? handlePointerDown : undefined}
+      onPointerMove={interactive ? handlePointerMove : undefined}
+      onPointerUp={interactive ? finishPointer : undefined}
+      onPointerCancel={interactive ? finishPointer : undefined}
     >
       <canvas
         ref={canvasRef}

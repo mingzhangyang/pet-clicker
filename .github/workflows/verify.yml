@@ -23,7 +23,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run verify
         env:
           WRANGLER_LOG_PATH: /tmp/pet-clicker-wrangler.log

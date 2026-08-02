@@ -4,10 +4,12 @@ import {
   useId,
   useRef,
   useState,
+  type DragEvent,
   type FormEvent,
 } from 'react';
 import {
   ImagePlus,
+  LoaderCircle,
   LocateFixed,
   MapPin,
   RotateCcw,
@@ -52,6 +54,33 @@ import TurnstileWidget from './TurnstileWidget';
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const ZOOM_BUTTON_STEP = 0.25;
+const MOBILE_UPLOAD_QUERY = '(max-width: 767px)';
+
+type MobileStep = 'photo' | 'details';
+type UploadField =
+  | 'photo'
+  | 'nickname'
+  | 'consent'
+  | 'location'
+  | 'verification';
+
+function useMobileUploadLayout(): boolean {
+  const [mobile, setMobile] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia(MOBILE_UPLOAD_QUERY).matches,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_UPLOAD_QUERY);
+    const update = () => setMobile(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  return mobile;
+}
 
 /** Carries an already localized message; anything else gets a generic one. */
 class UploadFailure extends Error {}
@@ -106,6 +135,8 @@ export default function PetUploadDialog({
   onUploaded,
 }: PetUploadDialogProps) {
   const {t} = useI18n();
+  const mobileLayout = useMobileUploadLayout();
+  const [mobileStep, setMobileStep] = useState<MobileStep>('photo');
   const [decodedImage, setDecodedImage] = useState<DecodedPetImage | null>(null);
   const decodedImageRef = useRef<DecodedPetImage | null>(null);
   const [cropPosition, setCropPosition] =
@@ -115,6 +146,7 @@ export default function PetUploadDialog({
   // photo" knows how far to turn it back.
   const [rotationQuarters, setRotationQuarters] = useState(0);
   const [imageLoading, setImageLoading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [nickname, setNickname] = useState('');
   const [bio, setBio] = useState('');
   const [consent, setConsent] = useState(false);
@@ -122,6 +154,9 @@ export default function PetUploadDialog({
     locationsEnabled ? initialLocation : null,
   );
   const [locationConsent, setLocationConsent] = useState(
+    locationsEnabled && initialLocation !== null,
+  );
+  const [locationExpanded, setLocationExpanded] = useState(
     locationsEnabled && initialLocation !== null,
   );
   const [locating, setLocating] = useState(false);
@@ -132,12 +167,18 @@ export default function PetUploadDialog({
   const [preparingSubmission, setPreparingSubmission] = useState(false);
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [fieldErrors, setFieldErrors] = useState<
-    Partial<Record<'photo' | 'nickname' | 'consent' | 'location' | 'verification', string>>
+    Partial<Record<UploadField, string>>
   >({});
   const formStartedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropzoneRef = useRef<HTMLButtonElement>(null);
   const cropPanelRef = useRef<HTMLDivElement>(null);
+  const mobileStepHeadingRef = useRef<HTMLParagraphElement>(null);
+  const nicknameRef = useRef<HTMLInputElement>(null);
+  const consentRef = useRef<HTMLInputElement>(null);
+  const locationConsentRef = useRef<HTMLInputElement>(null);
+  const verificationRef = useRef<HTMLDivElement>(null);
+  const dragDepthRef = useRef(0);
   const pendingFocusRef = useRef<'preview' | 'dropzone' | null>(null);
   const imageSelectionRef = useRef(0);
   const cropHintId = useId();
@@ -152,6 +193,7 @@ export default function PetUploadDialog({
   const handleTurnstileToken = useCallback((token: string | null) => {
     setTurnstileToken(token);
     if (token) {
+      setError(null);
       setFieldErrors((current) => ({...current, verification: undefined}));
     }
   }, []);
@@ -163,13 +205,6 @@ export default function PetUploadDialog({
     decodedImageRef.current = next;
     setDecodedImage(next);
   }, []);
-
-  const clearStagedImage = useCallback(() => {
-    replaceDecodedImage(null);
-    setCropPosition(CENTERED_CROP);
-    setCropZoom(MIN_CROP_ZOOM);
-    setRotationQuarters(0);
-  }, [replaceDecodedImage]);
 
   // Swapping the dropzone button for the crop panel (or back) unmounts whatever
   // the keyboard user was on, which drops focus to the document. The request is
@@ -212,11 +247,15 @@ export default function PetUploadDialog({
       setCropZoom(MIN_CROP_ZOOM);
       setRotationQuarters(0);
       setImageLoading(false);
+      setDragActive(false);
+      dragDepthRef.current = 0;
+      setMobileStep('photo');
       setNickname('');
       setBio('');
       setConsent(false);
       setLocation(locationsEnabled ? initialLocation : null);
       setLocationConsent(locationsEnabled && initialLocation !== null);
+      setLocationExpanded(locationsEnabled && initialLocation !== null);
       setLocating(false);
       setLocationError(null);
       setTurnstileToken(null);
@@ -232,6 +271,48 @@ export default function PetUploadDialog({
     return null;
   }
 
+  const focusStepHeading = () => {
+    window.requestAnimationFrame(() => mobileStepHeadingRef.current?.focus());
+  };
+
+  const focusUploadField = (field: UploadField) => {
+    if (mobileLayout) {
+      setMobileStep(field === 'photo' ? 'photo' : 'details');
+    }
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const target =
+          field === 'photo'
+            ? decodedImageRef.current
+              ? cropPanelRef.current
+              : dropzoneRef.current
+            : field === 'nickname'
+              ? nicknameRef.current
+              : field === 'location'
+                ? locationConsentRef.current
+                : field === 'consent'
+                  ? consentRef.current
+                  : verificationRef.current;
+        target?.focus();
+        target?.scrollIntoView({block: 'center'});
+      });
+    });
+  };
+
+  const continueToDetails = () => {
+    markFormStarted();
+    if (!decodedImage) {
+      setFieldErrors((current) => ({
+        ...current,
+        photo: t('upload.error.photo'),
+      }));
+      focusUploadField('photo');
+      return;
+    }
+    setMobileStep('details');
+    focusStepHeading();
+  };
+
   const selectImage = async (file: File | undefined) => {
     setError(null);
     markFormStarted();
@@ -246,8 +327,7 @@ export default function PetUploadDialog({
     imageSelectionRef.current = selection;
 
     if (!UPLOADABLE_IMAGE_TYPES.has(file.type) || file.size > MAX_IMAGE_BYTES) {
-      clearStagedImage();
-      pendingFocusRef.current = 'dropzone';
+      pendingFocusRef.current = decodedImageRef.current ? 'preview' : 'dropzone';
       setImageLoading(false);
       setFieldErrors((current) => ({
         ...current,
@@ -257,6 +337,7 @@ export default function PetUploadDialog({
     }
 
     setImageLoading(true);
+    setFieldErrors((current) => ({...current, photo: undefined}));
     let nextDecoded: DecodedPetImage | null = null;
     try {
       nextDecoded = await decodePetImage(file);
@@ -272,8 +353,7 @@ export default function PetUploadDialog({
       setFieldErrors((current) => ({...current, photo: undefined}));
     } catch {
       if (imageSelectionRef.current === selection) {
-        clearStagedImage();
-        pendingFocusRef.current = 'dropzone';
+        pendingFocusRef.current = decodedImageRef.current ? 'preview' : 'dropzone';
         setFieldErrors((current) => ({
           ...current,
           photo: t('upload.error.processing'),
@@ -284,6 +364,44 @@ export default function PetUploadDialog({
         setImageLoading(false);
       }
     }
+  };
+
+  const rejectMultiplePhotos = () => {
+    setFieldErrors((current) => ({
+      ...current,
+      photo: t('upload.error.singlePhoto'),
+    }));
+    pendingFocusRef.current = decodedImageRef.current ? 'preview' : 'dropzone';
+  };
+
+  const handleDragEnter = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragActive(false);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDrop = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    markFormStarted();
+    const files = [...event.dataTransfer.files];
+    if (files.length > 1) {
+      rejectMultiplePhotos();
+      return;
+    }
+    void selectImage(files[0]);
   };
 
   // A slider step of 0.05 is far too small to be worth a click, so the buttons
@@ -403,6 +521,11 @@ export default function PetUploadDialog({
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
       setError(t('upload.formErrors'));
+      const firstInvalid = (
+        ['photo', 'nickname', 'location', 'consent', 'verification'] as const
+      ).find((field) => Boolean(nextErrors[field]));
+      if (firstInvalid === 'location') setLocationExpanded(true);
+      if (firstInvalid) focusUploadField(firstInvalid);
       recordProductMetric({
         event: 'publish_form_failed',
         outcome: 'validation',
@@ -509,6 +632,17 @@ export default function PetUploadDialog({
             >
               {t('upload.title')}
             </h2>
+            {mobileLayout && (
+              <p
+                ref={mobileStepHeadingRef}
+                tabIndex={-1}
+                className="mt-2 text-sm font-bold text-accent-ink outline-none md:hidden"
+              >
+                {mobileStep === 'photo'
+                  ? t('upload.stepPhoto')
+                  : t('upload.stepDetails')}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -521,11 +655,19 @@ export default function PetUploadDialog({
           </button>
         </div>
 
+        {error && (
+          <p role="alert" className="mx-6 mt-4 text-sm font-semibold text-danger">
+            {error}
+          </p>
+        )}
+
         <form className="mt-6 px-6 pb-6" onSubmit={submit} noValidate>
           {/* The photo takes 3 of 5 columns against the text fields' 2. Below
               `md` there is no room for the crop circle beside an input. */}
           <div className="grid gap-5 md:grid-cols-5">
-            <div className="flex flex-col md:col-span-3">
+            <div
+              className={`${mobileStep === 'photo' ? 'flex' : 'hidden'} flex-col md:col-span-3 md:flex`}
+            >
               <p className="mb-2 block text-sm font-bold text-ink-body">
                 {t('upload.photo')}
               </p>
@@ -534,13 +676,19 @@ export default function PetUploadDialog({
                   ref={cropPanelRef}
                   role="group"
                   aria-label={t('upload.actualPreview')}
-                  aria-describedby={cropHintId}
+                  aria-describedby={`${cropHintId}${fieldErrors.photo ? ' pet-photo-error' : ''}`}
+                  aria-invalid={Boolean(fieldErrors.photo)}
+                  aria-busy={imageLoading}
+                  onDragEnter={handleDragEnter}
+                  onDragLeave={handleDragLeave}
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
                   tabIndex={-1}
                   data-crop-x={cropPosition.xPercent}
                   data-crop-y={cropPosition.yPercent}
                   data-crop-zoom={cropZoom}
                   data-rotation={rotationQuarters}
-                  className="rounded-2xl border border-accent-line bg-surface-sunken p-4 focus:outline-none focus:ring-4 focus:ring-focus"
+                  className={`relative rounded-2xl border bg-surface-sunken p-4 focus:outline-none focus:ring-4 focus:ring-focus ${dragActive ? 'border-accent-icon ring-4 ring-focus' : 'border-accent-line'}`}
                 >
                   <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-accent-ink">
                     {t('upload.actualPreview')}
@@ -551,6 +699,7 @@ export default function PetUploadDialog({
                       position={cropPosition}
                       zoom={cropZoom}
                       onPositionChange={setCropPosition}
+                      onZoomChange={setCropZoom}
                     />
                   </div>
                   <div className="mt-3 flex items-center justify-center gap-2">
@@ -696,6 +845,16 @@ export default function PetUploadDialog({
                       {t('upload.reset')}
                     </button>
                   </div>
+                  {imageLoading && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-surface/90 font-bold text-ink-body"
+                    >
+                      <LoaderCircle className="h-7 w-7 animate-spin text-accent-icon" />
+                      {t('upload.preparingReplacement')}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <button
@@ -703,12 +862,28 @@ export default function PetUploadDialog({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={submitting || imageLoading}
+                  onDragEnter={handleDragEnter}
+                  onDragLeave={handleDragLeave}
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
+                  aria-invalid={Boolean(fieldErrors.photo)}
+                  aria-describedby={fieldErrors.photo ? 'pet-photo-error' : undefined}
                   // Grows to fill the column so the empty state does not leave
                   // a hole where the crop panel will land.
-                  className="flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-accent-line bg-surface-sunken p-4 text-center text-ink-muted hover:border-accent-icon focus-visible:ring-4 focus-visible:ring-focus md:h-auto md:min-h-40 md:flex-1"
+                  className={`flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-4 text-center text-ink-muted focus-visible:ring-4 focus-visible:ring-focus md:h-auto md:min-h-40 md:flex-1 ${dragActive ? 'border-accent-icon bg-surface-hover' : 'border-accent-line bg-surface-sunken hover:border-accent-icon'}`}
                 >
-                  <ImagePlus className="h-8 w-8 text-accent-icon" />
-                  {imageLoading ? t('upload.preparing') : t('upload.photoHelp')}
+                  {imageLoading ? (
+                    <LoaderCircle className="h-8 w-8 animate-spin text-accent-icon" />
+                  ) : (
+                    <ImagePlus className="h-8 w-8 text-accent-icon" />
+                  )}
+                  <span role={imageLoading ? 'status' : undefined} aria-live={imageLoading ? 'polite' : undefined}>
+                    {imageLoading
+                      ? t('upload.preparing')
+                      : dragActive
+                        ? t('upload.dropActive')
+                        : t('upload.photoHelp')}
+                  </span>
                 </button>
               )}
               <input
@@ -718,7 +893,7 @@ export default function PetUploadDialog({
                 // (invisible) tab stop.
                 tabIndex={-1}
                 className="sr-only"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept="image/jpeg,image/png,image/webp"
                 disabled={submitting || imageLoading}
                 aria-label={t('upload.photo')}
                 onClick={(event) => {
@@ -740,16 +915,48 @@ export default function PetUploadDialog({
               )}
             </div>
 
-            <div className="space-y-5 md:col-span-2">
+            <div
+              className={`${mobileStep === 'details' ? 'block' : 'hidden'} space-y-5 md:col-span-2 md:block`}
+            >
+              {mobileLayout && decodedImage && (
+                <div className="flex items-center gap-3 rounded-2xl border border-accent-line bg-surface-sunken p-3 md:hidden">
+                  <PetImageCropPreview
+                    image={decodedImage}
+                    position={cropPosition}
+                    zoom={cropZoom}
+                    onPositionChange={setCropPosition}
+                    onZoomChange={setCropZoom}
+                    interactive={false}
+                    className="h-16 w-16 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-ink-body">
+                      {t('upload.photoReady')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileStep('photo');
+                        window.requestAnimationFrame(() => cropPanelRef.current?.focus());
+                      }}
+                      className="mt-1 min-h-11 text-sm font-bold text-accent-ink"
+                    >
+                      {t('upload.editPhoto')}
+                    </button>
+                  </div>
+                </div>
+              )}
               <label className="block">
                 <span className="mb-2 block text-sm font-bold text-ink-body">
                   {t('upload.nickname')}
                 </span>
                 <input
+                  ref={nicknameRef}
                   value={nickname}
                   onChange={(event) => {
                     markFormStarted();
                     setNickname(event.target.value);
+                    setError(null);
                     setFieldErrors((current) => ({...current, nickname: undefined}));
                   }}
                   maxLength={30}
@@ -786,7 +993,19 @@ export default function PetUploadDialog({
                 </span>
               </label>
 
-              {locationsEnabled && (
+              {locationsEnabled && !locationExpanded ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocationExpanded(true);
+                    locate();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-2xl border border-info-line bg-info-surface p-4 text-left text-sm font-bold text-info-ink"
+                >
+                  <MapPin className="h-5 w-5 shrink-0 text-info" />
+                  {t('upload.locationAdd')}
+                </button>
+              ) : locationsEnabled ? (
                 <section className="rounded-2xl border border-info-line bg-info-surface p-4">
                   <div className="flex items-start gap-3">
                     <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-info" />
@@ -806,14 +1025,18 @@ export default function PetUploadDialog({
                           </p>
                           <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-ink-muted">
                             <input
+                              ref={locationConsentRef}
                               type="checkbox"
                               checked={locationConsent}
                               onChange={(event) => {
                                 markFormStarted();
                                 setLocationConsent(event.target.checked);
+                                setError(null);
                                 setFieldErrors((current) => ({...current, location: undefined}));
                               }}
                               className="mt-1 h-4 w-4 accent-sky-400"
+                              aria-invalid={Boolean(fieldErrors.location)}
+                              aria-describedby={fieldErrors.location ? 'pet-location-error' : undefined}
                             />
                             <span>
                               {t('upload.locationConsent')}
@@ -825,6 +1048,7 @@ export default function PetUploadDialog({
                               setLocation(null);
                               setLocationConsent(false);
                               setLocationError(null);
+                              setLocationExpanded(false);
                             }}
                             className="mt-2 inline-flex min-h-11 items-center rounded-lg text-xs font-bold text-ink-muted hover:text-ink"
                           >
@@ -852,32 +1076,36 @@ export default function PetUploadDialog({
                         </p>
                       )}
                       {fieldErrors.location && (
-                        <p className="mt-2 text-xs font-semibold leading-5 text-danger">
+                        <p id="pet-location-error" className="mt-2 text-xs font-semibold leading-5 text-danger">
                           {fieldErrors.location}
                         </p>
                       )}
                     </div>
                   </div>
                 </section>
-              )}
+              ) : null}
 
               <label className="flex items-start gap-3 rounded-xl bg-surface-sunken p-4 text-sm leading-6 text-ink-muted">
                 <input
+                  ref={consentRef}
                   type="checkbox"
                   checked={consent}
                   onChange={(event) => {
                     markFormStarted();
                     setConsent(event.target.checked);
+                    setError(null);
                     setFieldErrors((current) => ({...current, consent: undefined}));
                   }}
                   className="mt-1 h-4 w-4 accent-pink-500"
+                  aria-invalid={Boolean(fieldErrors.consent)}
+                  aria-describedby={fieldErrors.consent ? 'pet-consent-error' : undefined}
                 />
                 <span>
                   {t('upload.consent')}
                 </span>
               </label>
               {fieldErrors.consent && (
-                <p className="-mt-3 text-sm font-semibold text-danger">
+                <p id="pet-consent-error" className="-mt-3 text-sm font-semibold text-danger">
                   {fieldErrors.consent}
                 </p>
               )}
@@ -891,41 +1119,71 @@ export default function PetUploadDialog({
 
           {/* Full width below the split: the Turnstile widget is a fixed 300px
               that would overflow the narrow column at the `md` breakpoint. */}
-          <div className="mt-5 space-y-5">
+          <div
+            ref={verificationRef}
+            role="group"
+            aria-label={t('upload.verification')}
+            aria-invalid={Boolean(fieldErrors.verification)}
+            aria-describedby={fieldErrors.verification ? 'pet-verification-error' : undefined}
+            tabIndex={-1}
+            className={`${mobileStep === 'details' ? 'block' : 'hidden'} mt-5 space-y-5 outline-none md:block`}
+          >
             <TurnstileWidget
               siteKey={siteKey}
               onToken={handleTurnstileToken}
               resetSignal={turnstileReset}
             />
             {fieldErrors.verification && (
-              <p className="-mt-3 text-sm font-semibold text-danger">
+              <p id="pet-verification-error" className="-mt-3 text-sm font-semibold text-danger">
                 {fieldErrors.verification}
-              </p>
-            )}
-
-            {error && (
-              <p role="alert" className="text-sm font-semibold text-danger">
-                {error}
               </p>
             )}
           </div>
 
           <div className="sticky -bottom-6 -mx-6 mt-5 border-t border-hairline bg-surface px-6 py-4 backdrop-blur">
-            <button
-              type="submit"
-              disabled={submitting || imageLoading}
-              className="min-h-11 w-full rounded-xl bg-accent px-5 py-3 font-black text-on-accent transition hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60"
-            >
-              {imageLoading
-                ? t('upload.preparing')
-                : submitting
-                  ? preparingSubmission
+            {mobileLayout && mobileStep === 'photo' ? (
+              <button
+                type="button"
+                onClick={continueToDetails}
+                disabled={!decodedImage || imageLoading || submitting}
+                className="min-h-11 w-full rounded-xl bg-accent px-5 py-3 font-black text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {imageLoading ? t('upload.preparing') : t('upload.continue')}
+              </button>
+            ) : (
+              <div className={mobileLayout ? 'grid grid-cols-[auto_1fr] gap-3' : ''}>
+                {mobileLayout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileStep('photo');
+                      window.requestAnimationFrame(() =>
+                        (decodedImage ? cropPanelRef : dropzoneRef).current?.focus(),
+                      );
+                    }}
+                    disabled={submitting}
+                    className="button-secondary"
+                  >
+                    {t('upload.back')}
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={submitting || imageLoading}
+                  className="min-h-11 w-full rounded-xl bg-accent px-5 py-3 font-black text-on-accent transition hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60"
+                >
+                  {imageLoading
                     ? t('upload.preparing')
-                    : t('upload.submitting')
-                  : ownerToken
-                    ? t('upload.replace')
-                    : t('upload.submit')}
-            </button>
+                    : submitting
+                      ? preparingSubmission
+                        ? t('upload.preparing')
+                        : t('upload.submitting')
+                      : ownerToken
+                        ? t('upload.replace')
+                        : t('upload.submit')}
+                </button>
+              </div>
+            )}
           </div>
         </form>
       </section>

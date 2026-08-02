@@ -52,6 +52,17 @@ export function clampCropZoom(zoom: number): number {
   return Math.min(MAX_CROP_ZOOM, Math.max(MIN_CROP_ZOOM, zoom));
 }
 
+export function zoomFromPinch(
+  startZoom: number,
+  startDistance: number,
+  currentDistance: number,
+): number {
+  if (startDistance <= 0 || currentDistance <= 0) {
+    return clampCropZoom(startZoom);
+  }
+  return clampCropZoom(startZoom * (currentDistance / startDistance));
+}
+
 export function squareCropRect(
   width: number,
   height: number,

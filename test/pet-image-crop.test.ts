@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   CENTERED_CROP,
   MAX_CROP_ZOOM,
+  MIN_CROP_ZOOM,
   MAX_OUTPUT_SIZE,
   MAX_SOURCE_PIXELS,
   MAX_SOURCE_SHORT_SIDE,
@@ -12,9 +13,16 @@ import {
   quarterTurnDrawPlan,
   rotateCropPosition,
   squareCropRect,
+  zoomFromPinch,
 } from '../src/lib/pet-image-crop';
 
 describe('pet image crop geometry', () => {
+  it('scales and clamps pinch zoom', () => {
+    expect(zoomFromPinch(1, 100, 200)).toBe(2);
+    expect(zoomFromPinch(2, 100, 20)).toBe(MIN_CROP_ZOOM);
+    expect(zoomFromPinch(2, 100, 300)).toBe(MAX_CROP_ZOOM);
+    expect(zoomFromPinch(2, 0, 200)).toBe(2);
+  });
   it('uses the centered short-side square for landscape and portrait images', () => {
     expect(squareCropRect(1600, 900, CENTERED_CROP, 1)).toEqual({
       x: 350,

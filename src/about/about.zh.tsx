@@ -21,7 +21,7 @@ export default function AboutContentZh() {
       <section>
         <h2>分享你自己的宠物</h2>
         <p>
-          “发布我的宠物”需要一张照片（JPEG、PNG、WebP 或 GIF，最大 10&nbsp;MB）、
+          “发布我的宠物”需要一张照片（JPEG、PNG 或 WebP，最大 10&nbsp;MB）、
           一个昵称，以及可选的一句简介。照片在圆形画框里的位置由你自己调整，
           预览就是别人最终看到的样子。
         </p>

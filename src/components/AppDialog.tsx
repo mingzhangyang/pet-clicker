@@ -30,11 +30,13 @@ export default function AppDialog({
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
+    let opener: HTMLElement | null = null;
     if (open && !dialog.open) {
-      openerRef.current =
+      opener =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null;
+      openerRef.current = opener;
       dialog.showModal();
       // Whatever showModal itself focused; anything else means the content
       // moved focus and a delayed frame must not yank it back.
@@ -54,6 +56,21 @@ export default function AppDialog({
     return () => {
       document.body.classList.remove('dialog-open');
       if (dialog.open) dialog.close();
+      const target = opener ?? openerRef.current;
+      window.requestAnimationFrame(() => {
+        // React Strict Mode immediately re-runs effects in development. If the
+        // same dialog has already reopened, this cleanup was a rehearsal rather
+        // than a dismissal and must not move focus behind the modal.
+        if (dialog.isConnected && dialog.open) return;
+        if (!target?.isConnected) return;
+        const active = document.activeElement;
+        const focusWasLost =
+          active === null ||
+          !active.isConnected ||
+          active === document.body ||
+          active === document.documentElement;
+        if (focusWasLost) target.focus();
+      });
     };
   }, [open]);
 
@@ -62,7 +79,6 @@ export default function AppDialog({
   const close = () => {
     if (!dismissible) return;
     onClose();
-    window.requestAnimationFrame(() => openerRef.current?.focus());
   };
 
   const handleBackdrop = (event: MouseEvent<HTMLDialogElement>) => {

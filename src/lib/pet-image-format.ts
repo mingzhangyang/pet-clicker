@@ -3,7 +3,6 @@
 
 /** Types the worker accepts for an upload (worker/community.ts). */
 export const UPLOADABLE_IMAGE_TYPES = new Set([
-  'image/gif',
   'image/jpeg',
   'image/png',
   'image/webp',
@@ -21,8 +20,6 @@ export function imageFileExtension(type: string): string {
       return 'jpg';
     case 'image/png':
       return 'png';
-    case 'image/gif':
-      return 'gif';
     default:
       return 'img';
   }

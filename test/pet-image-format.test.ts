@@ -5,6 +5,7 @@ import {
   imageFileExtension,
   readExifOrientation,
 } from '../src/lib/pet-image-format';
+import {transformImage} from '../worker/community/images';
 
 function exifApp1(orientation: number, little: boolean): Uint8Array {
   const tiff = new Uint8Array(26);
@@ -53,18 +54,24 @@ describe('pet image format helpers', () => {
     expect(imageFileExtension('image/webp')).toBe('webp');
     expect(imageFileExtension('image/jpeg')).toBe('jpg');
     expect(imageFileExtension('image/png')).toBe('png');
-    expect(imageFileExtension('image/gif')).toBe('gif');
+    expect(imageFileExtension('image/gif')).toBe('img');
     expect(imageFileExtension('image/avif')).toBe('img');
     expect(croppedPetFileName('image/png')).toBe('pet-cropped.png');
   });
 
   it('accepts exactly the formats the worker accepts', () => {
     expect([...UPLOADABLE_IMAGE_TYPES].sort()).toEqual([
-      'image/gif',
       'image/jpeg',
       'image/png',
       'image/webp',
     ]);
+  });
+
+  it('rejects GIF before invoking the image service', async () => {
+    const gif = new File([new Uint8Array([0x47, 0x49, 0x46])], 'pet.gif', {
+      type: 'image/gif',
+    });
+    await expect(transformImage(gif, {} as Env)).rejects.toThrow('invalid_image');
   });
 
   it('reads the orientation tag in both byte orders', () => {

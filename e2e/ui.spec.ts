@@ -182,6 +182,13 @@ test('upload dialog manages focus, Escape, and background scroll lock', async ({
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect(page.locator('body')).not.toHaveClass(/dialog-open/);
+
+  await trigger.click();
+  await page
+    .getByRole('dialog', {name: 'Share your pet'})
+    .getByRole('button', {name: 'Close upload dialog'})
+    .click();
+  await expect(trigger).toBeFocused();
 });
 
 interface UploadedImageInfo {
@@ -272,6 +279,10 @@ function readUploadedImage(page: Page) {
 }
 
 async function submitPetForm(dialog: Locator) {
+  const continueButton = dialog.getByRole('button', {name: 'Continue'});
+  if (await continueButton.isVisible()) {
+    await continueButton.click();
+  }
   await dialog.getByPlaceholder('Mochi').fill('Pixel');
   await dialog
     .getByRole('checkbox', {
@@ -523,7 +534,7 @@ test('choosing a photo keeps keyboard focus inside the dialog', async ({
   );
 
   const chooser = page.waitForEvent('filechooser');
-  await dialog.getByRole('button', {name: /JPEG, PNG, WebP, or GIF/}).click();
+  await dialog.getByRole('button', {name: /JPEG, PNG, or WebP/}).click();
   await (await chooser).setFiles(WIDE_PET);
 
   await expect(
@@ -531,7 +542,81 @@ test('choosing a photo keeps keyboard focus inside the dialog', async ({
   ).toBeFocused();
 });
 
-test('a rejected replacement photo clears the one it replaces', async ({
+test('mobile upload separates photo editing from pet details and routes validation focus', async ({
+  page,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) >= 768,
+    'The two-step workflow is a mobile layout promise.',
+  );
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+
+  await expect(dialog.getByText('Step 1 of 2 · Adjust photo')).toBeVisible();
+  await expect(dialog.getByPlaceholder('Mochi')).toBeHidden();
+  const continueButton = dialog.getByRole('button', {name: 'Continue'});
+  await expect(continueButton).toBeDisabled();
+
+  await dialog.locator('input[type="file"]').setInputFiles(WIDE_PET);
+  await expect(continueButton).toBeEnabled();
+  await continueButton.click();
+  await expect(dialog.getByText('Step 2 of 2 · Pet details')).toBeFocused();
+  await expect(dialog.getByText('Photo ready')).toBeVisible();
+
+  await dialog.getByRole('button', {name: 'Submit for review'}).click();
+  const nickname = dialog.getByPlaceholder('Mochi');
+  await expect(nickname).toBeFocused();
+  await expect(nickname).toHaveAttribute('aria-invalid', 'true');
+
+  await dialog.getByRole('button', {name: 'Edit photo'}).click();
+  await expect(dialog.getByText('Step 1 of 2 · Adjust photo')).toBeVisible();
+  await expect(
+    dialog.getByRole('group', {name: 'Actual display preview'}),
+  ).toBeFocused();
+});
+
+test('the upload target accepts a dropped photo', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Publish my pet'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Share your pet'});
+  const target = dialog.getByRole('button', {name: /JPEG, PNG, or WebP/});
+
+  await target.evaluate((element, fixture) => {
+    const bytes = Uint8Array.from(atob(fixture.base64), (value) =>
+      value.charCodeAt(0),
+    );
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File([bytes], fixture.name, {type: fixture.mimeType}),
+    );
+    element.dispatchEvent(
+      new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: transfer}),
+    );
+  }, {
+    base64: WIDE_PET.buffer.toString('base64'),
+    name: WIDE_PET.name,
+    mimeType: WIDE_PET.mimeType,
+  });
+
+  await expect(
+    dialog.getByRole('group', {name: 'Actual display preview'}),
+  ).toBeVisible();
+
+  const preview = dialog.getByRole('group', {name: 'Actual display preview'});
+  await preview.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['first'], 'first.png', {type: 'image/png'}));
+    transfer.items.add(new File(['second'], 'second.png', {type: 'image/png'}));
+    element.dispatchEvent(
+      new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: transfer}),
+    );
+  });
+  await expect(dialog.getByText('Choose one pet photo at a time.')).toBeVisible();
+  await expect(preview).toBeVisible();
+});
+
+test('a rejected replacement photo preserves the one it replaces', async ({
   page,
 }) => {
   await page.goto('/');
@@ -551,13 +636,11 @@ test('a rejected replacement photo clears the one it replaces', async ({
     buffer: Buffer.from('not a photo'),
   });
 
-  await expect(preview).toHaveCount(0);
+  await expect(preview).toBeVisible();
   await expect(
     dialog.getByText('Choose a supported pet photo under 10 MB.'),
   ).toBeVisible();
-  await expect(
-    dialog.getByRole('button', {name: /JPEG, PNG, WebP, or GIF/}),
-  ).toBeVisible();
+  await expect(dialog.getByRole('button', {name: 'Choose another photo'})).toBeVisible();
 });
 
 // `.app-dialog` used to set `max-width` while unlayered, which beats Tailwind's

@@ -11,7 +11,6 @@ const R2_DELETE_BATCH = 1_000;
 const SHARE_IMAGE_CACHE_SECONDS = 300;
 const PUBLIC_IMAGE_CACHE_SECONDS = 300;
 const ALLOWED_IMAGE_TYPES = new Set([
-  'image/gif',
   'image/jpeg',
   'image/png',
   'image/webp',

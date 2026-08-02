@@ -138,7 +138,7 @@ export async function handlePetUpload(
   try {
     transformed = await transformImage(image, env);
   } catch {
-    return jsonError('Choose a valid JPEG, PNG, WebP, or GIF image', 400);
+    return jsonError('Choose a valid JPEG, PNG, or WebP image', 400);
   }
 
   // `id` and `status` are read alongside the key so the rollback below can put a

@@ -64,7 +64,7 @@ HTML 而不是渲染后的 DOM。所以文章页在构建之前就生成好，�
 
 ## 内容生命周期
 
-1. 浏览器上传 JPEG、PNG、WebP 或 GIF（最大 10 MB）以及昵称、简介和发布同意；
+1. 浏览器上传 JPEG、PNG 或 WebP（最大 10 MB）以及昵称、简介和发布同意；
    也可主动授权定位，浏览器先把坐标舍入到 0.5° 网格，再由本地 GeoNames 索引解析城市。
 2. Worker 验证 Turnstile 和输入，经 Images binding 解码并重新编码为静态 WebP，
    然后写入私有 R2 bucket；原文件不保留。

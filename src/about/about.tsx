@@ -153,7 +153,7 @@ function AboutPage() {
                 <section>
                   <h2>Sharing your own pet</h2>
                   <p>
-                    “Publish my pet” takes a photo (JPEG, PNG, WebP or GIF up to
+                    “Publish my pet” takes a photo (JPEG, PNG or WebP up to
                     10&nbsp;MB), a nickname and an optional one-line
                     introduction. You position the photo inside the round frame
                     yourself, so the preview is exactly what other people will

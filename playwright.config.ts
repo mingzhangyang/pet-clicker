@@ -36,6 +36,14 @@ export default defineConfig({
         viewport: {width: 1440, height: 900},
       },
     },
+    {
+      name: 'mobile-webkit',
+      testIgnore: /csp\.spec\.ts/,
+      use: {
+        ...devices['iPhone 13'],
+        viewport: {width: 390, height: 844},
+      },
+    },
     // The dev server serves `public/_headers` as a plain file. Only the preview
     // server runs the built worker, and only there does the production
     // Content-Security-Policy actually apply -- so the one spec that checks it

@@ -1156,10 +1156,16 @@ test('the theme toggle switches, persists, and stays accessible', async ({
     'content',
     '#020617',
   );
+  await expect(
+    page.getByRole('button', {name: 'Language: English'}),
+  ).toHaveCSS('color', 'rgb(226, 232, 240)');
   expect(await blockingAxeViolations(page)).toEqual([]);
 
   await page.getByRole('button', {name: 'Switch to light mode'}).click();
   await expect(html).toHaveAttribute('data-theme', 'light');
+  await expect(
+    page.getByRole('button', {name: 'Language: English'}),
+  ).toHaveCSS('color', 'rgb(51, 65, 85)');
   expect(await blockingAxeViolations(page)).toEqual([]);
 
   await page.reload();

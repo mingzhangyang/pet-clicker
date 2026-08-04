@@ -1133,6 +1133,29 @@ test('a growing counter never moves the header controls', async ({page}) => {
   expect(after!.x).toBe(before!.x);
 });
 
+test('a total too wide for a phone header is shortened, not wrapped', async ({
+  page,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) >= 640,
+    'Wide screens spell the total out; only the narrow layout shortens it.',
+  );
+  await page.route('**/api/click', (route) =>
+    route.fulfill({json: {success: true, globalClicks: 123_456_789}}),
+  );
+  await page.goto('/');
+  const header = page.locator('header > div');
+  const oneLine = (await header.boundingBox())!.height;
+
+  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await expect(header.getByText('123M')).toBeVisible();
+  // A total that had to wrap would push the brand onto a second line and take
+  // the header down with it.
+  expect((await header.boundingBox())!.height).toBe(oneLine);
+  // Shortened for the eye only; the exact figure still reaches a screen reader.
+  await expect(header.getByText(/Affection sent: 123,456,789/)).toBeAttached();
+});
+
 test('the counter shows a placeholder before its first total arrives', async ({
   page,
 }) => {

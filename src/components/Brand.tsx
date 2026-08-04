@@ -9,7 +9,7 @@ export default function Brand({compact = false}: BrandProps) {
   return (
     <a
       href="/"
-      className="group inline-flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-4 focus-visible:ring-offset-canvas"
+      className="group inline-flex min-w-0 items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-4 focus-visible:ring-offset-canvas"
       aria-label={t('brand.home')}
     >
       <img
@@ -19,9 +19,13 @@ export default function Brand({compact = false}: BrandProps) {
         height={compact ? 40 : 48}
         className="drop-shadow-lg transition-transform group-hover:scale-105"
       />
-      <span className="flex flex-col">
+      {/* The wordmark shortens rather than wraps. On the narrowest phones the
+          header cannot seat all of `Pet Clicker` beside the counter and the
+          controls, and a wrapped second line pushes the whole header taller --
+          or, once the box is narrower than the word, spills across the pill. */}
+      <span className="flex min-w-0 flex-col">
         <span
-          className={`font-black tracking-tight text-ink ${
+          className={`truncate font-black tracking-tight text-ink ${
             compact ? 'text-lg' : 'text-xl'
           }`}
         >

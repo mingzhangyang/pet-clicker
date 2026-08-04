@@ -7,6 +7,14 @@ interface AffectionCounterProps {
 }
 
 /**
+ * Past this, the grouped digits are wider than a phone header can spend on
+ * them, so narrow screens switch to the short form. Below it the full number
+ * still fits, and seeing the last digit move is most of the counter's charm --
+ * `9,999` is five characters, `10,000` is six.
+ */
+const COMPACT_FROM = 10_000;
+
+/**
  * The running global total, shown in the page header.
  *
  * The border is doing real work: without it the counter reads as loose text
@@ -18,14 +26,31 @@ interface AffectionCounterProps {
  * always spells it out.
  */
 export default function AffectionCounter({count}: AffectionCounterProps) {
-  const {t, formatNumber} = useI18n();
+  const {t, formatNumber, formatCompactNumber} = useI18n();
   const ready = count !== null;
+  const full = ready ? formatNumber(count) : '—';
+  // Only the long totals are shortened, so the two spans hold the same string
+  // on the small numbers a fresh deployment actually shows.
+  const short =
+    ready && count >= COMPACT_FROM ? formatCompactNumber(count) : full;
+  const digits =
+    'text-right text-lg font-black tabular-nums ' +
+    (ready
+      ? 'bg-gradient-to-r from-counter-start to-counter-end bg-clip-text text-transparent'
+      : 'animate-pulse text-ink-subtle');
   return (
-    <div className="flex items-center gap-2 rounded-full border border-hairline bg-surface-muted px-3 py-1.5">
-      <Globe2 className="h-4 w-4 shrink-0 text-info" aria-hidden="true" />
+    <div className="flex shrink-0 items-center gap-2 rounded-full border border-hairline bg-surface-muted px-3 py-1.5">
+      {/* Decoration, and the first thing to go when the row is tight: a phone
+          header has to seat the wordmark, the total and two round controls,
+          and the name of the thing beats an ornament next to it. */}
+      <Globe2
+        className="hidden h-4 w-4 shrink-0 text-info sm:block"
+        aria-hidden="true"
+      />
       {/* The name is carried by real text rather than an aria-label: a div has
           no role that permits naming, and giving it a live-region role would
-          make a screen reader announce a counter that ticks constantly. */}
+          make a screen reader announce a counter that ticks constantly. The
+          number here is always the exact one, whichever form is on screen. */}
       <span className="sr-only">
         {`${t('game.globalAffection')}: ${
           ready ? formatNumber(count) : t('game.affectionLoading')
@@ -39,17 +64,29 @@ export default function AffectionCounter({count}: AffectionCounterProps) {
       </span>
       {/* Digits are tabular and the box reserves three of them, so ordinary
           counting cannot nudge the label beside it. Only crossing into a
-          fourth digit resizes the pill, and it grows away from the controls. */}
-      <span
-        className={`min-w-[3ch] text-right text-lg font-black tabular-nums ${
-          ready
-            ? 'bg-gradient-to-r from-counter-start to-counter-end bg-clip-text text-transparent'
-            : 'animate-pulse text-ink-subtle'
-        }`}
-        aria-hidden="true"
-      >
-        {ready ? formatNumber(count) : '—'}
-      </span>
+          fourth digit resizes the pill, and it grows away from the controls.
+
+          A shortened total needs both forms in the markup, since which one
+          fits is a question about the viewport that only CSS can answer. The
+          pair is skipped whenever the two would read the same, so the common
+          case leaves one number in the DOM rather than a hidden twin. */}
+      {short === full ? (
+        <span className={`min-w-[3ch] ${digits}`} aria-hidden="true">
+          {full}
+        </span>
+      ) : (
+        <>
+          <span className={`min-w-[3ch] sm:hidden ${digits}`} aria-hidden="true">
+            {short}
+          </span>
+          <span
+            className={`hidden min-w-[3ch] sm:inline ${digits}`}
+            aria-hidden="true"
+          >
+            {full}
+          </span>
+        </>
+      )}
     </div>
   );
 }

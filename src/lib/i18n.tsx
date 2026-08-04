@@ -494,6 +494,8 @@ interface LocaleContextValue {
   setLocale: (locale: Locale) => void;
   t: (key: TranslationKey, params?: TranslationParams) => string;
   formatNumber: (value: number) => string;
+  /** Locale-aware short form (`123K`, `1.2亿`) for places too narrow for digits. */
+  formatCompactNumber: (value: number) => string;
   formatDate: (value: string | number | Date) => string;
 }
 
@@ -545,6 +547,10 @@ export function LocaleProvider({children}: {children: ReactNode}) {
       t,
       formatNumber: (number) =>
         new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US').format(number),
+      formatCompactNumber: (number) =>
+        new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+          notation: 'compact',
+        }).format(number),
       formatDate: (date) =>
         new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
           year: 'numeric',

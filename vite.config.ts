@@ -23,7 +23,14 @@ function journalPages(): Record<string, string> {
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss(), cloudflare()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      // The AI binding can only run remotely. CI does not exercise AI
+      // moderation, so avoid starting an authenticated remote proxy for the
+      // local Playwright servers.
+      cloudflare({remoteBindings: process.env.CI !== 'true'}),
+    ],
     appType: 'mpa' as const,
     environments: {
       client: {

@@ -123,6 +123,77 @@ test('twenty interactions complete one persistent level', async ({page}) => {
   await expect(page.getByText('Level 2', {exact: true})).toBeVisible();
 });
 
+test('a level unlocks a persistent, sourced fact card without blocking petting', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('pet-clicker-fact-progress-seeded')) {
+      localStorage.setItem(
+        'pet-clicker-game-progress',
+        JSON.stringify({version: 1, level: 1, affection: 95}),
+      );
+      sessionStorage.setItem('pet-clicker-fact-progress-seeded', 'true');
+    }
+  });
+  await page.goto('/');
+
+  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  await petButton.click({force: true});
+  await expect(
+    page.getByText('New fact card unlocked', {exact: true}),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Slow-Blink Hello'})).toBeVisible();
+  await expect(page.getByRole('button', {name: '1/12 fact cards'})).toBeVisible();
+
+  // The inline reward never covers the core action.
+  await petButton.click({force: true});
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5');
+
+  await page.getByRole('button', {name: 'View card'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Your fact cards'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', {name: 'Slow-Blink Hello'})).toBeVisible();
+  const source = dialog.getByRole('link', {name: 'Read the study'});
+  await expect(source).toHaveAttribute('target', '_blank');
+  await expect(source).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(await blockingAxeViolations(page)).toEqual([]);
+
+  await dialog.getByRole('button', {name: 'Close fact cards'}).click();
+  await page.reload();
+  await expect(page.getByText('New fact card unlocked')).toHaveCount(0);
+  await expect(page.getByRole('button', {name: '1/12 fact cards'})).toBeVisible();
+});
+
+test('existing levels backfill once and the collection follows the language', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('pet-clicker-fact-backfill-seeded')) {
+      localStorage.setItem(
+        'pet-clicker-game-progress',
+        JSON.stringify({version: 1, level: 5, affection: 0}),
+      );
+      localStorage.removeItem('pet-clicker-fact-card-collection');
+      sessionStorage.setItem('pet-clicker-fact-backfill-seeded', 'true');
+    }
+  });
+  await page.goto('/');
+
+  await expect(page.getByRole('heading', {name: 'Who Said That?'})).toBeVisible();
+  await expect(page.getByRole('button', {name: '4/12 fact cards'})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('New fact card unlocked')).toHaveCount(0);
+
+  await page.getByRole('button', {name: 'Settings'}).click();
+  await page.getByRole('button', {name: /Language:/}).click();
+  await page.getByRole('button', {name: '知识卡 4/12'}).click();
+  const dialog = page.getByRole('dialog', {name: '我的知识卡'});
+  await expect(dialog.getByRole('button', {name: '慢眨眼问候'})).toBeVisible();
+  await expect(
+    dialog.getByRole('img', {name: '未解锁卡片 5'}),
+  ).toBeVisible();
+});
+
 /**
  * A photo the browser already holds finishes loading before React can attach
  * its `onLoad`, and `load` never fires a second time -- so the placeholder went

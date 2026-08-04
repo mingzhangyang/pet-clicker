@@ -1,9 +1,33 @@
-import {Sparkles} from 'lucide-react';
+import {LibraryBig, Sparkles} from 'lucide-react';
 import type {GameProgress as Progress} from '../hooks/useGameProgress';
 import {useI18n} from '../lib/i18n';
 
-export default function GameProgress({progress}: {progress: Progress}) {
+interface GameProgressProps {
+  progress: Progress;
+  unlockedFactCards?: number;
+  totalFactCards?: number;
+  onOpenFactCards?: () => void;
+}
+
+export default function GameProgress({
+  progress,
+  unlockedFactCards,
+  totalFactCards,
+  onOpenFactCards,
+}: GameProgressProps) {
   const {t} = useI18n();
+  const collectionLabel =
+    unlockedFactCards !== undefined &&
+    totalFactCards !== undefined &&
+    unlockedFactCards === totalFactCards
+      ? t('facts.collectionComplete', {
+          current: unlockedFactCards,
+          total: totalFactCards,
+        })
+      : t('facts.collectionCount', {
+          current: unlockedFactCards,
+          total: totalFactCards,
+        });
   return (
     <section
       className="w-full rounded-2xl border border-hairline bg-surface-translucent p-4 shadow-lg"
@@ -32,9 +56,24 @@ export default function GameProgress({progress}: {progress: Progress}) {
           style={{width: `${progress.affection}%`}}
         />
       </div>
-      <p className="mt-1.5 text-right text-xs font-bold text-ink-muted">
-        {progress.affection}/100
-      </p>
+      <div className="mt-1.5 flex items-center justify-between gap-3">
+        {onOpenFactCards &&
+          unlockedFactCards !== undefined &&
+          totalFactCards !== undefined && (
+            <button
+              type="button"
+              onClick={onOpenFactCards}
+              className="flex min-h-11 items-center gap-2 rounded-xl px-2 text-left text-xs font-black text-accent-ink transition hover:bg-surface-hover"
+              aria-haspopup="dialog"
+            >
+              <LibraryBig className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {collectionLabel}
+            </button>
+          )}
+        <p className="shrink-0 text-xs font-bold text-ink-muted">
+          {progress.affection}/100
+        </p>
+      </div>
     </section>
   );
 }

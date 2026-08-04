@@ -29,7 +29,10 @@ import type {
   BroadcastClick,
   StreamData,
 } from '../shared/types';
-import type {PetImpressionSource} from '../shared/product-analytics';
+import {
+  campaignSourceFromSearch,
+  type PetImpressionSource,
+} from '../shared/product-analytics';
 import AffectionCounter from './components/AffectionCounter';
 import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
@@ -42,6 +45,7 @@ import PetShareButton from './components/PetShareButton';
 import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
 import useGameProgress from './hooks/useGameProgress';
+import useFactCards from './hooks/useFactCards';
 import usePetSound from './hooks/usePetSound';
 import usePetTrick from './hooks/usePetTrick';
 import useStoredSound from './hooks/useStoredSound';
@@ -51,6 +55,10 @@ import {
   isRecord,
 } from './lib/pet-guards';
 import {fireLevelUpConfetti} from './lib/confetti';
+import {
+  FACT_CARD_CATALOG,
+  type FactCardId,
+} from './lib/fact-card-catalog';
 import {recordProductMetric} from './lib/product-metrics';
 import {TRICK_TEXT_KEY} from './lib/pet-tricks';
 import {
@@ -80,6 +88,10 @@ const FEEDBACK_SWEEP_RETRY_MS = 16;
 // list cannot outgrow what a screen could show even if a sweep is delayed.
 const MAX_FLOATING_TEXTS = 30;
 const WorldMap = lazy(() => import('./components/Map'));
+const FactCardPreview = lazy(() => import('./components/FactCardPreview'));
+const FactCardCollectionDialog = lazy(
+  () => import('./components/FactCardCollectionDialog'),
+);
 
 function storedOwnerToken(): string | null {
   try {
@@ -256,6 +268,12 @@ export default function App() {
   >([]);
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
+  const {
+    collection: factCardCollection,
+    previewId: factCardPreviewId,
+    unlockForLevel: unlockFactCardForLevel,
+    dismissPreview: dismissFactCardPreview,
+  } = useFactCards(progress.level);
   const {trick, rollTrick} = usePetTrick();
   const {t, formatNumber, formatDate, locale} = useI18n();
   const [config, setConfig] = useState<CommunityConfig | null>(null);
@@ -280,6 +298,9 @@ export default function App() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletingPet, setDeletingPet] = useState(false);
   const [levelAnnouncement, setLevelAnnouncement] = useState('');
+  const [factCollectionOpen, setFactCollectionOpen] = useState(false);
+  const [initialFactCardId, setInitialFactCardId] =
+    useState<FactCardId | null>(null);
   const [publicPetSource, setPublicPetSource] =
     useState<PetImpressionSource>('initial');
   const [publicPetImpressionKey, setPublicPetImpressionKey] = useState('');
@@ -289,6 +310,8 @@ export default function App() {
   const emptyStateRecordedRef = useRef(false);
   const mapSectionRef = useRef<HTMLElement | null>(null);
   const mapViewedRef = useRef(false);
+  const factCollectionRecordedRef = useRef(false);
+  const factSourceRecordedRef = useRef(false);
   const triggerSound = usePetSound(soundEnabled);
 
   // Lazily: a `useRef` argument is evaluated on every render, and this one is
@@ -351,6 +374,10 @@ export default function App() {
 
   useEffect(() => {
     recordProductMetric({event: 'app_loaded'});
+    const campaignSource = campaignSourceFromSearch(window.location.search);
+    if (campaignSource) {
+      recordProductMetric({event: 'campaign_landing', source: campaignSource});
+    }
   }, []);
 
   useEffect(() => {
@@ -777,6 +804,21 @@ export default function App() {
     recordVisiblePetImpression();
   };
 
+  const openFactCollection = (cardId: FactCardId | null = null) => {
+    setInitialFactCardId(cardId);
+    setFactCollectionOpen(true);
+    if (!factCollectionRecordedRef.current) {
+      factCollectionRecordedRef.current = true;
+      recordProductMetric({event: 'fact_collection_opened'});
+    }
+  };
+
+  const recordFactSourceOpened = () => {
+    if (factSourceRecordedRef.current) return;
+    factSourceRecordedRef.current = true;
+    recordProductMetric({event: 'fact_source_opened'});
+  };
+
   const handlePet = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const advancement = advance();
     const petTrick = rollTrick();
@@ -787,9 +829,31 @@ export default function App() {
     }
     if (advancement.leveledUp) {
       recordProductMetric({event: 'level_completed'});
-      setLevelAnnouncement(
-        t('game.levelUp', {level: advancement.progress.level}),
+      const unlockedCardId = unlockFactCardForLevel(
+        advancement.progress.level,
       );
+      if (unlockedCardId) {
+        recordProductMetric({event: 'fact_card_unlocked'});
+        setLevelAnnouncement('');
+        void import('./lib/fact-cards')
+          .then(({factCardById}) => {
+            setLevelAnnouncement(
+              t('facts.levelAnnouncement', {
+                level: advancement.progress.level,
+                title: factCardById(unlockedCardId).copy[locale].title,
+              }),
+            );
+          })
+          .catch(() => {
+            setLevelAnnouncement(
+              t('game.levelUp', {level: advancement.progress.level}),
+            );
+          });
+      } else {
+        setLevelAnnouncement(
+          t('game.levelUp', {level: advancement.progress.level}),
+        );
+      }
       fireLevelUpConfetti();
     }
     const eventId = crypto.randomUUID();
@@ -1036,7 +1100,22 @@ export default function App() {
             <div className="absolute inset-0 z-0 rounded-full bg-glow opacity-80 blur-[100px] transition-opacity duration-500 group-hover:opacity-100" />
           </div>
 
-          <GameProgress progress={progress} />
+          <GameProgress
+            progress={progress}
+            unlockedFactCards={factCardCollection.unlockedIds.length}
+            totalFactCards={FACT_CARD_CATALOG.length}
+            onOpenFactCards={() => openFactCollection()}
+          />
+
+          {factCardPreviewId && (
+            <Suspense fallback={null}>
+              <FactCardPreview
+                cardId={factCardPreviewId}
+                onView={() => openFactCollection(factCardPreviewId)}
+                onDismiss={dismissFactCardPreview}
+              />
+            </Suspense>
+          )}
 
           {visiblePet && (
             <div className="w-full rounded-2xl border border-hairline bg-surface-translucent p-5 text-center">
@@ -1202,6 +1281,17 @@ export default function App() {
         detail={moderationNotice.detail}
         onClose={() => setModerationNoticeOpen(false)}
       />
+      {factCollectionOpen && (
+        <Suspense fallback={null}>
+          <FactCardCollectionDialog
+            open
+            unlockedIds={factCardCollection.unlockedIds}
+            initialCardId={initialFactCardId}
+            onClose={() => setFactCollectionOpen(false)}
+            onSourceOpen={recordFactSourceOpened}
+          />
+        </Suspense>
+      )}
       <ConfirmDialog
         open={deleteConfirmOpen}
         title={t('game.deleteConfirmTitle')}

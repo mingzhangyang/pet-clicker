@@ -48,6 +48,24 @@ interface CountedPetClick {
   location: PublicPetLocation | null;
 }
 
+/**
+ * The close code to echo back at a peer that sent `code`.
+ *
+ * Most of the range is reserved: 1005 (no status was sent) and 1006 (the
+ * connection dropped without a close frame) are synthesised locally and never
+ * travel on the wire, and 1004/1015 plus 1016-2999 are unassigned. Passing any
+ * of them to `close()` throws, which would abort this handler and leak the
+ * disconnect. A phone leaving a tunnel produces 1006 routinely, so this is the
+ * common path, not the exotic one.
+ */
+function echoableCloseCode(code: number): number {
+  const sendable =
+    (code >= 1000 && code <= 1003) ||
+    (code >= 1007 && code <= 1014) ||
+    (code >= 3000 && code <= 4999);
+  return sendable ? code : 1000;
+}
+
 export class PetClicker extends DurableObject<Env> {
   /**
    * Clicks waiting to go out as one frame, and the timer that will send them.
@@ -428,11 +446,14 @@ export class PetClicker extends DurableObject<Env> {
     reason: string,
     _wasClean: boolean,
   ): void {
-    // 1005 means the peer sent no status, which is not a code we may echo back.
-    ws.close(code === 1005 ? 1000 : code, reason);
-    // After the close, so the socket that just left is no longer OPEN and the
-    // reading is the population that remains.
-    this.sampleConnections('disconnect');
+    try {
+      ws.close(echoableCloseCode(code), reason);
+    } finally {
+      // After the close, so the socket that just left is no longer OPEN and the
+      // reading is the population that remains. In a `finally` because a socket
+      // we could not close still left, and the gauge must not miss it.
+      this.sampleConnections('disconnect');
+    }
   }
 
   webSocketError(_ws: WebSocket, error: unknown): void {

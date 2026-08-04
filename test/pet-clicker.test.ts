@@ -84,6 +84,30 @@ describe('PetClicker Durable Object', () => {
     socket.close(1000, 'Test complete');
   });
 
+  it('drops a socket that died without a close frame', async () => {
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+    const response = await stub.fetch(
+      new Request('https://pet-clicker.test/api/stream', {
+        headers: {Upgrade: 'websocket'},
+      }),
+    );
+    response.webSocket?.accept();
+
+    await runInDurableObject(stub, (instance: PetClicker, state) => {
+      const [server] = state.getWebSockets();
+      expect(server).toBeDefined();
+
+      // 1006 is synthesised locally when the connection drops -- a phone leaving
+      // a tunnel. Echoing it back would throw and leave the socket in the
+      // broadcast set forever.
+      expect(() => {
+        instance.webSocketClose(server, 1006, '', false);
+      }).not.toThrow();
+
+      expect(server.readyState).not.toBe(WebSocket.OPEN);
+    });
+  });
+
   it('keeps the counter exact when a frame is lost to eviction', async () => {
     const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
     await stub.recordClick(clickPayload());

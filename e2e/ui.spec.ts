@@ -140,7 +140,7 @@ test('a level unlocks a persistent, sourced fact card without blocking petting',
   const petButton = page.getByRole('button', {name: 'Pet the cat'});
   await petButton.click({force: true});
   await expect(
-    page.getByText('New fact card unlocked', {exact: true}),
+    page.getByText('New field note', {exact: true}),
   ).toBeVisible();
   await expect(page.getByRole('heading', {name: 'Slow-Blink Hello'})).toBeVisible();
   await expect(page.getByRole('button', {name: '1/12 fact cards'})).toBeVisible();
@@ -149,10 +149,11 @@ test('a level unlocks a persistent, sourced fact card without blocking petting',
   await petButton.click({force: true});
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5');
 
-  await page.getByRole('button', {name: 'View card'}).click();
+  await page.getByRole('button', {name: 'Open field note'}).click();
   const dialog = page.getByRole('dialog', {name: 'Your fact cards'});
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', {name: 'Slow-Blink Hello'})).toBeVisible();
+  await expect(dialog.getByText('Research source', {exact: true})).toBeVisible();
   const source = dialog.getByRole('link', {name: 'Read the study'});
   await expect(source).toHaveAttribute('target', '_blank');
   await expect(source).toHaveAttribute('rel', 'noopener noreferrer');
@@ -160,7 +161,7 @@ test('a level unlocks a persistent, sourced fact card without blocking petting',
 
   await dialog.getByRole('button', {name: 'Close fact cards'}).click();
   await page.reload();
-  await expect(page.getByText('New fact card unlocked')).toHaveCount(0);
+  await expect(page.getByText('New field note')).toHaveCount(0);
   await expect(page.getByRole('button', {name: '1/12 fact cards'})).toBeVisible();
 });
 
@@ -182,7 +183,7 @@ test('existing levels backfill once and the collection follows the language', as
   await expect(page.getByRole('heading', {name: 'Who Said That?'})).toBeVisible();
   await expect(page.getByRole('button', {name: '4/12 fact cards'})).toBeVisible();
   await page.reload();
-  await expect(page.getByText('New fact card unlocked')).toHaveCount(0);
+  await expect(page.getByText('New field note')).toHaveCount(0);
 
   await page.getByRole('button', {name: 'Settings'}).click();
   await page.getByRole('button', {name: /Language:/}).click();
@@ -190,7 +191,7 @@ test('existing levels backfill once and the collection follows the language', as
   const dialog = page.getByRole('dialog', {name: '我的知识卡'});
   await expect(dialog.getByRole('button', {name: '慢眨眼问候'})).toBeVisible();
   await expect(
-    dialog.getByRole('img', {name: '未解锁卡片 5'}),
+    dialog.getByRole('img', {name: '待发现卡片 5'}),
   ).toBeVisible();
 });
 

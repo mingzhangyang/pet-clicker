@@ -1,5 +1,7 @@
 import {
   ArrowLeft,
+  Check,
+  ChevronRight,
   ExternalLink,
   LibraryBig,
   LockKeyhole,
@@ -13,6 +15,13 @@ import {
 } from '../lib/fact-cards';
 import {useI18n, type TranslationKey} from '../lib/i18n';
 import AppDialog from './AppDialog';
+import {
+  FACT_CATEGORY_CLASS,
+  FactCardEmblem,
+  FactCategoryMark,
+  factCardPosition,
+  type FactCardCategory,
+} from './FactCardVisual';
 
 interface FactCardCollectionDialogProps {
   open: boolean;
@@ -22,15 +31,7 @@ interface FactCardCollectionDialogProps {
   onSourceOpen: () => void;
 }
 
-const CATEGORY_STYLE = {
-  cat: 'border-accent-line bg-surface-sunken text-accent-ink',
-  dog: 'border-info-line bg-info-surface text-info-ink',
-  other: 'border-success-line bg-success-surface text-success-ink',
-} as const;
-
-function categoryKey(
-  category: 'cat' | 'dog' | 'other',
-): TranslationKey {
+function categoryKey(category: FactCardCategory): TranslationKey {
   switch (category) {
     case 'cat':
       return 'facts.category.cat';
@@ -50,6 +51,7 @@ export default function FactCardCollectionDialog({
 }: FactCardCollectionDialogProps) {
   const {locale, t} = useI18n();
   const unlocked = new Set(unlockedIds);
+  const complete = unlockedIds.length === FACT_CARDS.length;
   const [selectedId, setSelectedId] = useState<FactCardId | null>(() =>
     initialCardId && unlocked.has(initialCardId) ? initialCardId : null,
   );
@@ -80,6 +82,8 @@ export default function FactCardCollectionDialog({
     });
   };
 
+  const selectedPosition = selected ? factCardPosition(selected.id) : null;
+
   return (
     <AppDialog
       open={open}
@@ -87,24 +91,29 @@ export default function FactCardCollectionDialog({
       title={t('facts.dialogTitle')}
       className="max-w-2xl"
     >
-      <section className="dialog-panel">
+      <section className="dialog-panel fact-collection-dialog">
         <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <LibraryBig className="h-6 w-6 text-accent-icon" aria-hidden="true" />
-            <h2 className="mt-3 text-2xl font-black text-ink">
-              {t('facts.dialogTitle')}
-            </h2>
-            <p className="mt-1 text-sm font-bold text-ink-muted">
-              {unlockedIds.length === FACT_CARDS.length
-                ? t('facts.collectionComplete', {
-                    current: unlockedIds.length,
-                    total: FACT_CARDS.length,
-                  })
-                : t('facts.collectionCount', {
-                    current: unlockedIds.length,
-                    total: FACT_CARDS.length,
-                  })}
-            </p>
+          <div className="flex min-w-0 items-start gap-3.5">
+            <span className="fact-collection-heading-icon" aria-hidden="true">
+              <LibraryBig className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="fact-overline">{t('facts.fieldNote')}</p>
+              <h2 className="mt-1 text-2xl font-black text-ink">
+                {t('facts.dialogTitle')}
+              </h2>
+              <p className="mt-1 text-sm font-bold text-ink-muted">
+                {complete
+                  ? t('facts.collectionComplete', {
+                      current: unlockedIds.length,
+                      total: FACT_CARDS.length,
+                    })
+                  : t('facts.collectionCount', {
+                      current: unlockedIds.length,
+                      total: FACT_CARDS.length,
+                    })}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -116,7 +125,26 @@ export default function FactCardCollectionDialog({
           </button>
         </div>
 
-        {selected ? (
+        <div className="mt-5 flex items-center gap-3">
+          <div className="fact-collection-progress flex-1" aria-hidden="true">
+            {FACT_CARDS.map((card) => (
+              <span
+                key={card.id}
+                className={`${FACT_CATEGORY_CLASS[card.category]} ${
+                  unlocked.has(card.id) ? 'is-found' : ''
+                }`}
+              />
+            ))}
+          </div>
+          {complete && (
+            <span className="fact-complete-stamp">
+              <Check className="h-3 w-3" aria-hidden="true" />
+              {t('facts.completeStamp')}
+            </span>
+          )}
+        </div>
+
+        {selected && selectedPosition ? (
           <article className="mt-6">
             <button
               type="button"
@@ -127,21 +155,34 @@ export default function FactCardCollectionDialog({
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {t('facts.back')}
             </button>
-            <div
-              className={`mt-5 rounded-3xl border p-5 sm:p-6 ${CATEGORY_STYLE[selected.category]}`}
+
+            <section
+              className={`fact-paper fact-detail-card mt-5 ${FACT_CATEGORY_CLASS[selected.category]}`}
             >
-              <div className="flex items-start gap-4">
+              <FactCategoryMark
+                category={selected.category}
+                className="fact-detail-mark"
+              />
+              <div className="relative flex items-center justify-between gap-3 border-b border-[var(--fact-rule)] pb-3">
+                <p className="fact-overline text-[var(--fact-category-ink)]">
+                  {t(categoryKey(selected.category))}
+                </p>
                 <span
-                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-surface text-4xl shadow-sm"
-                  aria-hidden="true"
+                  className="fact-card-number"
+                  aria-label={t('facts.cardPosition', selectedPosition)}
                 >
-                  {selected.icon}
+                  {selectedPosition.label}
                 </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-black uppercase tracking-[0.14em]">
-                    {t(categoryKey(selected.category))}
-                  </p>
-                  <h3 className="mt-1 break-words text-2xl font-black text-ink">
+              </div>
+
+              <div className="relative mt-5 flex items-start gap-4">
+                <FactCardEmblem icon={selected.icon} size="large" />
+                <div className="min-w-0 flex-1">
+                  <span className="fact-discovered-badge">
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                    {t('facts.discovered')}
+                  </span>
+                  <h3 className="mt-2 break-words text-2xl font-black text-ink">
                     {selected.copy[locale].title}
                   </h3>
                   <p className="mt-1 text-xs font-bold text-ink-muted">
@@ -149,36 +190,39 @@ export default function FactCardCollectionDialog({
                   </p>
                 </div>
               </div>
-              <p className="mt-5 text-base font-bold leading-7 text-ink-body">
-                {selected.copy[locale].teaser}
-              </p>
-              <p className="mt-3 text-sm leading-7 text-ink-muted">
-                {selected.copy[locale].body}
-              </p>
-            </div>
-            <div className="mt-5 rounded-2xl border border-hairline bg-surface-sunken p-4">
-              <p className="text-xs font-black uppercase tracking-[0.14em] text-ink-subtle">
-                {t('facts.source')}
-              </p>
-              <p className="mt-2 break-words text-sm leading-6 text-ink-muted">
-                {selected.sourceTitle}
-              </p>
-              <a
-                href={selected.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onSourceOpen}
-                className="button-secondary mt-4 border-info-line bg-info-surface text-info-ink"
-              >
-                {t('facts.readSource')}
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              </a>
-            </div>
+
+              <div className="relative mt-5 border-t border-[var(--fact-rule)] pt-5">
+                <p className="text-base font-bold leading-7 text-ink-body">
+                  {selected.copy[locale].teaser}
+                </p>
+                <p className="mt-3 text-sm leading-7 text-ink-muted">
+                  {selected.copy[locale].body}
+                </p>
+              </div>
+
+              <footer className="fact-source-note relative mt-5">
+                <p className="fact-overline">{t('facts.source')}</p>
+                <p className="mt-2 break-words text-sm leading-6 text-ink-muted">
+                  {selected.sourceTitle}
+                </p>
+                <a
+                  href={selected.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={onSourceOpen}
+                  className="button-secondary mt-4 border-info-line bg-info-surface text-info-ink"
+                >
+                  {t('facts.readSource')}
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </footer>
+            </section>
           </article>
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {FACT_CARDS.map((card, index) =>
-              unlocked.has(card.id) ? (
+            {FACT_CARDS.map((card, index) => {
+              const position = factCardPosition(card.id);
+              return unlocked.has(card.id) ? (
                 <button
                   key={card.id}
                   type="button"
@@ -187,32 +231,55 @@ export default function FactCardCollectionDialog({
                     else cardButtonsRef.current.delete(card.id);
                   }}
                   onClick={() => showCard(card.id)}
-                  className={`min-h-32 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${CATEGORY_STYLE[card.category]}`}
+                  className={`fact-paper fact-collection-card group ${FACT_CATEGORY_CLASS[card.category]}`}
                 >
-                  <span className="text-3xl" aria-hidden="true">
-                    {card.icon}
+                  <FactCategoryMark
+                    category={card.category}
+                    className="fact-list-mark"
+                  />
+                  <span className="fact-card-rail" aria-hidden="true">
+                    {String(position.current).padStart(2, '0')}
                   </span>
-                  <span className="mt-3 block text-xs font-black uppercase tracking-[0.12em]">
-                    {t(categoryKey(card.category))}
+                  <FactCardEmblem icon={card.icon} size="small" />
+                  <span className="relative min-w-0 flex-1">
+                    <span className="fact-overline flex items-center gap-1.5 text-[var(--fact-category-ink)]">
+                      {t(categoryKey(card.category))}
+                      <span aria-hidden="true">·</span>
+                      {t('facts.discovered')}
+                    </span>
+                    <span className="mt-1 block break-words text-lg font-black text-ink">
+                      {card.copy[locale].title}
+                    </span>
+                    <span className="mt-1 block text-xs font-bold text-ink-muted">
+                      {t('facts.unlockedAt', {level: card.unlockLevel})}
+                    </span>
                   </span>
-                  <span className="mt-1 block text-lg font-black text-ink">
-                    {card.copy[locale].title}
-                  </span>
+                  <ChevronRight
+                    className="relative h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
                 </button>
               ) : (
                 <div
                   key={card.id}
                   role="img"
                   aria-label={t('facts.lockedCard', {number: index + 1})}
-                  className="flex min-h-32 items-center gap-4 rounded-2xl border border-hairline bg-surface-sunken p-4 text-ink-subtle"
+                  className="fact-collection-card fact-card-locked"
                 >
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface">
-                    <LockKeyhole className="h-5 w-5" aria-hidden="true" />
+                  <span className="fact-card-rail" aria-hidden="true">
+                    {String(index + 1).padStart(2, '0')}
                   </span>
-                  <span className="font-black tabular-nums">#{index + 1}</span>
+                  <span className="fact-locked-emblem" aria-hidden="true">
+                    <LockKeyhole className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="fact-overline">{t('facts.undiscovered')}</span>
+                    <span className="fact-locked-rule mt-3 block" />
+                    <span className="fact-locked-rule mt-2 block w-2/3" />
+                  </span>
                 </div>
-              ),
-            )}
+              );
+            })}
           </div>
         )}
 

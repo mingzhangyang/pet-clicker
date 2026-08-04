@@ -63,11 +63,30 @@ export default function GameProgress({
             <button
               type="button"
               onClick={onOpenFactCards}
-              className="flex min-h-11 items-center gap-2 rounded-xl px-2 text-left text-xs font-black text-accent-ink transition hover:bg-surface-hover"
+              className="fact-collection-trigger group"
+              aria-label={collectionLabel}
               aria-haspopup="dialog"
             >
-              <LibraryBig className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {collectionLabel}
+              <span className="fact-collection-stack" aria-hidden="true">
+                <span />
+                <span />
+                <LibraryBig className="relative h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
+                  {t('facts.collection')}
+                </span>
+                <span className="mt-0.5 block font-black text-accent-ink">
+                  {unlockedFactCards}/{totalFactCards}
+                </span>
+              </span>
+              <span className="fact-collection-mini-progress" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${(unlockedFactCards / totalFactCards) * 100}%`,
+                  }}
+                />
+              </span>
             </button>
           )}
         <p className="shrink-0 text-xs font-bold text-ink-muted">

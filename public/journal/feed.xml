@@ -5,10 +5,17 @@
   <link href="https://petclicker.app/journal/feed.xml" rel="self" />
   <link href="https://petclicker.app/journal/" />
   <id>https://petclicker.app/journal/</id>
-  <updated>1970-01-01T00:00:00Z</updated>
+  <updated>2026-08-02T00:00:00Z</updated>
   <author>
     <name>Lingming</name>
     <uri>https://orangely.xyz/</uri>
   </author>
-
+  <entry>
+    <title>What happens to a pet photo on Pet Clicker</title>
+    <link href="https://petclicker.app/journal/what-happens-to-a-pet-photo/" />
+    <id>https://petclicker.app/journal/what-happens-to-a-pet-photo/</id>
+    <published>2026-08-02T00:00:00Z</published>
+    <updated>2026-08-02T00:00:00Z</updated>
+    <summary>From local cropping to human review and automatic expiry, here is how Pet Clicker handles a community pet photo without requiring an account.</summary>
+  </entry>
 </feed>

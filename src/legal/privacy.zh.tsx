@@ -74,7 +74,9 @@ export default function PrivacyPolicyZh() {
         </p>
         <p>
           Workers Analytics Engine 仅记录有限的聚合产品事件，包括页面加载、首次互动、升级、空状态投稿入口、
-          表单开始与结果、地图、宠物曝光、分享、审核和接受的点击。宠物相关事件可能包含随机公开宠物 ID，
+          表单开始与结果、地图、宠物曝光、分享、推广链接到达、审核和接受的点击。推广链接只记录
+          <code>utm_source</code> 参数中预设的社区标签，不保存完整 URL、任意参数值或 Referrer。
+          宠物相关事件可能包含随机公开宠物 ID，
           以检查曝光是否合理分配。
         </p>
         <p>

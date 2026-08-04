@@ -3,7 +3,11 @@ import {
   parseProductMetric,
   productDataPoint,
 } from '../worker/product-analytics';
-import {publishFailureOutcomeForStatus} from '../shared/product-analytics';
+import {
+  CAMPAIGN_SOURCES,
+  campaignSourceFromSearch,
+  publishFailureOutcomeForStatus,
+} from '../shared/product-analytics';
 
 describe('product analytics event schema', () => {
   it('maps aggregate and pet events without visitor or owner dimensions', () => {
@@ -70,6 +74,18 @@ describe('product analytics event schema', () => {
     expect(parseProductMetric({event: 'map_viewed'})).toEqual({
       event: 'map_viewed',
     });
+    expect(parseProductMetric({event: 'fact_card_unlocked'})).toEqual({
+      event: 'fact_card_unlocked',
+    });
+    expect(parseProductMetric({event: 'fact_collection_opened'})).toEqual({
+      event: 'fact_collection_opened',
+    });
+    expect(parseProductMetric({event: 'fact_source_opened'})).toEqual({
+      event: 'fact_source_opened',
+    });
+    expect(
+      parseProductMetric({event: 'campaign_landing', source: 'v2ex'}),
+    ).toEqual({event: 'campaign_landing', source: 'v2ex'});
     expect(
       parseProductMetric({
         event: 'pet_impression',
@@ -140,6 +156,22 @@ describe('product analytics event schema', () => {
     ).toBeNull();
     expect(
       parseProductMetric({
+        event: 'fact_card_unlocked',
+        cardId: 'cat-slow-blink',
+      }),
+    ).toBeNull();
+    expect(
+      parseProductMetric({event: 'campaign_landing', source: 'newsletter'}),
+    ).toBeNull();
+    expect(
+      parseProductMetric({
+        event: 'campaign_landing',
+        source: 'v2ex',
+        referrer: 'https://example.com/private-path',
+      }),
+    ).toBeNull();
+    expect(
+      parseProductMetric({
         event: 'publish_form_failed',
         outcome: 'timeout',
       }),
@@ -172,6 +204,18 @@ describe('product analytics event schema', () => {
         petId: crypto.randomUUID(),
       }),
     ).toBeNull();
+  });
+
+  it('recognizes only allowlisted campaign query values', () => {
+    expect(campaignSourceFromSearch('?utm_source=reddit_playmygame')).toBe(
+      'reddit_playmygame',
+    );
+    expect(
+      campaignSourceFromSearch('?utm_source=v2ex&utm_campaign=launch'),
+    ).toBe('v2ex');
+    expect(campaignSourceFromSearch('?utm_source=newsletter')).toBeNull();
+    expect(campaignSourceFromSearch('?utm_source=')).toBeNull();
+    expect(CAMPAIGN_SOURCES).toHaveLength(8);
   });
 
   it('records the client-side image failure bucket separately', () => {

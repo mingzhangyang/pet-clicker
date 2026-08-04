@@ -1,10 +1,12 @@
 import {
+  CAMPAIGN_SOURCES,
   CLIENT_PRODUCT_EVENTS,
   PET_IMPRESSION_SOURCES,
   PET_SHARE_OUTCOMES,
   PET_SHARE_SOURCES,
   PUBLISH_FORM_FAILURE_OUTCOMES,
   SIMPLE_CLIENT_PRODUCT_EVENTS,
+  type CampaignSource,
   type PetImpressionSource,
   type PetShareOutcome,
   type PetShareSource,
@@ -66,6 +68,20 @@ export function parseProductMetric(
     )
   ) {
     return null;
+  }
+
+  if (value.event === 'campaign_landing') {
+    if (
+      Object.keys(value).some((key) => key !== 'event' && key !== 'source') ||
+      typeof value.source !== 'string' ||
+      !CAMPAIGN_SOURCES.includes(value.source as CampaignSource)
+    ) {
+      return null;
+    }
+    return {
+      event: 'campaign_landing',
+      source: value.source as CampaignSource,
+    };
   }
 
   if (value.event === 'publish_form_failed') {
@@ -276,6 +292,9 @@ export async function handleProductMetric(
   }
 
   switch (metric.event) {
+    case 'campaign_landing':
+      recordProductEvent(env, metric.event, {source: metric.source});
+      break;
     case 'pet_impression':
     case 'pet_share_started':
       recordProductEvent(env, metric.event, {

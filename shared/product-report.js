@@ -2,12 +2,16 @@ export const PRODUCT_ANALYTICS_DATASET = 'pet_clicker_product_events';
 
 const EVENT_LABELS = {
   app_loaded: 'App loads',
+  campaign_landing: 'Campaign landings',
   map_viewed: 'Map views',
   meet_another_clicked: 'Meet another clicks',
   publish_dialog_opened: 'Publish dialog opens',
   owned_pet_viewed: 'Owned pet views',
   first_pet_interaction: 'First pet interactions',
   level_completed: 'Levels completed',
+  fact_card_unlocked: 'Fact cards unlocked',
+  fact_collection_opened: 'Fact collections opened',
+  fact_source_opened: 'Fact sources opened',
   empty_state_viewed: 'Empty-state views',
   empty_state_publish_clicked: 'Empty-state publish clicks',
   publish_form_started: 'Publish forms started',
@@ -23,6 +27,19 @@ const EVENT_LABELS = {
   pet_rejected: 'Rejected pets',
   pet_sent_to_review: 'Pets sent to human review',
   report_accepted: 'Accepted reports',
+};
+
+// Keep in sync with CAMPAIGN_SOURCES in shared/product-analytics.ts; a unit
+// test covers the duplicated ordering because this module must stay plain JS.
+export const CAMPAIGN_SOURCE_LABELS = {
+  reddit_playmygame: 'Reddit / r/playmygame',
+  reddit_webgames: 'Reddit / r/WebGames',
+  reddit_sideproject: 'Reddit / r/SideProject',
+  reddit_indiedev: 'Reddit / r/IndieDev',
+  v2ex: 'V2EX',
+  product_hunt: 'Product Hunt',
+  hacker_news: 'Hacker News',
+  indie_hackers: 'Indie Hackers',
 };
 
 // Keep in sync with PUBLISH_FORM_FAILURE_OUTCOMES in shared/product-analytics.ts;
@@ -229,6 +246,7 @@ export function buildProductReport({
   const current = mergeLegacyPublishEvents(totalsByEvent(currentTotalsRows));
   const previous = mergeLegacyPublishEvents(totalsByEvent(previousTotalsRows));
   const sources = totalsBySource(currentTotalsRows, 'pet_impression');
+  const campaigns = totalsBySource(currentTotalsRows, 'campaign_landing');
   const publishFailures = totalsByOutcome(
     currentTotalsRows,
     'publish_form_failed',
@@ -252,6 +270,18 @@ export function buildProductReport({
     levelsPerFirstInteraction: rate(
       current.level_completed ?? 0,
       current.first_pet_interaction ?? 0,
+    ),
+    factUnlockPerLevel: rate(
+      current.fact_card_unlocked ?? 0,
+      current.level_completed ?? 0,
+    ),
+    factCollectionPerLoad: rate(
+      current.fact_collection_opened ?? 0,
+      current.app_loaded ?? 0,
+    ),
+    factSourcePerCollection: rate(
+      current.fact_source_opened ?? 0,
+      current.fact_collection_opened ?? 0,
     ),
     emptyStatePublish: rate(
       current.empty_state_publish_clicked ?? 0,
@@ -306,6 +336,15 @@ export function buildProductReport({
     `Levels completed / first interactions: ${percent(
       rates.levelsPerFirstInteraction,
     )}`,
+    `Fact cards unlocked / levels completed: ${percent(
+      rates.factUnlockPerLevel,
+    )}`,
+    `Fact collections opened / app loads: ${percent(
+      rates.factCollectionPerLoad,
+    )}`,
+    `Fact sources opened / collections opened: ${percent(
+      rates.factSourcePerCollection,
+    )}`,
     `Empty-state publish clicks / empty-state views: ${percent(
       rates.emptyStatePublish,
     )}`,
@@ -352,6 +391,11 @@ export function buildProductReport({
     `Meet another: ${integer(sources.meet_another ?? 0)}`,
     `Map location: ${integer(sources.map_location ?? 0)}`,
     `Shared link: ${integer(sources.shared_link ?? 0)}`,
+    '',
+    'Campaign landing sources',
+    ...Object.entries(CAMPAIGN_SOURCE_LABELS).map(
+      ([source, label]) => `${label}: ${integer(campaigns[source] ?? 0)}`,
+    ),
     '',
     'Top pets by impressions',
     ...(pets.length
@@ -400,6 +444,15 @@ export function buildProductReport({
     )}</li>` +
     `<li>Levels completed / first interactions: ${escapeHtml(
       percent(rates.levelsPerFirstInteraction),
+    )}</li>` +
+    `<li>Fact cards unlocked / levels completed: ${escapeHtml(
+      percent(rates.factUnlockPerLevel),
+    )}</li>` +
+    `<li>Fact collections opened / app loads: ${escapeHtml(
+      percent(rates.factCollectionPerLoad),
+    )}</li>` +
+    `<li>Fact sources opened / collections opened: ${escapeHtml(
+      percent(rates.factSourcePerCollection),
     )}</li>` +
     `<li>Empty-state publish clicks / empty-state views: ${escapeHtml(
       percent(rates.emptyStatePublish),
@@ -474,6 +527,16 @@ export function buildProductReport({
     `<li>Shared link: ${escapeHtml(
       integer(sources.shared_link ?? 0),
     )}</li></ul>` +
+    '<h2>Campaign landing sources</h2><ul>' +
+    Object.entries(CAMPAIGN_SOURCE_LABELS)
+      .map(
+        ([source, label]) =>
+          `<li>${escapeHtml(label)}: ${escapeHtml(
+            integer(campaigns[source] ?? 0),
+          )}</li>`,
+      )
+      .join('') +
+    '</ul>' +
     '<h2>Top pets by impressions</h2><table><thead><tr><th>Pet ID</th><th>Impressions</th><th>Clicks</th></tr></thead>' +
     `<tbody>${petRows}</tbody></table>` +
     '<p><small>Counts use Analytics Engine sampling weights. Events are not deduplicated users or owners.</small></p>';
@@ -490,6 +553,7 @@ export function buildProductReport({
       current,
       previous,
       sources,
+      campaigns,
       publishFailures,
       rates,
       topPets: pets,

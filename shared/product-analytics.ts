@@ -6,6 +6,9 @@ export const SIMPLE_CLIENT_PRODUCT_EVENTS = [
   'owned_pet_viewed',
   'first_pet_interaction',
   'level_completed',
+  'fact_card_unlocked',
+  'fact_collection_opened',
+  'fact_source_opened',
   'empty_state_viewed',
   'empty_state_publish_clicked',
   'publish_form_started',
@@ -14,11 +17,30 @@ export const SIMPLE_CLIENT_PRODUCT_EVENTS = [
 
 export const CLIENT_PRODUCT_EVENTS = [
   ...SIMPLE_CLIENT_PRODUCT_EVENTS,
+  'campaign_landing',
   'pet_impression',
   'pet_page_viewed',
   'pet_share_started',
   'pet_share_completed',
   'publish_form_failed',
+] as const;
+
+/**
+ * Fixed campaign labels accepted from public launch links.
+ *
+ * Keeping this as an allowlist means an arbitrary query string or referrer can
+ * never become an analytics dimension. The labels identify a community, not a
+ * person, account, post, or browsing history.
+ */
+export const CAMPAIGN_SOURCES = [
+  'reddit_playmygame',
+  'reddit_webgames',
+  'reddit_sideproject',
+  'reddit_indiedev',
+  'v2ex',
+  'product_hunt',
+  'hacker_news',
+  'indie_hackers',
 ] as const;
 
 export const PET_IMPRESSION_SOURCES = [
@@ -40,6 +62,7 @@ export const PUBLISH_FORM_FAILURE_OUTCOMES = [
 ] as const;
 
 export type ClientProductEvent = (typeof CLIENT_PRODUCT_EVENTS)[number];
+export type CampaignSource = (typeof CAMPAIGN_SOURCES)[number];
 export type PetImpressionSource = (typeof PET_IMPRESSION_SOURCES)[number];
 export type PetShareSource = (typeof PET_SHARE_SOURCES)[number];
 export type PetShareOutcome = (typeof PET_SHARE_OUTCOMES)[number];
@@ -61,6 +84,10 @@ export function publishFailureOutcomeForStatus(
 export type ProductMetricSubmission =
   | {
       event: (typeof SIMPLE_CLIENT_PRODUCT_EVENTS)[number];
+    }
+  | {
+      event: 'campaign_landing';
+      source: CampaignSource;
     }
   | {
       event: 'pet_impression';
@@ -86,6 +113,13 @@ export type ProductMetricSubmission =
       event: 'publish_form_failed';
       outcome: PublishFormFailureOutcome;
     };
+
+export function campaignSourceFromSearch(search: string): CampaignSource | null {
+  const source = new URLSearchParams(search).get('utm_source');
+  return CAMPAIGN_SOURCES.includes(source as CampaignSource)
+    ? (source as CampaignSource)
+    : null;
+}
 
 export const STREAM_CONNECTION_SOURCES = [
   'connect',

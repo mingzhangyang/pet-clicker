@@ -169,7 +169,11 @@ function PrivacyPolicy() {
           level, viewing or using the empty-state publish prompt, starting or
           submitting the publishing form, loading a public pet image, opening
           a shared pet page, starting or completing use of the share control,
-          clicking a pet, and the result of a submission or safety review.
+          clicking a pet, arriving through one of our own campaign links, and
+          the result of a submission or safety review. Campaign links record
+          only a fixed community label from the <code>utm_source</code>
+          parameter; we do not store the full URL, arbitrary parameter values,
+          or referrer in product analytics.
           Form failures use only a broad category such as validation, security
           verification, rate limiting, network, or server. These events
           contain an event type, limited context, and a count. Pet-related

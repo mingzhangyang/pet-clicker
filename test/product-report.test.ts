@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  CAMPAIGN_SOURCE_LABELS,
   CONNECTION_SHARDING_THRESHOLD,
   PUBLISH_FAILURE_LABELS,
   buildConnectionQuery,
@@ -7,7 +8,10 @@ import {
   buildProductReport,
   buildTotalsQuery,
 } from '../shared/product-report.js';
-import {PUBLISH_FORM_FAILURE_OUTCOMES} from '../shared/product-analytics';
+import {
+  CAMPAIGN_SOURCES,
+  PUBLISH_FORM_FAILURE_OUTCOMES,
+} from '../shared/product-analytics';
 import {sendWeeklyProductReport} from '../worker/product-report';
 
 const REPORT_TIME = Date.UTC(2026, 6, 27, 13);
@@ -97,6 +101,12 @@ describe('product analytics reports', () => {
       end: new Date('2026-07-27T13:00:00.000Z'),
       currentTotalsRows: [
         {event: 'app_loaded', source: '', outcome: '', total: 100},
+        {
+          event: 'campaign_landing',
+          source: 'reddit_playmygame',
+          outcome: '',
+          total: 14,
+        },
         {event: 'map_viewed', source: '', outcome: '', total: 40},
         {
           event: 'pet_impression',
@@ -115,6 +125,9 @@ describe('product analytics reports', () => {
         {event: 'publish_dialog_opened', source: '', outcome: '', total: 2},
         {event: 'first_pet_interaction', source: '', outcome: '', total: 60},
         {event: 'level_completed', source: '', outcome: '', total: 12},
+        {event: 'fact_card_unlocked', source: '', outcome: '', total: 10},
+        {event: 'fact_collection_opened', source: '', outcome: '', total: 4},
+        {event: 'fact_source_opened', source: '', outcome: '', total: 1},
         {event: 'empty_state_viewed', source: '', outcome: '', total: 20},
         {
           event: 'empty_state_publish_clicked',
@@ -161,9 +174,13 @@ describe('product analytics reports', () => {
     });
 
     expect(report.data.rates.mapReach).toBe(0.4);
+    expect(report.data.campaigns.reddit_playmygame).toBe(14);
     expect(report.data.rates.clickThrough).toBe(0.25);
     expect(report.data.rates.firstInteraction).toBe(0.6);
     expect(report.data.rates.levelsPerFirstInteraction).toBe(0.2);
+    expect(report.data.rates.factUnlockPerLevel).toBe(10 / 12);
+    expect(report.data.rates.factCollectionPerLoad).toBe(0.04);
+    expect(report.data.rates.factSourcePerCollection).toBe(0.25);
     expect(report.data.rates.emptyStatePublish).toBe(0.25);
     expect(report.data.rates.formStart).toBe(9 / 12);
     expect(report.data.rates.formSubmit).toBe(6 / 9);
@@ -179,15 +196,26 @@ describe('product analytics reports', () => {
     expect(report.text).toContain('App loads: 100 · +25.0%');
     expect(report.text).toContain('Publish dialog opens: 12');
     expect(report.text).toContain('Completed pet shares / share starts: 50.0%');
+    expect(report.text).toContain(
+      'Fact cards unlocked / levels completed: 83.3%',
+    );
+    expect(report.html).toContain(
+      '<li>Fact sources opened / collections opened: 25.0%</li>',
+    );
     expect(report.text).toContain('Validation: 3');
     expect(report.text).toContain('Image processing: 2');
     expect(report.html).toContain('<li>Image processing: 2</li>');
+    expect(report.text).toContain('Reddit / r/playmygame: 14');
   });
 
   it('renders every documented publish failure outcome', () => {
     expect(Object.keys(PUBLISH_FAILURE_LABELS)).toEqual([
       ...PUBLISH_FORM_FAILURE_OUTCOMES,
     ]);
+  });
+
+  it('renders every allowlisted campaign source', () => {
+    expect(Object.keys(CAMPAIGN_SOURCE_LABELS)).toEqual([...CAMPAIGN_SOURCES]);
   });
 
   it('queries both periods and sends a report even when all rows are empty', async () => {

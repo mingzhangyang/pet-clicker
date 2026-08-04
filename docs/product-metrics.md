@@ -34,7 +34,11 @@ Dataset：`pet_clicker_product_events`
 `pet_page_viewed`、`pet_share_started`、`pet_share_completed`、
 `first_pet_interaction`、`level_completed`、`empty_state_viewed`、
 `empty_state_publish_clicked`、`publish_form_started`、
-`publish_form_submit_attempted`、`publish_form_failed`。
+`publish_form_submit_attempted`、`publish_form_failed`、`campaign_landing`、
+`fact_card_unlocked`、`fact_collection_opened`、`fact_source_opened`。
+
+`campaign_landing` 仅在首页 URL 带有受支持的 `utm_source` 时记录。来源是代码中的固定白名单，
+不保存任意参数值、完整 URL 或 Referrer；周报按渠道汇总，用于比较零预算推广效果。
 
 `share_dialog_opened` 是 `publish_dialog_opened` 上线前使用的旧名称。周报会把两者合并，
 但新客户端不得继续发送旧事件。
@@ -51,6 +55,9 @@ Dataset：`pet_clicker_product_events`
 复制链接不会记录为完成，指标不得解释为收件人实际打开了链接。
 
 `first_pet_interaction` 每次页面加载最多记录一次；`level_completed` 每完成一级记录一次。
+`fact_card_unlocked` 只记录本次升级实际获得的新卡，不记录上线时按已有等级补发的卡；
+`fact_collection_opened` 和 `fact_source_opened` 每次页面加载最多各记录一次，且不包含卡片 ID、
+等级或访客标识。
 空状态展示与其中的发布按钮分别记录 `empty_state_viewed` 和
 `empty_state_publish_clicked`。`publish_form_started` 在每次打开表单后的第一次编辑时记录，
 `publish_form_submit_attempted` 每次提交记录。`publish_form_failed` 的结果严格限制为
@@ -84,7 +91,7 @@ SUM(_sample_interval * double1)
 - Cron：`0 13 * * MON`，即每周一 13:00 UTC。
 - 收件人与发件人：`report@petclicker.app`。
 - 范围：过去 7 天，与此前 7 天比较。
-- 内容：活动量、首次互动和升级、空状态投稿、发布表单开始/提交/失败漏斗、地图到达、
+- 内容：活动量、推广渠道到达、首次互动、升级与知识卡参与度、空状态投稿、发布表单开始/提交/失败漏斗、地图到达、
   宠物分享完成率、分享页访问、曝光来源、点击/曝光、审核结果、Top 10 宠物和曝光集中度。
 - 指标为空时仍发送零数据报告，便于确认调度正常。
 - 任一 SQL 查询失败时不发送残缺报告，只记录结构化错误。

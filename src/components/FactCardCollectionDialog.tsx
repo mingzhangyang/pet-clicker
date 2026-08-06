@@ -91,7 +91,7 @@ export default function FactCardCollectionDialog({
       title={t('facts.dialogTitle')}
       className="max-w-2xl"
     >
-      <section className="dialog-panel fact-collection-dialog">
+      <section className="dialog-panel">
         <div className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3.5">
             <span className="fact-collection-heading-icon" aria-hidden="true">
@@ -242,7 +242,7 @@ export default function FactCardCollectionDialog({
                   </span>
                   <FactCardEmblem icon={card.icon} size="small" />
                   <span className="relative min-w-0 flex-1">
-                    <span className="fact-overline flex items-center gap-1.5 text-[var(--fact-category-ink)]">
+                    <span className="fact-overline flex flex-wrap items-center gap-x-1.5 text-[var(--fact-category-ink)]">
                       {t(categoryKey(card.category))}
                       <span aria-hidden="true">·</span>
                       {t('facts.discovered')}

@@ -338,7 +338,7 @@ const zh: Record<keyof typeof en, string> = {
   'game.share': '分享这只宠物',
   'game.report': '举报',
   'game.delete': '删除',
-  'game.timesPetted': '已被摸 {count} 次',
+  'game.timesPetted': '已被抚摸 {count} 次',
   'game.near': '来自 {location} 附近',
   'game.noPets': '社区里还没有公开宠物。',
   'game.noPetsAtLocation': '这座城市附近暂时没有公开宠物。',

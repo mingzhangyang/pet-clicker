@@ -36,7 +36,7 @@ export default function GameProgress({
       <div className="flex items-end justify-between gap-4 text-sm font-semibold">
         <span className="flex items-center gap-2 text-ink-muted">
           <Sparkles className="h-4 w-4 text-accent-icon" aria-hidden="true" />
-          {t('game.affection')}
+          {t('game.yourAffection')}
         </span>
         <span className="font-black text-accent-ink">
           {t('game.level', {level: progress.level})}
@@ -49,7 +49,7 @@ export default function GameProgress({
         aria-valuemax={100}
         aria-valuenow={progress.affection}
         aria-valuetext={t('game.progress', {current: progress.affection})}
-        aria-label={t('game.affection')}
+        aria-label={t('game.yourAffection')}
       >
         <div
           className="h-full rounded-full bg-gradient-to-r from-pink-500 to-rose-400 transition-[width] duration-300 motion-reduce:transition-none"

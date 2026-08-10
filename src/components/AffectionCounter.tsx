@@ -21,9 +21,9 @@ const COMPACT_FROM = 10_000;
  * pressed against the round settings control next to it. Giving it an edge of
  * its own separates the two without padding the header out.
  *
- * The label is dropped below `sm` for width, not because it is optional -- a
- * bare number in a header means nothing on its own, so the accessible name
- * always spells it out.
+ * The full label is shortened below `sm`, but it remains visible. A bare
+ * number (or the loading dash) in a header means nothing to a first-time
+ * visitor, even when the accessible name is correct.
  */
 export default function AffectionCounter({count}: AffectionCounterProps) {
   const {t, formatNumber, formatCompactNumber} = useI18n();
@@ -40,9 +40,8 @@ export default function AffectionCounter({count}: AffectionCounterProps) {
       : 'animate-pulse text-ink-subtle');
   return (
     <div className="flex shrink-0 items-center gap-2 rounded-full border border-hairline bg-surface-muted px-3 py-1.5">
-      {/* Decoration, and the first thing to go when the row is tight: a phone
-          header has to seat the wordmark, the total and two round controls,
-          and the name of the thing beats an ornament next to it. */}
+      {/* The ornament is desktop-only; the short visible label stays on phones
+          so the dash and total still have an obvious meaning. */}
       <Globe2
         className="hidden h-4 w-4 shrink-0 text-info sm:block"
         aria-hidden="true"
@@ -55,6 +54,12 @@ export default function AffectionCounter({count}: AffectionCounterProps) {
         {`${t('game.globalAffection')}: ${
           ready ? formatNumber(count) : t('game.affectionLoading')
         }`}
+      </span>
+      <span
+        className="inline text-[0.65rem] font-bold uppercase tracking-wider text-ink-muted sm:hidden"
+        aria-hidden="true"
+      >
+        {t('game.globalAffectionShort')}
       </span>
       <span
         className="hidden text-[0.65rem] font-bold uppercase tracking-wider text-ink-muted sm:inline"

@@ -9,8 +9,10 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
+  ChevronDown,
   Flag,
   ImagePlus,
+  Map as MapIcon,
   MapPin,
   PawPrint,
   RefreshCw,
@@ -107,6 +109,13 @@ function forgetOwnerToken(): void {
   } catch {
     // The in-memory owner state can still be cleared.
   }
+}
+
+function mapStartsOpen(): boolean {
+  return (
+    typeof window === 'undefined' ||
+    !window.matchMedia('(max-width: 767px)').matches
+  );
 }
 
 // Validated per type rather than up front: only the counter events carry
@@ -309,6 +318,7 @@ export default function App() {
   const firstInteractionRecordedRef = useRef(false);
   const emptyStateRecordedRef = useRef(false);
   const mapSectionRef = useRef<HTMLElement | null>(null);
+  const [mapOpen, setMapOpen] = useState(() => mapStartsOpen());
   const mapViewedRef = useRef(false);
   const factCollectionRecordedRef = useRef(false);
   const factSourceRecordedRef = useRef(false);
@@ -391,6 +401,7 @@ export default function App() {
   }, [locale, t]);
 
   useEffect(() => {
+    if (!mapOpen) return;
     const section = mapSectionRef.current;
     if (!section || typeof IntersectionObserver === 'undefined') return;
 
@@ -421,7 +432,7 @@ export default function App() {
       }
       observer.disconnect();
     };
-  }, []);
+  }, [mapOpen]);
 
   // Stable so the memoized world map is not re-rendered by a fresh closure on
   // every click.
@@ -1099,6 +1110,9 @@ export default function App() {
             </button>
             <div className="absolute inset-0 z-0 rounded-full bg-glow opacity-80 blur-[100px] transition-opacity duration-500 group-hover:opacity-100" />
           </div>
+          <p className="-mt-2 text-sm font-bold text-accent-ink">
+            {t('game.tapHint')}
+          </p>
 
           <GameProgress
             progress={progress}
@@ -1152,21 +1166,23 @@ export default function App() {
               <>
                 {publicPet && (
                   <button
-                  type="button"
-                  disabled={loadingPet}
-                  onClick={() => {
-                    recordProductMetric({event: 'meet_another_clicked'});
-                    void loadRandomPet(
-                      publicPet?.id,
-                      undefined,
-                      'meet_another',
-                    );
-                  }}
-                    className="button-secondary border-info-line bg-info-fill text-on-bright hover:bg-info-fill-hover"
-                >
-                  <RefreshCw className={`h-4 w-4 ${loadingPet ? 'animate-spin' : ''}`} />
+                    type="button"
+                    disabled={loadingPet}
+                    onClick={() => {
+                      recordProductMetric({event: 'meet_another_clicked'});
+                      void loadRandomPet(
+                        publicPet.id,
+                        undefined,
+                        'meet_another',
+                      );
+                    }}
+                    className="button-primary"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${loadingPet ? 'animate-spin' : ''}`}
+                    />
                     {t('game.meetAnother')}
-                </button>
+                  </button>
                 )}
                 <button
                   type="button"
@@ -1177,13 +1193,20 @@ export default function App() {
                     recordProductMetric({event: 'publish_dialog_opened'});
                     setUploadOpen(true);
                   }}
-                  className="button-primary"
+                  className={
+                    publicPet
+                      ? 'button-secondary border-info-line bg-info-surface text-info-ink hover:bg-info-surface'
+                      : 'button-primary'
+                  }
                 >
                   <ImagePlus className="h-4 w-4" />
                   {ownerToken ? t('game.replace') : t('game.publish')}
                 </button>
               </>
             )}
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-2">
             {ownedPet && (
               <button
                 type="button"
@@ -1216,42 +1239,77 @@ export default function App() {
             )}
           </div>
 
+          <p
+            className={`w-full max-w-lg text-center text-sm font-semibold ${
+              communityMessage
+                ? 'rounded-xl border border-info-line bg-info-surface px-4 py-3 text-info-ink'
+                : 'min-h-5 text-ink-body'
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            {communityMessage && communityMessageText(communityMessage, t)}
+          </p>
           <div className="flex max-w-lg items-start gap-2 text-left text-xs leading-5 text-ink-muted">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
             <span>
               {t('game.trust')} {t('game.ownerKey')}
             </span>
           </div>
-          <p
-            className="min-h-5 text-center text-sm font-semibold text-ink-body"
-            role="status"
-            aria-live="polite"
-          >
-            {communityMessage && communityMessageText(communityMessage, t)}
-          </p>
           <p className="sr-only" role="status" aria-live="polite">
             {levelAnnouncement}
           </p>
         </section>
       </main>
 
-      <section ref={mapSectionRef} className="mt-auto w-full p-6 pb-12">
-        <Suspense
-          fallback={
-            <div className="mx-auto aspect-[16/9] w-full max-w-4xl animate-pulse rounded-2xl border border-hairline bg-surface" />
-          }
+      <section className="mt-auto w-full p-6 pb-12">
+        <button
+          type="button"
+          onClick={() => setMapOpen((open) => !open)}
+          className="mx-auto flex min-h-12 w-full max-w-4xl items-center justify-between gap-4 rounded-2xl border border-hairline bg-surface-muted px-4 py-3 text-left text-sm font-bold text-ink-body shadow-sm transition hover:bg-surface-hover md:hidden"
+          aria-expanded={mapOpen}
+          aria-controls={mapOpen ? 'pet-map-panel' : undefined}
+          aria-label={mapOpen ? t('map.collapse') : t('map.explore')}
         >
-          <WorldMap
-            events={mapEvents}
-            locations={mapLocations}
-            loadingLocations={loadingMapLocations}
-            selectedLocationId={visiblePet?.location?.id}
-            onSelectLocation={selectMapLocation}
+          <span className="flex min-w-0 items-center gap-3">
+            <MapIcon className="h-5 w-5 shrink-0 text-info" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block truncate">{t('map.title')}</span>
+              {!mapOpen && (
+                <span className="mt-0.5 block text-xs font-medium text-ink-muted">
+                  {t('map.explore')}
+                </span>
+              )}
+            </span>
+          </span>
+          <ChevronDown
+            className={`h-5 w-5 shrink-0 transition-transform ${
+              mapOpen ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
           />
-        </Suspense>
-        <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-ink-subtle">
-          {t('map.footnote')}
-        </p>
+        </button>
+
+        {mapOpen && (
+          <div id="pet-map-panel" ref={mapSectionRef} className="mt-3 md:mt-0">
+            <Suspense
+              fallback={
+                <div className="mx-auto aspect-[16/9] w-full max-w-4xl animate-pulse rounded-2xl border border-hairline bg-surface" />
+              }
+            >
+              <WorldMap
+                events={mapEvents}
+                locations={mapLocations}
+                loadingLocations={loadingMapLocations}
+                selectedLocationId={visiblePet?.location?.id}
+                onSelectLocation={selectMapLocation}
+              />
+            </Suspense>
+            <p className="mx-auto mt-4 max-w-4xl text-center text-xs leading-5 text-ink-subtle">
+              {t('map.footnote')}
+            </p>
+          </div>
+        )}
       </section>
 
       {config?.communityEnabled && (

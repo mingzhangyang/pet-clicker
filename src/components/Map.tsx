@@ -201,7 +201,7 @@ function WorldMap({
   return (
     <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-hairline bg-surface-muted shadow-xl">
       <div className="relative">
-        <div className="absolute left-4 top-4 z-10 rounded-full border border-hairline bg-canvas-veil px-3 py-1.5 text-sm font-bold text-ink-body backdrop-blur">
+        <div className="absolute left-4 top-4 z-10 hidden rounded-full border border-hairline bg-canvas-veil px-3 py-1.5 text-sm font-bold text-ink-body backdrop-blur md:block">
           {t('map.title')}
         </div>
         <p className="sr-only">

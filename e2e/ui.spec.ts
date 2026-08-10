@@ -87,6 +87,8 @@ test('empty state prioritizes publishing and supports bilingual UI', async ({
     'Pet an animal. Make their day.',
   );
   await expect(page.getByText('No community pets are available yet.')).toBeVisible();
+  await expect(page.getByText('Tap the pet to send +5 affection.')).toBeVisible();
+  await expect(page.getByText('Your affection', {exact: true})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Meet another'})).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Publish my pet'})).toBeVisible();
 
@@ -104,6 +106,23 @@ test('empty state prioritizes publishing and supports bilingual UI', async ({
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+});
+
+test('mobile keeps the map secondary until it is requested', async ({page}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) >= 640,
+    'The collapsed map is a mobile-only hierarchy treatment.',
+  );
+  await page.goto('/');
+  const mapToggle = page.getByRole('button', {name: 'Explore the pet map'});
+  await expect(mapToggle).toBeVisible();
+  await expect(page.locator('#pet-map-panel')).toHaveCount(0);
+
+  await mapToggle.click();
+  await expect(
+    page.getByRole('button', {name: 'Hide the pet map'}),
+  ).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#pet-map-panel')).toBeVisible();
 });
 
 test('twenty interactions complete one persistent level', async ({page}) => {
@@ -1086,7 +1105,7 @@ test('both headers name the global counter for assistive technology', async ({
   const petId = '11111111-2222-4333-8444-555555555555';
   // Attached rather than visible: the name is carried by screen-reader-only
   // text, which is deliberately clipped out of sight.
-  const counterName = /Affection sent: \d/;
+  const counterName = /Global affection: \d/;
   await page.goto('/');
   await expect(
     page.locator('header').getByText(counterName),
@@ -1126,7 +1145,7 @@ test('a growing counter never moves the header controls', async ({page}) => {
   await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
   // The screen-reader copy, which is the one occurrence carrying the label.
   await expect(
-    page.locator('header').getByText(/Affection sent: 1,234,567/),
+    page.locator('header').getByText(/Global affection: 1,234,567/),
   ).toBeAttached();
 
   const after = await settings.boundingBox();
@@ -1148,12 +1167,13 @@ test('a total too wide for a phone header is shortened, not wrapped', async ({
   const oneLine = (await header.boundingBox())!.height;
 
   await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await expect(page.locator('header').getByText('Global', {exact: true})).toBeVisible();
   await expect(header.getByText('123M')).toBeVisible();
   // A total that had to wrap would push the brand onto a second line and take
   // the header down with it.
   expect((await header.boundingBox())!.height).toBe(oneLine);
   // Shortened for the eye only; the exact figure still reaches a screen reader.
-  await expect(header.getByText(/Affection sent: 123,456,789/)).toBeAttached();
+  await expect(header.getByText(/Global affection: 123,456,789/)).toBeAttached();
 });
 
 test('the counter shows a placeholder before its first total arrives', async ({
@@ -1164,10 +1184,10 @@ test('the counter shows a placeholder before its first total arrives', async ({
   await page.goto('/');
   const header = page.locator('header');
   await expect(header.getByText('—')).toBeVisible();
-  await expect(header.getByText(/Affection sent: Loading/)).toBeAttached();
+  await expect(header.getByText(/Global affection: Loading/)).toBeAttached();
   // A zero would be a claim about the world rather than an admission of not
   // knowing yet.
-  await expect(header.getByText(/Affection sent: 0$/)).toHaveCount(0);
+  await expect(header.getByText(/Global affection: 0$/)).toHaveCount(0);
 });
 
 test('the settings menu opens, closes on Escape, and returns focus', async ({

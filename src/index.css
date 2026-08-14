@@ -414,6 +414,18 @@ a:focus-visible {
   --fact-glow-soft: light-dark(rgb(52 211 153 / 0.16), rgb(5 150 105 / 0.2));
 }
 
+/* The streak milestone reveal borrows the `.fact-paper` glass system (see the
+   comment above it) but isn't a fact card, so it gets its own warm theme
+   here instead of one of the three category ones -- reuses the existing
+   `--warn-*` semantic tokens rather than inventing new amber values. */
+.fact-theme-streak {
+  --fact-category: var(--warn-fill);
+  --fact-category-ink: var(--warn-ink);
+  --fact-category-line: var(--warn-line);
+  --fact-glow: light-dark(rgb(245 158 11 / 0.22), rgb(251 191 36 / 0.3));
+  --fact-glow-soft: light-dark(rgb(251 191 36 / 0.16), rgb(245 158 11 / 0.2));
+}
+
 .fact-paper {
   background: var(--fact-paper);
   border: 1px solid var(--fact-category-line);
@@ -611,6 +623,44 @@ a:focus-visible {
   top: 2.75rem;
   transform: rotate(-8deg);
   width: 7rem;
+}
+
+/* A day count is chrome that has to read correctly in both themes, so unlike
+   the `public/motifs/*.webp` stickers (fixed-color, opaque-card-only) this
+   stays a mask-image SVG the same way the fact-card category marks do. */
+.streak-badge {
+  align-items: center;
+  border: 1px solid var(--fact-rule);
+  border-radius: 9999px;
+  color: var(--ink-body);
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 900;
+  gap: 0.3rem;
+  padding: 0.3rem 0.55rem;
+}
+
+.streak-reveal-decor {
+  height: 2.25rem;
+  opacity: 0.92;
+  pointer-events: none;
+  position: absolute;
+  right: 3.25rem;
+  top: 0.9rem;
+  width: auto;
+}
+
+.streak-flame-icon {
+  background: light-dark(#ea580c, #fb923c);
+  display: block;
+  flex-shrink: 0;
+  height: 0.8rem;
+  mask-image: url('/icons/streak-flame.svg');
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+  width: 0.8rem;
 }
 
 .fact-collection-trigger {

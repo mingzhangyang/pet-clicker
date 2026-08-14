@@ -27,12 +27,14 @@ import Brand from './components/Brand';
 import ComboSparks from './components/ComboSparks';
 import GameProgress from './components/GameProgress';
 import PresenceIndicator from './components/PresenceIndicator';
+import StreakMilestoneReveal from './components/StreakMilestoneReveal';
 import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import SiteFooter from './components/SiteFooter';
 import useComboStreak from './hooks/useComboStreak';
 import useGameProgress from './hooks/useGameProgress';
+import useStreak from './hooks/useStreak';
 import usePetSound from './hooks/usePetSound';
 import usePetTrick from './hooks/usePetTrick';
 import useStoredSound from './hooks/useStoredSound';
@@ -101,12 +103,24 @@ function PetPage() {
   const [message, setMessage] = useState('');
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
+  const {
+    streak,
+    milestone: streakMilestone,
+    recordVisit: recordStreakVisit,
+    dismissMilestone: dismissStreakMilestone,
+  } = useStreak();
   const {trick, rollTrick} = usePetTrick();
   const {registerClick} = useComboStreak();
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   const [presence, setPresence] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [floating, setFloating] = useState<FeedbackItem[]>([]);
+
+  useEffect(() => {
+    if (streakMilestone !== null) {
+      recordProductMetric({event: 'streak_milestone_reached'});
+    }
+  }, [streakMilestone]);
   const [visitorId] = useState(browserVisitorId);
   // Lazily: a `useRef` argument is evaluated on every render, and this one is
   // only ever read from the first.
@@ -279,6 +293,7 @@ function PetPage() {
     if (!firstInteractionRecorded.current) {
       firstInteractionRecorded.current = true;
       recordProductMetric({event: 'first_pet_interaction'});
+      recordStreakVisit();
     }
     if (advancement.leveledUp) {
       recordProductMetric({event: 'level_completed'});
@@ -432,7 +447,16 @@ function PetPage() {
             </button>
 
             <div className="mx-auto mt-6 max-w-md">
-              <GameProgress progress={progress} />
+              <GameProgress progress={progress} streakCount={streak.count} />
+              {streakMilestone !== null && (
+                <div className="mt-3">
+                  <StreakMilestoneReveal
+                    count={streakMilestone}
+                    longestCount={streak.longestCount}
+                    onDismiss={dismissStreakMilestone}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="mt-5 rounded-3xl border border-hairline bg-surface-translucent p-6 shadow-xl">

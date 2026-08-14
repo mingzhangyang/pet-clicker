@@ -43,6 +43,7 @@ import ModerationBell from './components/ModerationBell';
 import ComboSparks from './components/ComboSparks';
 import ModerationNoticeDialog from './components/ModerationNoticeDialog';
 import PresenceIndicator from './components/PresenceIndicator';
+import StreakMilestoneReveal from './components/StreakMilestoneReveal';
 import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
@@ -50,6 +51,7 @@ import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
 import useGameProgress from './hooks/useGameProgress';
 import useFactCards from './hooks/useFactCards';
+import useStreak from './hooks/useStreak';
 import useComboStreak from './hooks/useComboStreak';
 import usePetSound from './hooks/usePetSound';
 import usePetTrick from './hooks/usePetTrick';
@@ -282,11 +284,17 @@ export default function App() {
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
   const {
+    streak,
+    milestone: streakMilestone,
+    recordVisit: recordStreakVisit,
+    dismissMilestone: dismissStreakMilestone,
+  } = useStreak();
+  const {
     collection: factCardCollection,
     previewId: factCardPreviewId,
     unlockForLevel: unlockFactCardForLevel,
     dismissPreview: dismissFactCardPreview,
-  } = useFactCards(progress.level);
+  } = useFactCards(progress.level, streak.count);
   const {trick, rollTrick} = usePetTrick();
   const {registerClick} = useComboStreak();
   const {t, formatNumber, formatDate, locale} = useI18n();
@@ -801,6 +809,12 @@ export default function App() {
     }
   }, [ownedPet?.id, showOwnedPet]);
 
+  useEffect(() => {
+    if (streakMilestone !== null) {
+      recordProductMetric({event: 'streak_milestone_reached'});
+    }
+  }, [streakMilestone]);
+
   const recordVisiblePetImpression = () => {
     if (
       showOwnedPet ||
@@ -845,9 +859,20 @@ export default function App() {
     const petTrick = rollTrick();
     const comboHit = registerClick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
+    // `streak.count` from the render closure is correct for every click
+    // after the first of a visit; only the very first click needs the
+    // synchronous return value, since that's the one click where today's
+    // reconciliation hasn't made it into a render yet.
+    let currentStreakDays = streak.count;
+    let streakJustRecorded = false;
     if (!firstInteractionRecordedRef.current) {
       firstInteractionRecordedRef.current = true;
       recordProductMetric({event: 'first_pet_interaction'});
+      // Once per visit, not once per click -- reconciling again on the same
+      // day is a harmless no-op, but there's no reason to pay for it 20
+      // times just because petting is rapid-fire.
+      currentStreakDays = recordStreakVisit().count;
+      streakJustRecorded = true;
     }
     // Whether the floating bubble itself should carry the level-up text --
     // only when nothing else already celebrates it. A card unlock gets the
@@ -858,32 +883,42 @@ export default function App() {
     let showsLevelUpBubble = false;
     if (advancement.leveledUp) {
       recordProductMetric({event: 'level_completed'});
+    }
+    // Checked on a level-up (as before) but also the first click of a visit
+    // that just recorded a new streak day -- a streak-gated card can become
+    // eligible on a day nothing else about the level changed.
+    if (advancement.leveledUp || streakJustRecorded) {
       const unlockedCardId = unlockFactCardForLevel(
         advancement.progress.level,
+        currentStreakDays,
       );
       if (unlockedCardId) {
         recordProductMetric({event: 'fact_card_unlocked'});
-        setLevelAnnouncement('');
-        void import('./lib/fact-cards')
-          .then(({factCardById}) => {
-            setLevelAnnouncement(
-              t('facts.levelAnnouncement', {
-                level: advancement.progress.level,
-                title: factCardById(unlockedCardId).copy[locale].title,
-              }),
-            );
-          })
-          .catch(() => {
-            setLevelAnnouncement(
-              t('game.levelUp', {level: advancement.progress.level}),
-            );
-          });
-      } else {
+        if (advancement.leveledUp) {
+          setLevelAnnouncement('');
+          void import('./lib/fact-cards')
+            .then(({factCardById}) => {
+              setLevelAnnouncement(
+                t('facts.levelAnnouncement', {
+                  level: advancement.progress.level,
+                  title: factCardById(unlockedCardId).copy[locale].title,
+                }),
+              );
+            })
+            .catch(() => {
+              setLevelAnnouncement(
+                t('game.levelUp', {level: advancement.progress.level}),
+              );
+            });
+        }
+      } else if (advancement.leveledUp) {
         showsLevelUpBubble = true;
         setLevelAnnouncement(
           t('game.levelUp', {level: advancement.progress.level}),
         );
       }
+    }
+    if (advancement.leveledUp) {
       fireLevelUpConfetti();
     }
     const eventId = crypto.randomUUID();
@@ -1160,6 +1195,7 @@ export default function App() {
             unlockedFactCards={factCardCollection.unlockedIds.length}
             totalFactCards={FACT_CARD_CATALOG.length}
             onOpenFactCards={() => openFactCollection()}
+            streakCount={streak.count}
           />
 
           {factCardPreviewId && (
@@ -1170,6 +1206,14 @@ export default function App() {
                 onDismiss={dismissFactCardPreview}
               />
             </Suspense>
+          )}
+
+          {streakMilestone !== null && !factCardPreviewId && (
+            <StreakMilestoneReveal
+              count={streakMilestone}
+              longestCount={streak.longestCount}
+              onDismiss={dismissStreakMilestone}
+            />
           )}
 
           {visiblePet && (

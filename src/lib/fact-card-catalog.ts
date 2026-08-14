@@ -73,10 +73,41 @@ export const FACT_CARD_CATALOG: readonly FactCardCatalogEntry[] = [
   {id: 'horse-heart-sync', tier: 2, unlockLevel: 27, category: 'other', icon: '💓'},
   {id: 'cat-welcome-back', tier: 2, unlockLevel: 31, category: 'cat', icon: '🚪'},
   {id: 'dog-cortisol-mirror', tier: 2, unlockLevel: 35, category: 'dog', icon: '🔗'},
-  {id: 'rabbit-gentle-hands', tier: 2, unlockLevel: 40, category: 'other', icon: '🐇'},
-  {id: 'cat-knows-your-scent', tier: 2, unlockLevel: 45, category: 'cat', icon: '👃'},
-  {id: 'dog-guilty-look-myth', tier: 2, unlockLevel: 51, category: 'dog', icon: '😬'},
-  {id: 'dog-comforts-crying', tier: 2, unlockLevel: 58, category: 'dog', icon: '🫂'},
+  // These last four also carry `unlockStreakDays`: a visitor who keeps
+  // coming back daily can reach them well before grinding out the click
+  // count would, without needing every tier-2 card to work that way.
+  {
+    id: 'rabbit-gentle-hands',
+    tier: 2,
+    unlockLevel: 40,
+    unlockStreakDays: 7,
+    category: 'other',
+    icon: '🐇',
+  },
+  {
+    id: 'cat-knows-your-scent',
+    tier: 2,
+    unlockLevel: 45,
+    unlockStreakDays: 14,
+    category: 'cat',
+    icon: '👃',
+  },
+  {
+    id: 'dog-guilty-look-myth',
+    tier: 2,
+    unlockLevel: 51,
+    unlockStreakDays: 21,
+    category: 'dog',
+    icon: '😬',
+  },
+  {
+    id: 'dog-comforts-crying',
+    tier: 2,
+    unlockLevel: 58,
+    unlockStreakDays: 30,
+    category: 'dog',
+    icon: '🫂',
+  },
 ];
 
 export interface FactCardCollectionV1 {
@@ -111,13 +142,21 @@ export interface ReconciledFactCards {
   addedIds: FactCardId[];
 }
 
+function normalizedStreakDays(streakDays: number): number {
+  return Number.isFinite(streakDays) && streakDays >= 0 ? streakDays : 0;
+}
+
 /**
- * Level is the source of truth. Stored IDs remember what has been announced;
- * reconciliation also backfills browsers already above Level 1 at launch.
+ * Level is the primary source of truth; `streakDays` (a visit-streak count,
+ * 0 if the caller doesn't track one) is a second, alternate path that only
+ * the handful of catalog entries with `unlockStreakDays` respond to. Stored
+ * IDs remember what has been announced; reconciliation also backfills
+ * browsers already above Level 1 -- or an established streak -- at launch.
  */
 export function reconcileFactCardCollection(
   value: unknown,
   level: number,
+  streakDays = 0,
 ): ReconciledFactCards {
   const record =
     typeof value === 'object' && value !== null
@@ -130,16 +169,25 @@ export function reconcileFactCardCollection(
   const supported = record?.version === 1;
   const previousUnlocked = supported ? validIds(record.unlockedIds) : [];
   const previousAnnounced = supported ? validIds(record.announcedIds) : [];
-  const eligible = FACT_CARD_CATALOG.filter(
-    (card) => card.unlockLevel <= normalizedLevel(level),
+  const currentLevel = normalizedLevel(level);
+  const currentStreakDays = normalizedStreakDays(streakDays);
+  const currentlyEligible = FACT_CARD_CATALOG.filter(
+    (card) =>
+      card.unlockLevel <= currentLevel ||
+      (card.unlockStreakDays !== undefined &&
+        card.unlockStreakDays <= currentStreakDays),
   ).map((card) => card.id);
-  const eligibleSet = new Set(eligible);
-  const previousUnlockedSet = new Set(
-    previousUnlocked.filter((id) => eligibleSet.has(id)),
-  );
-  const previousAnnouncedSet = new Set(
-    previousAnnounced.filter((id) => eligibleSet.has(id)),
-  );
+  // Sticky by design: once a card is unlocked it stays unlocked even if the
+  // condition that earned it stops holding later. Level never decreases, so
+  // this union changes nothing for a level-only card -- it exists for
+  // streak-gated ones, where the streak absolutely can lapse afterwards, and
+  // a card earned that way must not quietly re-lock.
+  const previousUnlockedSet = new Set(previousUnlocked);
+  const previousAnnouncedSet = new Set(previousAnnounced);
+  const eligibleSet = new Set([...previousUnlockedSet, ...currentlyEligible]);
+  const eligible = FACT_CARD_CATALOG.filter((card) =>
+    eligibleSet.has(card.id),
+  ).map((card) => card.id);
   const addedIds = eligible.filter((id) => !previousUnlockedSet.has(id));
   const unannounced = eligible.filter((id) => !previousAnnouncedSet.has(id));
 

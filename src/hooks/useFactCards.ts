@@ -8,7 +8,7 @@ import {
 
 const PERSIST_DELAY_MS = 500;
 
-function storedCollection(level: number) {
+function storedCollection(level: number, streakDays: number) {
   let value: unknown = null;
   try {
     const stored = localStorage.getItem(FACT_CARD_STORAGE_KEY);
@@ -16,7 +16,7 @@ function storedCollection(level: number) {
   } catch {
     // A clean reconciliation gives this page a usable in-memory collection.
   }
-  return reconcileFactCardCollection(value, level);
+  return reconcileFactCardCollection(value, level, streakDays);
 }
 
 function persist(collection: FactCardCollectionV1): void {
@@ -27,8 +27,8 @@ function persist(collection: FactCardCollectionV1): void {
   }
 }
 
-export default function useFactCards(initialLevel: number) {
-  const [initial] = useState(() => storedCollection(initialLevel));
+export default function useFactCards(initialLevel: number, initialStreakDays = 0) {
+  const [initial] = useState(() => storedCollection(initialLevel, initialStreakDays));
   const [collection, setCollection] = useState(initial.collection);
   const [previewId, setPreviewId] = useState<FactCardId | null>(
     initial.previewId,
@@ -55,10 +55,11 @@ export default function useFactCards(initialLevel: number) {
   }, [collection]);
 
   const unlockForLevel = useCallback(
-    (level: number): FactCardId | null => {
+    (level: number, streakDays = 0): FactCardId | null => {
       const reconciled = reconcileFactCardCollection(
         collectionRef.current,
         level,
+        streakDays,
       );
       collectionRef.current = reconciled.collection;
       setCollection(reconciled.collection);

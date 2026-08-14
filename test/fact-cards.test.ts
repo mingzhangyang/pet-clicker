@@ -12,10 +12,11 @@ describe('fact card catalog', () => {
   it('defines one sourced bilingual card for every catalog entry', () => {
     expect(FACT_CARDS).toHaveLength(TOTAL_COUNT);
     expect(
-      FACT_CARDS.map(({id, tier, unlockLevel, category, icon}) => ({
+      FACT_CARDS.map(({id, tier, unlockLevel, unlockStreakDays, category, icon}) => ({
         id,
         tier,
         unlockLevel,
+        ...(unlockStreakDays !== undefined ? {unlockStreakDays} : {}),
         category,
         icon,
       })),
@@ -157,5 +158,56 @@ describe('fact card collection reconciliation', () => {
       previewId: null,
       addedIds: [],
     });
+  });
+});
+
+describe('streak-gated cards', () => {
+  it('unlocks a streak-gated card via streak days alone, before its level is reached', () => {
+    const streakCard = FACT_CARD_CATALOG.find(
+      (card) => card.unlockStreakDays !== undefined,
+    );
+    if (!streakCard) throw new Error('Expected at least one streak-gated card');
+
+    // Level 1: nothing level-gated is eligible yet, but the streak alone
+    // should still unlock this one card.
+    const result = reconcileFactCardCollection(
+      null,
+      1,
+      streakCard.unlockStreakDays,
+    );
+    expect(result.collection.unlockedIds).toEqual([streakCard.id]);
+  });
+
+  it('keeps a streak-earned card unlocked even after the streak later lapses', () => {
+    const streakCard = FACT_CARD_CATALOG.find(
+      (card) => card.unlockStreakDays !== undefined,
+    );
+    if (!streakCard) throw new Error('Expected at least one streak-gated card');
+
+    const earned = reconcileFactCardCollection(
+      null,
+      1,
+      streakCard.unlockStreakDays,
+    );
+    expect(earned.collection.unlockedIds).toContain(streakCard.id);
+
+    // The streak resets to 0 (as if a long gap broke it), level stays low.
+    const afterLapse = reconcileFactCardCollection(earned.collection, 1, 0);
+    expect(afterLapse.collection.unlockedIds).toContain(streakCard.id);
+    expect(afterLapse.addedIds).toEqual([]);
+  });
+
+  it('does not unlock a streak-gated card early on level or streak alone if neither threshold is met', () => {
+    const streakCard = FACT_CARD_CATALOG.find(
+      (card) => card.unlockStreakDays !== undefined,
+    );
+    if (!streakCard) throw new Error('Expected at least one streak-gated card');
+
+    const result = reconcileFactCardCollection(
+      null,
+      streakCard.unlockLevel - 1,
+      streakCard.unlockStreakDays - 1,
+    );
+    expect(result.collection.unlockedIds).not.toContain(streakCard.id);
   });
 });

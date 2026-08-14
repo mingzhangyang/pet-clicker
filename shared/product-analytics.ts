@@ -9,6 +9,7 @@ export const SIMPLE_CLIENT_PRODUCT_EVENTS = [
   'fact_card_unlocked',
   'fact_collection_opened',
   'fact_source_opened',
+  'streak_milestone_reached',
   'empty_state_viewed',
   'empty_state_publish_clicked',
   'publish_form_started',

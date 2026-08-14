@@ -494,6 +494,7 @@ export const FACT_CARDS: readonly FactCardDefinition[] = [
     id: 'rabbit-gentle-hands',
     tier: 2,
     unlockLevel: 40,
+    unlockStreakDays: 7,
     category: 'other',
     icon: '🐇',
     copy: {
@@ -518,6 +519,7 @@ export const FACT_CARDS: readonly FactCardDefinition[] = [
     id: 'cat-knows-your-scent',
     tier: 2,
     unlockLevel: 45,
+    unlockStreakDays: 14,
     category: 'cat',
     icon: '👃',
     copy: {
@@ -541,6 +543,7 @@ export const FACT_CARDS: readonly FactCardDefinition[] = [
     id: 'dog-guilty-look-myth',
     tier: 2,
     unlockLevel: 51,
+    unlockStreakDays: 21,
     category: 'dog',
     icon: '😬',
     copy: {
@@ -564,6 +567,7 @@ export const FACT_CARDS: readonly FactCardDefinition[] = [
     id: 'dog-comforts-crying',
     tier: 2,
     unlockLevel: 58,
+    unlockStreakDays: 30,
     category: 'dog',
     icon: '🫂',
     copy: {

@@ -1,12 +1,16 @@
 import {LibraryBig, Sparkles} from 'lucide-react';
 import type {GameProgress as Progress} from '../hooks/useGameProgress';
 import {useI18n} from '../lib/i18n';
+import StreakBadge from './StreakBadge';
 
 interface GameProgressProps {
   progress: Progress;
   unlockedFactCards?: number;
   totalFactCards?: number;
   onOpenFactCards?: () => void;
+  /** Omitted rather than 0 when a page (e.g. the share page) doesn't track
+   *  a streak at all -- `StreakBadge` already hides itself at 0. */
+  streakCount?: number;
 }
 
 export default function GameProgress({
@@ -14,6 +18,7 @@ export default function GameProgress({
   unlockedFactCards,
   totalFactCards,
   onOpenFactCards,
+  streakCount,
 }: GameProgressProps) {
   const {t} = useI18n();
   const collectionLabel =
@@ -57,38 +62,41 @@ export default function GameProgress({
         />
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3">
-        {onOpenFactCards &&
-          unlockedFactCards !== undefined &&
-          totalFactCards !== undefined && (
-            <button
-              type="button"
-              onClick={onOpenFactCards}
-              className="fact-collection-trigger group"
-              aria-label={collectionLabel}
-              aria-haspopup="dialog"
-            >
-              <span className="fact-collection-stack" aria-hidden="true">
-                <span />
-                <span />
-                <LibraryBig className="relative h-4 w-4" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
-                  {t('facts.collection')}
+        <div className="flex min-w-0 items-center gap-2">
+          {onOpenFactCards &&
+            unlockedFactCards !== undefined &&
+            totalFactCards !== undefined && (
+              <button
+                type="button"
+                onClick={onOpenFactCards}
+                className="fact-collection-trigger group"
+                aria-label={collectionLabel}
+                aria-haspopup="dialog"
+              >
+                <span className="fact-collection-stack" aria-hidden="true">
+                  <span />
+                  <span />
+                  <LibraryBig className="relative h-4 w-4" />
                 </span>
-                <span className="mt-0.5 block font-black text-accent-ink">
-                  {unlockedFactCards}/{totalFactCards}
+                <span className="min-w-0">
+                  <span className="block text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
+                    {t('facts.collection')}
+                  </span>
+                  <span className="mt-0.5 block font-black text-accent-ink">
+                    {unlockedFactCards}/{totalFactCards}
+                  </span>
                 </span>
-              </span>
-              <span className="fact-collection-mini-progress" aria-hidden="true">
-                <span
-                  style={{
-                    width: `${(unlockedFactCards / totalFactCards) * 100}%`,
-                  }}
-                />
-              </span>
-            </button>
-          )}
+                <span className="fact-collection-mini-progress" aria-hidden="true">
+                  <span
+                    style={{
+                      width: `${(unlockedFactCards / totalFactCards) * 100}%`,
+                    }}
+                  />
+                </span>
+              </button>
+            )}
+          {streakCount !== undefined && <StreakBadge count={streakCount} />}
+        </div>
         <p className="shrink-0 text-xs font-bold text-ink-muted">
           {progress.affection}/100
         </p>

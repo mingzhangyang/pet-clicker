@@ -59,9 +59,10 @@ describe('PetClicker Durable Object', () => {
       throw new Error('Missing WebSocket on upgrade response');
     }
     socket.accept();
-    expect((await nextSocketMessage<InitialStateEvent>(socket)).type).toBe(
-      'init',
-    );
+    const init = await nextSocketMessage<InitialStateEvent>(socket);
+    expect(init.type).toBe('init');
+    // The connection that just sent this frame is itself already counted.
+    expect(init.presence).toBe(1);
 
     const burst = 25;
     const collecting = collectSocketMessages<ClickBatchEvent>(socket, 1_500);
@@ -80,8 +81,42 @@ describe('PetClicker Durable Object', () => {
     expect(frames.at(-1)?.globalClicks).toBe(
       INITIAL_GLOBAL_CLICKS + burst,
     );
+    expect(frames.every((frame) => frame.presence === 1)).toBe(true);
 
     socket.close(1000, 'Test complete');
+  });
+
+  it('reports the live connection count in the presence field, not just to analytics', async () => {
+    const stub = env.PET_CLICKER.getByName(crypto.randomUUID());
+    const connect = async () => {
+      const response = await stub.fetch(
+        new Request('https://pet-clicker.test/api/stream', {
+          headers: {Upgrade: 'websocket'},
+        }),
+      );
+      const socket = response.webSocket;
+      if (!socket) throw new Error('Missing WebSocket on upgrade response');
+      socket.accept();
+      return socket;
+    };
+
+    const first = await connect();
+    expect((await nextSocketMessage<InitialStateEvent>(first)).presence).toBe(
+      1,
+    );
+
+    const second = await connect();
+    expect(
+      (await nextSocketMessage<InitialStateEvent>(second)).presence,
+    ).toBe(2);
+
+    const collecting = collectSocketMessages<ClickBatchEvent>(first, 1_000);
+    await stub.recordClick(clickPayload());
+    const [frame] = await collecting;
+    expect(frame?.presence).toBe(2);
+
+    first.close(1000, 'Test complete');
+    second.close(1000, 'Test complete');
   });
 
   it('drops a socket that died without a close frame', async () => {

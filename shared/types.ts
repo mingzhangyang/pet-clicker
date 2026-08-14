@@ -35,11 +35,16 @@ export interface ClickBatchEvent {
   type: 'clicks';
   globalClicks: number;
   clicks: BroadcastClick[];
+  /** How many sockets this frame was fanned out to -- an anonymous, aggregate
+   *  gauge, never a per-visitor count. Rides along with a value the object was
+   *  already computing for its capacity metrics; see `liveConnections()`. */
+  presence: number;
 }
 
 export interface InitialStateEvent {
   type: 'init';
   globalClicks: number;
+  presence: number;
 }
 
 /**

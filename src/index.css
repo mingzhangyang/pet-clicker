@@ -736,6 +736,29 @@ a:focus-visible {
   margin-top: 0.625rem;
 }
 
+/* The presence pill's dot -- a soft breathing pulse, not the sharper
+   `animate-ping` the map uses for one-off pings, since this one sits on
+   screen continuously. */
+.presence-dot {
+  animation: presence-pulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presence-dot {
+    animation: none;
+  }
+}
+
+@keyframes presence-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
 .fact-collection-tier-label {
   color: var(--ink-subtle);
   font-size: 0.6875rem;

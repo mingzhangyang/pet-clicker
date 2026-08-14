@@ -41,6 +41,7 @@ import ConfirmDialog from './components/ConfirmDialog';
 import GameProgress from './components/GameProgress';
 import ModerationBell from './components/ModerationBell';
 import ModerationNoticeDialog from './components/ModerationNoticeDialog';
+import PresenceIndicator from './components/PresenceIndicator';
 import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
@@ -269,6 +270,9 @@ function communityMessageText(
 
 export default function App() {
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
+  // A live gauge, not a monotonic counter like `globalClicks` -- the latest
+  // frame simply replaces it, no ratcheting.
+  const [presence, setPresence] = useState<number | null>(null);
   const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
   const [mapLocations, setMapLocations] = useState<PetMapLocation[]>([]);
   const [loadingMapLocations, setLoadingMapLocations] = useState(false);
@@ -681,6 +685,11 @@ export default function App() {
             ? parsed.globalClicks
             : Math.max(current, parsed.globalClicks),
         );
+        // Tolerates a server that hasn't rolled out the field yet (or an
+        // older cached client) instead of clobbering the last known count.
+        if (typeof parsed.presence === 'number' && Number.isFinite(parsed.presence)) {
+          setPresence(parsed.presence);
+        }
         if (parsed.type === 'clicks') {
           // One frame now carries a window of clicks rather than a single one.
           // The existing id de-duplication still applies, so a click this browser
@@ -993,6 +1002,22 @@ export default function App() {
     setCommunityMessage(keyMessage('game.deleted'));
   };
 
+  // The map's collapsed-on-mobile toggle is the one place the live pulse
+  // feed (`mapEvents`, already swept down to the last 2s) is otherwise
+  // invisible unless a visitor opens the map. Surfacing the most recent
+  // labeled ping here doubles as an incentive to open it. Only ever uses a
+  // pet's own already-public, already-rounded city -- never a visitor's
+  // location, since click visitors are never geolocated server-side.
+  const recentActivityCity = (() => {
+    for (let i = mapEvents.length - 1; i >= 0; i--) {
+      const event = mapEvents[i];
+      if (event.isLocal || !event.locationId) continue;
+      const location = mapLocations.find((loc) => loc.id === event.locationId);
+      if (location) return location.city;
+    }
+    return null;
+  })();
+
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-canvas font-sans text-ink-strong selection:bg-pink-500/30">
       <header className="border-b border-hairline px-4 py-4 sm:px-6">
@@ -1003,6 +1028,7 @@ export default function App() {
               instead of shoving the buttons a visitor is aiming at. */}
           <div className="flex items-center gap-1.5 sm:gap-3">
             <AffectionCounter count={globalClicks} />
+            <PresenceIndicator count={presence} />
             {ownerToken && (
               <ModerationBell
                 unread={unreadModeration}
@@ -1276,8 +1302,10 @@ export default function App() {
             <span className="min-w-0">
               <span className="block truncate">{t('map.title')}</span>
               {!mapOpen && (
-                <span className="mt-0.5 block text-xs font-medium text-ink-muted">
-                  {t('map.explore')}
+                <span className="mt-0.5 block truncate text-xs font-medium text-ink-muted">
+                  {recentActivityCity
+                    ? t('map.recentActivity', {city: recentActivityCity})
+                    : t('map.explore')}
                 </span>
               )}
             </span>

@@ -25,6 +25,7 @@ import type {
 import AffectionCounter from './components/AffectionCounter';
 import Brand from './components/Brand';
 import GameProgress from './components/GameProgress';
+import PresenceIndicator from './components/PresenceIndicator';
 import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
@@ -99,6 +100,7 @@ function PetPage() {
   const {progress, advance} = useGameProgress();
   const {trick, rollTrick} = usePetTrick();
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
+  const [presence, setPresence] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [floating, setFloating] = useState<
     Array<{id: string; x: number; y: number; text: string; expiresAt: number}>
@@ -191,6 +193,9 @@ function PetPage() {
             ? data.globalClicks
             : Math.max(current, data.globalClicks),
         );
+            if (typeof data.presence === 'number' && Number.isFinite(data.presence)) {
+              setPresence(data.presence);
+            }
           }
         } catch {
           // Ignore malformed broadcast messages.
@@ -343,6 +348,7 @@ function PetPage() {
           <Brand compact />
           <div className="flex items-center gap-1.5">
             <AffectionCounter count={globalClicks} />
+            <PresenceIndicator count={presence} />
             <SettingsMenu
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled((enabled) => !enabled)}

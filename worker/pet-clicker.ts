@@ -222,6 +222,7 @@ export class PetClicker extends DurableObject<Env> {
       type: 'clicks',
       globalClicks: this.getCount(),
       clicks,
+      presence: this.liveConnections(),
     });
     // Rides along with work the object was doing anyway rather than holding a
     // timer of its own, so an idle object stays idle.
@@ -422,6 +423,7 @@ export class PetClicker extends DurableObject<Env> {
     const initialState: InitialStateEvent = {
       type: 'init',
       globalClicks: this.getCount(),
+      presence: this.liveConnections(),
     };
     server.send(JSON.stringify(initialState));
     this.sampleConnections('connect');

@@ -9,13 +9,21 @@ export const FACT_CATEGORY_CLASS: Record<FactCardCategory, string> = {
   other: 'fact-theme-companion',
 };
 
+/**
+ * Position within the card's own tier (e.g. "03 / 12"), not the combined
+ * catalog -- each tier reads as its own complete set rather than one long
+ * number that keeps climbing as new tiers ship.
+ */
 export function factCardPosition(cardId: FactCardId): {
   current: number;
   total: number;
   label: string;
 } {
-  const current = FACT_CARD_CATALOG.findIndex(({id}) => id === cardId) + 1;
-  const total = FACT_CARD_CATALOG.length;
+  const card = FACT_CARD_CATALOG.find(({id}) => id === cardId);
+  const tier = card?.tier ?? 1;
+  const inTier = FACT_CARD_CATALOG.filter((entry) => entry.tier === tier);
+  const current = inTier.findIndex(({id}) => id === cardId) + 1;
+  const total = inTier.length;
   return {
     current,
     total,

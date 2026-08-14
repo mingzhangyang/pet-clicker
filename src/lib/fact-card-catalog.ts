@@ -12,34 +12,71 @@ export type FactCardId =
   | 'dog-matches-emotions'
   | 'cat-owner-voice'
   | 'horse-remembers-expression'
-  | 'dog-gaze-oxytocin';
+  | 'dog-gaze-oxytocin'
+  | 'cat-prefers-people'
+  | 'dog-praise-over-treats'
+  | 'rat-tickle-laughter'
+  | 'cat-secure-base'
+  | 'dog-yawn-contagion'
+  | 'horse-heart-sync'
+  | 'cat-welcome-back'
+  | 'dog-cortisol-mirror'
+  | 'rabbit-gentle-hands'
+  | 'cat-knows-your-scent'
+  | 'dog-guilty-look-myth'
+  | 'dog-comforts-crying';
 
 export interface FactCardCatalogEntry {
   id: FactCardId;
+  /** Which edition this card ships in. Tier 2 is the level-14+ set that gives
+   *  long-time players something new past the original 12-card cap. */
+  tier: 1 | 2;
   unlockLevel: number;
+  /**
+   * Alternate unlock path for a handful of tier-2 cards: reachable by visit
+   * streak instead of level, so a returning-but-not-grinding player can still
+   * earn them. Unused by tier 1. Wired up once `useStreak` exists.
+   */
+  unlockStreakDays?: number;
   category: 'cat' | 'dog' | 'other';
   icon: string;
 }
 
 /** Kept tiny because the unlock state is part of the homepage's initial JS. */
 export const FACT_CARD_CATALOG: readonly FactCardCatalogEntry[] = [
-  {id: 'cat-slow-blink', unlockLevel: 2, category: 'cat', icon: '😺'},
-  {id: 'dog-follow-point', unlockLevel: 3, category: 'dog', icon: '🐶'},
-  {id: 'cat-knows-name', unlockLevel: 4, category: 'cat', icon: '🐱'},
-  {id: 'dog-owner-voice', unlockLevel: 5, category: 'dog', icon: '🐕'},
-  {id: 'dog-human-faces', unlockLevel: 6, category: 'dog', icon: '🐶'},
-  {id: 'cat-directed-speech', unlockLevel: 7, category: 'cat', icon: '😸'},
-  {id: 'human-reads-dog', unlockLevel: 8, category: 'dog', icon: '👀'},
-  {id: 'goat-happy-faces', unlockLevel: 9, category: 'other', icon: '🐐'},
-  {id: 'dog-matches-emotions', unlockLevel: 10, category: 'dog', icon: '🎭'},
-  {id: 'cat-owner-voice', unlockLevel: 11, category: 'cat', icon: '👂'},
+  {id: 'cat-slow-blink', tier: 1, unlockLevel: 2, category: 'cat', icon: '😺'},
+  {id: 'dog-follow-point', tier: 1, unlockLevel: 3, category: 'dog', icon: '🐶'},
+  {id: 'cat-knows-name', tier: 1, unlockLevel: 4, category: 'cat', icon: '🐱'},
+  {id: 'dog-owner-voice', tier: 1, unlockLevel: 5, category: 'dog', icon: '🐕'},
+  {id: 'dog-human-faces', tier: 1, unlockLevel: 6, category: 'dog', icon: '🐶'},
+  {id: 'cat-directed-speech', tier: 1, unlockLevel: 7, category: 'cat', icon: '😸'},
+  {id: 'human-reads-dog', tier: 1, unlockLevel: 8, category: 'dog', icon: '👀'},
+  {id: 'goat-happy-faces', tier: 1, unlockLevel: 9, category: 'other', icon: '🐐'},
+  {id: 'dog-matches-emotions', tier: 1, unlockLevel: 10, category: 'dog', icon: '🎭'},
+  {id: 'cat-owner-voice', tier: 1, unlockLevel: 11, category: 'cat', icon: '👂'},
   {
     id: 'horse-remembers-expression',
+    tier: 1,
     unlockLevel: 12,
     category: 'other',
     icon: '🐴',
   },
-  {id: 'dog-gaze-oxytocin', unlockLevel: 13, category: 'dog', icon: '💞'},
+  {id: 'dog-gaze-oxytocin', tier: 1, unlockLevel: 13, category: 'dog', icon: '💞'},
+  // Tier 2 -- unlock levels are spaced increasingly further apart on purpose
+  // (14 -> 58), so this set reads as a long-tail set of milestones rather
+  // than something a first session can grind through.
+  {id: 'cat-prefers-people', tier: 2, unlockLevel: 14, category: 'cat', icon: '🐈'},
+  {id: 'dog-praise-over-treats', tier: 2, unlockLevel: 16, category: 'dog', icon: '🐾'},
+  {id: 'rat-tickle-laughter', tier: 2, unlockLevel: 18, category: 'other', icon: '🐀'},
+  {id: 'cat-secure-base', tier: 2, unlockLevel: 21, category: 'cat', icon: '🧸'},
+  {id: 'dog-yawn-contagion', tier: 2, unlockLevel: 24, category: 'dog', icon: '🥱'},
+  {id: 'horse-heart-sync', tier: 2, unlockLevel: 27, category: 'other', icon: '💓'},
+  {id: 'cat-welcome-back', tier: 2, unlockLevel: 31, category: 'cat', icon: '🚪'},
+  {id: 'dog-cortisol-mirror', tier: 2, unlockLevel: 35, category: 'dog', icon: '🔗'},
+  {id: 'rabbit-gentle-hands', tier: 2, unlockLevel: 40, category: 'other', icon: '🐇'},
+  {id: 'cat-knows-your-scent', tier: 2, unlockLevel: 45, category: 'cat', icon: '👃'},
+  {id: 'dog-guilty-look-myth', tier: 2, unlockLevel: 51, category: 'dog', icon: '😬'},
+  {id: 'dog-comforts-crying', tier: 2, unlockLevel: 58, category: 'dog', icon: '🫂'},
 ];
 
 export interface FactCardCollectionV1 {

@@ -5,21 +5,22 @@ import {
 } from '../src/lib/fact-card-catalog';
 import {FACT_CARDS} from '../src/lib/fact-cards';
 
+const TIER_1_COUNT = 12;
+const TOTAL_COUNT = 24;
+
 describe('fact card catalog', () => {
-  it('defines one sourced bilingual card for each level from 2 through 13', () => {
-    expect(FACT_CARDS).toHaveLength(12);
+  it('defines one sourced bilingual card for every catalog entry', () => {
+    expect(FACT_CARDS).toHaveLength(TOTAL_COUNT);
     expect(
-      FACT_CARDS.map(({id, unlockLevel, category, icon}) => ({
+      FACT_CARDS.map(({id, tier, unlockLevel, category, icon}) => ({
         id,
+        tier,
         unlockLevel,
         category,
         icon,
       })),
     ).toEqual(FACT_CARD_CATALOG);
-    expect(new Set(FACT_CARDS.map((card) => card.id)).size).toBe(12);
-    expect(FACT_CARDS.map((card) => card.unlockLevel)).toEqual([
-      2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-    ]);
+    expect(new Set(FACT_CARDS.map((card) => card.id)).size).toBe(TOTAL_COUNT);
 
     for (const card of FACT_CARDS) {
       expect(card.sourceUrl).toMatch(/^https:\/\//u);
@@ -29,6 +30,26 @@ describe('fact card catalog', () => {
         expect(card.copy[locale].teaser.length).toBeGreaterThan(0);
         expect(card.copy[locale].body.length).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it('keeps tier 1 at levels 2-13 and tier 2 spaced increasingly further apart from 14 on', () => {
+    const tier1 = FACT_CARDS.filter((card) => card.tier === 1);
+    const tier2 = FACT_CARDS.filter((card) => card.tier === 2);
+
+    expect(tier1).toHaveLength(TIER_1_COUNT);
+    expect(tier2).toHaveLength(TOTAL_COUNT - TIER_1_COUNT);
+    expect(tier1.map((card) => card.unlockLevel)).toEqual([
+      2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+    ]);
+
+    const tier2Levels = tier2.map((card) => card.unlockLevel);
+    expect(tier2Levels[0]).toBeGreaterThan(13);
+    for (let i = 1; i < tier2Levels.length; i++) {
+      const gap = tier2Levels[i] - tier2Levels[i - 1];
+      const previousGap = tier2Levels[i - 1] - (tier2Levels[i - 2] ?? 13);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeGreaterThanOrEqual(previousGap);
     }
   });
 });
@@ -85,11 +106,37 @@ describe('fact card collection reconciliation', () => {
     expect(result.previewId).toBe(FACT_CARDS[2].id);
   });
 
-  it('caps the collection at twelve and never cycles after completion', () => {
+  it('caps tier 1 at twelve and does not spill into tier 2 before level 14', () => {
     const complete = reconcileFactCardCollection(null, 13);
-    const later = reconcileFactCardCollection(complete.collection, 50);
+    const stillTier1 = reconcileFactCardCollection(complete.collection, 13);
 
-    expect(complete.collection.unlockedIds).toHaveLength(12);
+    expect(complete.collection.unlockedIds).toHaveLength(TIER_1_COUNT);
+    expect(stillTier1.collection).toEqual(complete.collection);
+    expect(stillTier1.addedIds).toEqual([]);
+    expect(stillTier1.previewId).toBeNull();
+  });
+
+  it('backfills tier 2 cards for a player already above level 13 on first load', () => {
+    // Simulates an existing player's stored tier-1-only collection meeting
+    // this update for the first time already at a high level.
+    const tier1Only = reconcileFactCardCollection(null, 13).collection;
+    const result = reconcileFactCardCollection(tier1Only, 40);
+    const expectedTier2SoFar = FACT_CARDS.filter(
+      (card) => card.tier === 2 && card.unlockLevel <= 40,
+    ).map((card) => card.id);
+
+    expect(result.addedIds).toEqual(expectedTier2SoFar);
+    expect(result.previewId).toBe(expectedTier2SoFar.at(-1));
+    expect(result.collection.unlockedIds).toHaveLength(
+      TIER_1_COUNT + expectedTier2SoFar.length,
+    );
+  });
+
+  it('caps the whole collection at twenty-four and never cycles after completion', () => {
+    const complete = reconcileFactCardCollection(null, 58);
+    const later = reconcileFactCardCollection(complete.collection, 1000);
+
+    expect(complete.collection.unlockedIds).toHaveLength(TOTAL_COUNT);
     expect(later.collection).toEqual(complete.collection);
     expect(later.addedIds).toEqual([]);
     expect(later.previewId).toBeNull();

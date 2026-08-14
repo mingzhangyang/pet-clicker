@@ -53,6 +53,9 @@ const en = {
   'facts.undiscovered': 'Undiscovered',
   'facts.cardPosition': 'Card {current} of {total}',
   'facts.completeStamp': 'Collection complete',
+  'facts.tier1Label': 'Volume one',
+  'facts.tier2Label': 'Volume two',
+  'facts.tier2Intro': 'A second set for anyone still leveling up.',
   'facts.disclaimer':
     'These cards summarize findings from specific studies. Every pet is an individual and may behave differently.',
   'facts.category.cat': 'Cats',
@@ -304,6 +307,9 @@ const zh: Record<keyof typeof en, string> = {
   'facts.undiscovered': '待发现',
   'facts.cardPosition': '第 {current} 张，共 {total} 张',
   'facts.completeStamp': '全部发现',
+  'facts.tier1Label': '第一辑',
+  'facts.tier2Label': '第二辑',
+  'facts.tier2Intro': '给还在继续升级的你，准备的第二组卡片。',
   'facts.disclaimer':
     '这些卡片概述的是特定研究结果。每只宠物都不同，实际表现可能有所差异。',
   'facts.category.cat': '猫',

@@ -7,7 +7,7 @@ import {
   LockKeyhole,
   X,
 } from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {Fragment, useEffect, useRef, useState, type CSSProperties} from 'react';
 import {
   FACT_CARDS,
   factCardById,
@@ -52,6 +52,8 @@ export default function FactCardCollectionDialog({
   const {locale, t} = useI18n();
   const unlocked = new Set(unlockedIds);
   const complete = unlockedIds.length === FACT_CARDS.length;
+  const tier1Cards = FACT_CARDS.filter((card) => card.tier === 1);
+  const tier2Cards = FACT_CARDS.filter((card) => card.tier === 2);
   const [selectedId, setSelectedId] = useState<FactCardId | null>(() =>
     initialCardId && unlocked.has(initialCardId) ? initialCardId : null,
   );
@@ -125,21 +127,55 @@ export default function FactCardCollectionDialog({
           </button>
         </div>
 
-        <div className="mt-5 flex items-center gap-3">
-          <div className="fact-collection-progress flex-1" aria-hidden="true">
-            {FACT_CARDS.map((card) => (
-              <span
-                key={card.id}
-                className={`${FACT_CATEGORY_CLASS[card.category]} ${
-                  unlocked.has(card.id) ? 'is-found' : ''
-                }`}
-              />
-            ))}
+        <div className="mt-5 flex items-start gap-3">
+          <div className="flex-1" aria-hidden="true">
+            <div className="fact-collection-tier">
+              <p className="fact-collection-tier-label">{t('facts.tier1Label')}</p>
+              <div
+                className="fact-collection-progress"
+                style={{'--fact-collection-columns': tier1Cards.length} as CSSProperties}
+              >
+                {tier1Cards.map((card) => (
+                  <span
+                    key={card.id}
+                    className={`${FACT_CATEGORY_CLASS[card.category]} ${
+                      unlocked.has(card.id) ? 'is-found' : ''
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+            {tier2Cards.length > 0 && (
+              <div className="fact-collection-tier">
+                <p className="fact-collection-tier-label">{t('facts.tier2Label')}</p>
+                <div
+                  className="fact-collection-progress"
+                  style={{'--fact-collection-columns': tier2Cards.length} as CSSProperties}
+                >
+                  {tier2Cards.map((card) => (
+                    <span
+                      key={card.id}
+                      className={`${FACT_CATEGORY_CLASS[card.category]} ${
+                        unlocked.has(card.id) ? 'is-found' : ''
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           {complete && (
-            <span className="fact-complete-stamp">
-              <Check className="h-3 w-3" aria-hidden="true" />
-              {t('facts.completeStamp')}
+            <span className="flex shrink-0 flex-col items-center gap-1.5">
+              <img
+                src="/motifs/badge-paw.webp"
+                alt=""
+                className="fact-tier2-badge"
+                loading="lazy"
+              />
+              <span className="fact-complete-stamp">
+                <Check className="h-3 w-3" aria-hidden="true" />
+                {t('facts.completeStamp')}
+              </span>
             </span>
           )}
         </div>
@@ -157,6 +193,7 @@ export default function FactCardCollectionDialog({
             </button>
 
             <section
+              data-tier={selected.tier}
               className={`fact-paper fact-detail-card mt-5 ${FACT_CATEGORY_CLASS[selected.category]}`}
             >
               <FactCategoryMark
@@ -222,10 +259,12 @@ export default function FactCardCollectionDialog({
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {FACT_CARDS.map((card, index) => {
               const position = factCardPosition(card.id);
-              return unlocked.has(card.id) ? (
+              const startsTier2 = card.tier === 2 && FACT_CARDS[index - 1]?.tier === 1;
+              const cardElement = unlocked.has(card.id) ? (
                 <button
                   key={card.id}
                   type="button"
+                  data-tier={card.tier}
                   ref={(node) => {
                     if (node) cardButtonsRef.current.set(card.id, node);
                     else cardButtonsRef.current.delete(card.id);
@@ -263,11 +302,11 @@ export default function FactCardCollectionDialog({
                 <div
                   key={card.id}
                   role="img"
-                  aria-label={t('facts.lockedCard', {number: index + 1})}
+                  aria-label={t('facts.lockedCard', {number: position.current})}
                   className="fact-collection-card fact-card-locked"
                 >
                   <span className="fact-card-rail" aria-hidden="true">
-                    {String(index + 1).padStart(2, '0')}
+                    {String(position.current).padStart(2, '0')}
                   </span>
                   <span className="fact-locked-emblem" aria-hidden="true">
                     <LockKeyhole className="h-5 w-5" />
@@ -278,6 +317,19 @@ export default function FactCardCollectionDialog({
                     <span className="fact-locked-rule mt-2 block w-2/3" />
                   </span>
                 </div>
+              );
+
+              if (!startsTier2) return cardElement;
+              return (
+                <Fragment key={`${card.id}-tier2-group`}>
+                  <div className="col-span-full mt-2">
+                    <p className="fact-overline">{t('facts.tier2Label')}</p>
+                    <p className="mt-1 text-xs font-bold text-ink-subtle">
+                      {t('facts.tier2Intro')}
+                    </p>
+                  </div>
+                  {cardElement}
+                </Fragment>
               );
             })}
           </div>

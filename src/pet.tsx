@@ -1,5 +1,7 @@
 import {
+  lazy,
   StrictMode,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -27,7 +29,6 @@ import Brand from './components/Brand';
 import ComboSparks from './components/ComboSparks';
 import GameProgress from './components/GameProgress';
 import PresenceIndicator from './components/PresenceIndicator';
-import StreakMilestoneReveal from './components/StreakMilestoneReveal';
 import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
@@ -63,6 +64,9 @@ const FEEDBACK_SWEEP_RETRY_MS = 16;
 // A ceiling for the pathological case -- a held-down mouse, a script -- so the
 // list cannot outgrow what a screen could show even if a sweep is delayed.
 const MAX_FLOATING_TEXTS = 30;
+const StreakMilestoneReveal = lazy(
+  () => import('./components/StreakMilestoneReveal'),
+);
 
 function petIdFromPath(): string | null {
   return window.location.pathname.match(PET_PATH_PATTERN)?.[1] ?? null;
@@ -450,11 +454,13 @@ function PetPage() {
               <GameProgress progress={progress} streakCount={streak.count} />
               {streakMilestone !== null && (
                 <div className="mt-3">
-                  <StreakMilestoneReveal
-                    count={streakMilestone}
-                    longestCount={streak.longestCount}
-                    onDismiss={dismissStreakMilestone}
-                  />
+                  <Suspense fallback={null}>
+                    <StreakMilestoneReveal
+                      count={streakMilestone}
+                      longestCount={streak.longestCount}
+                      onDismiss={dismissStreakMilestone}
+                    />
+                  </Suspense>
                 </div>
               )}
             </div>

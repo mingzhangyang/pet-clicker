@@ -43,7 +43,6 @@ import ModerationBell from './components/ModerationBell';
 import ComboSparks from './components/ComboSparks';
 import ModerationNoticeDialog from './components/ModerationNoticeDialog';
 import PresenceIndicator from './components/PresenceIndicator';
-import StreakMilestoneReveal from './components/StreakMilestoneReveal';
 import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
@@ -107,6 +106,9 @@ const PLACEHOLDER_AVATARS = [
 ];
 const WorldMap = lazy(() => import('./components/Map'));
 const FactCardPreview = lazy(() => import('./components/FactCardPreview'));
+const StreakMilestoneReveal = lazy(
+  () => import('./components/StreakMilestoneReveal'),
+);
 const FactCardCollectionDialog = lazy(
   () => import('./components/FactCardCollectionDialog'),
 );
@@ -1233,11 +1235,13 @@ export default function App() {
           )}
 
           {streakMilestone !== null && !factCardPreviewId && (
-            <StreakMilestoneReveal
-              count={streakMilestone}
-              longestCount={streak.longestCount}
-              onDismiss={dismissStreakMilestone}
-            />
+            <Suspense fallback={null}>
+              <StreakMilestoneReveal
+                count={streakMilestone}
+                longestCount={streak.longestCount}
+                onDismiss={dismissStreakMilestone}
+              />
+            </Suspense>
           )}
 
           {visiblePet && (

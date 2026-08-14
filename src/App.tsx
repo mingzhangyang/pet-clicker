@@ -94,6 +94,17 @@ const FEEDBACK_SWEEP_RETRY_MS = 16;
 // A ceiling for the pathological case -- a held-down mouse, a script -- so the
 // list cannot outgrow what a screen could show even if a sweep is delayed.
 const MAX_FLOATING_TEXTS = 30;
+// Shown in the pet button before any photo has loaded -- no owned pet
+// uploaded yet, and no community pet to borrow. One is picked at random per
+// mount (not re-rolled on every render) so the empty state has a little
+// personality instead of always being the same character.
+const PLACEHOLDER_AVATARS = [
+  '/avatars/avatar-cat.webp',
+  '/avatars/avatar-dog.webp',
+  '/avatars/avatar-hedgehog.webp',
+  '/avatars/avatar-bird.webp',
+  '/avatars/avatar-rabbit.webp',
+];
 const WorldMap = lazy(() => import('./components/Map'));
 const FactCardPreview = lazy(() => import('./components/FactCardPreview'));
 const FactCardCollectionDialog = lazy(
@@ -114,6 +125,11 @@ function forgetOwnerToken(): void {
   } catch {
     // The in-memory owner state can still be cleared.
   }
+}
+
+function pickPlaceholderAvatar(): string {
+  const index = Math.floor(Math.random() * PLACEHOLDER_AVATARS.length);
+  return PLACEHOLDER_AVATARS[index];
 }
 
 function mapStartsOpen(): boolean {
@@ -309,6 +325,7 @@ export default function App() {
   const awaitingReviewRef = useRef<PetStatus | null>(null);
   awaitingReviewRef.current = ownedPet?.status ?? null;
   const [visitorId] = useState(browserVisitorId);
+  const [placeholderAvatar] = useState(pickPlaceholderAvatar);
   const [ownedImageUrl, setOwnedImageUrl] = useState<string | null>(null);
   const [showOwnedPet, setShowOwnedPet] = useState(false);
   const [moderationNoticeOpen, setModerationNoticeOpen] = useState(false);
@@ -1135,7 +1152,7 @@ export default function App() {
               type="button"
               onClick={handlePet}
               data-trick={trick ?? undefined}
-              className="pet-button relative z-10 flex h-52 w-52 cursor-pointer select-none items-center justify-center overflow-hidden rounded-full border-4 border-avatar-ring bg-surface-muted text-[145px] leading-none drop-shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-focus sm:h-64 sm:w-64 sm:text-[160px]"
+              className="pet-button relative z-10 flex h-52 w-52 cursor-pointer select-none items-center justify-center overflow-hidden rounded-full border-4 border-avatar-ring bg-surface-muted drop-shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-focus sm:h-64 sm:w-64"
               aria-label={
                 visiblePet
                   ? t('game.petNamed', {name: visiblePet.nickname})
@@ -1181,7 +1198,14 @@ export default function App() {
                   />
                 </>
               ) : (
-                <span aria-hidden="true">🐱</span>
+                <img
+                  src={placeholderAvatar}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-full w-full object-contain p-3"
+                  draggable={false}
+                  decoding="async"
+                />
               )}
             </button>
             <div className="absolute inset-0 z-0 rounded-full bg-glow opacity-80 blur-[100px] transition-opacity duration-500 group-hover:opacity-100" />

@@ -40,6 +40,7 @@ import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
 import GameProgress from './components/GameProgress';
 import ModerationBell from './components/ModerationBell';
+import ComboSparks from './components/ComboSparks';
 import ModerationNoticeDialog from './components/ModerationNoticeDialog';
 import PresenceIndicator from './components/PresenceIndicator';
 import SettingsMenu from './components/SettingsMenu';
@@ -49,6 +50,7 @@ import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
 import useGameProgress from './hooks/useGameProgress';
 import useFactCards from './hooks/useFactCards';
+import useComboStreak from './hooks/useComboStreak';
 import usePetSound from './hooks/usePetSound';
 import usePetTrick from './hooks/usePetTrick';
 import useStoredSound from './hooks/useStoredSound';
@@ -63,7 +65,7 @@ import {
   type FactCardId,
 } from './lib/fact-card-catalog';
 import {recordProductMetric} from './lib/product-metrics';
-import {TRICK_TEXT_KEY} from './lib/pet-tricks';
+import {pickFeedbackTextKey} from './lib/pet-tricks';
 import {
   useI18n,
   type TranslationKey,
@@ -77,7 +79,7 @@ import {
 import {petFeedbackOrigin} from './lib/pet-feedback';
 import {reconnectDelay} from './lib/reconnect';
 import {browserVisitorId} from './lib/visitor';
-import type {MapEvent} from './types';
+import type {FeedbackItem, MapEvent} from './types';
 
 const OWNER_TOKEN_KEY = 'pet-clicker-owner-token';
 const OWNED_PET_POLL_MIN_MS = 10_000;
@@ -276,9 +278,7 @@ export default function App() {
   const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
   const [mapLocations, setMapLocations] = useState<PetMapLocation[]>([]);
   const [loadingMapLocations, setLoadingMapLocations] = useState(false);
-  const [floatingTexts, setFloatingTexts] = useState<
-    Array<{id: string; x: number; y: number; text: string; expiresAt: number}>
-  >([]);
+  const [floatingTexts, setFloatingTexts] = useState<FeedbackItem[]>([]);
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
   const {
@@ -288,6 +288,7 @@ export default function App() {
     dismissPreview: dismissFactCardPreview,
   } = useFactCards(progress.level);
   const {trick, rollTrick} = usePetTrick();
+  const {registerClick} = useComboStreak();
   const {t, formatNumber, formatDate, locale} = useI18n();
   const [config, setConfig] = useState<CommunityConfig | null>(null);
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
@@ -842,11 +843,19 @@ export default function App() {
   const handlePet = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const advancement = advance();
     const petTrick = rollTrick();
+    const comboHit = registerClick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
     if (!firstInteractionRecordedRef.current) {
       firstInteractionRecordedRef.current = true;
       recordProductMetric({event: 'first_pet_interaction'});
     }
+    // Whether the floating bubble itself should carry the level-up text --
+    // only when nothing else already celebrates it. A card unlock gets the
+    // much bigger reveal card, so it doesn't need this too; every other
+    // level-up (Level 1, or anything past the fact-card catalog's own top
+    // level) previously had nothing to show beyond confetti and an
+    // sr-only announcement.
+    let showsLevelUpBubble = false;
     if (advancement.leveledUp) {
       recordProductMetric({event: 'level_completed'});
       const unlockedCardId = unlockFactCardForLevel(
@@ -870,6 +879,7 @@ export default function App() {
             );
           });
       } else {
+        showsLevelUpBubble = true;
         setLevelAnnouncement(
           t('game.levelUp', {level: advancement.progress.level}),
         );
@@ -878,6 +888,9 @@ export default function App() {
     }
     const eventId = crypto.randomUUID();
     const origin = petFeedbackOrigin(event);
+    const feedbackText = showsLevelUpBubble
+      ? t('game.levelUp', {level: advancement.progress.level})
+      : t(pickFeedbackTextKey(petTrick));
     setFloatingTexts((current) =>
       [
         ...current,
@@ -885,8 +898,9 @@ export default function App() {
           id: eventId,
           x: origin.x - 20 + Math.random() * 40,
           y: origin.y - 40,
-          text: t(petTrick ? TRICK_TEXT_KEY[petTrick] : 'game.affectionGain'),
+          text: feedbackText,
           expiresAt: Date.now() + FEEDBACK_LIFETIME_MS,
+          ...(comboHit ? {variant: 'combo' as const} : {}),
         },
       ].slice(-MAX_FLOATING_TEXTS),
     );
@@ -1076,6 +1090,7 @@ export default function App() {
               aria-hidden="true"
             >
               {item.text}
+              {item.variant === 'combo' && <ComboSparks />}
             </div>
           ))}
 

@@ -24,16 +24,19 @@ import type {
 } from '../shared/types';
 import AffectionCounter from './components/AffectionCounter';
 import Brand from './components/Brand';
+import ComboSparks from './components/ComboSparks';
 import GameProgress from './components/GameProgress';
 import PresenceIndicator from './components/PresenceIndicator';
 import SettingsMenu from './components/SettingsMenu';
 import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import SiteFooter from './components/SiteFooter';
+import useComboStreak from './hooks/useComboStreak';
 import useGameProgress from './hooks/useGameProgress';
 import usePetSound from './hooks/usePetSound';
 import usePetTrick from './hooks/usePetTrick';
 import useStoredSound from './hooks/useStoredSound';
+import type {FeedbackItem} from './types';
 import {
   isCommunityConfig,
   isPetSummary,
@@ -43,7 +46,7 @@ import {fireLevelUpConfetti} from './lib/confetti';
 import {recordProductMetric} from './lib/product-metrics';
 import {LocaleProvider, useI18n} from './lib/i18n';
 import {petFeedbackOrigin} from './lib/pet-feedback';
-import {TRICK_TEXT_KEY} from './lib/pet-tricks';
+import {pickFeedbackTextKey} from './lib/pet-tricks';
 import {reconnectDelay} from './lib/reconnect';
 import {browserVisitorId} from './lib/visitor';
 import './index.css';
@@ -99,12 +102,11 @@ function PetPage() {
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
   const {trick, rollTrick} = usePetTrick();
+  const {registerClick} = useComboStreak();
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   const [presence, setPresence] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
-  const [floating, setFloating] = useState<
-    Array<{id: string; x: number; y: number; text: string; expiresAt: number}>
-  >([]);
+  const [floating, setFloating] = useState<FeedbackItem[]>([]);
   const [visitorId] = useState(browserVisitorId);
   // Lazily: a `useRef` argument is evaluated on every render, and this one is
   // only ever read from the first.
@@ -272,6 +274,7 @@ function PetPage() {
     if (!pet) return;
     const advancement = advance();
     const petTrick = rollTrick();
+    const comboHit = registerClick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
     if (!firstInteractionRecorded.current) {
       firstInteractionRecorded.current = true;
@@ -291,8 +294,9 @@ function PetPage() {
           id: eventId,
           x: origin.x,
           y: origin.y - 30,
-          text: t(petTrick ? TRICK_TEXT_KEY[petTrick] : 'game.affectionGain'),
+          text: t(pickFeedbackTextKey(petTrick)),
           expiresAt: Date.now() + FEEDBACK_LIFETIME_MS,
+          ...(comboHit ? {variant: 'combo' as const} : {}),
         },
       ].slice(-MAX_FLOATING_TEXTS),
     );
@@ -370,6 +374,7 @@ function PetPage() {
               aria-hidden="true"
             >
               {item.text}
+              {item.variant === 'combo' && <ComboSparks />}
             </div>
           ))}
 

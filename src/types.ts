@@ -6,3 +6,15 @@ export interface MapEvent {
   isLocal?: boolean;
   locationId?: string;
 }
+
+/** One floating "+5 Affection"-style bubble spawned by a pet click. */
+export interface FeedbackItem {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  expiresAt: number;
+  /** A rapid-click combo gets a few extra particles riding along; everything
+   *  else renders as plain text. */
+  variant?: 'combo';
+}

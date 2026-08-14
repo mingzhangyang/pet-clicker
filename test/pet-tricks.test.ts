@@ -1,12 +1,18 @@
 import {describe, expect, it} from 'vitest';
 import {
+  COMBO_EVERY,
+  COMBO_WINDOW_MS,
+  FEEDBACK_TEXT_KEYS,
+  INITIAL_COMBO_STATE,
   INITIAL_TRICK_STATE,
   PET_TRICKS,
   TRICK_CHANCE,
   TRICK_DURATION_MS,
   TRICK_PITY_CLICKS,
   TRICK_TEXT_KEY,
+  nextCombo,
   nextTrick,
+  pickFeedbackTextKey,
 } from '../src/lib/pet-tricks';
 
 /** Feeds the pure reducer a fixed sequence of "random" values. */
@@ -70,5 +76,57 @@ describe('pet trick easter eggs', () => {
       expect(TRICK_DURATION_MS[trick]).toBeGreaterThan(0);
       expect(TRICK_TEXT_KEY[trick]).toMatch(/^game\.trick/);
     }
+  });
+});
+
+describe('feedback text variety', () => {
+  it('always defers to the trick text when a trick played', () => {
+    for (const trick of PET_TRICKS) {
+      expect(pickFeedbackTextKey(trick, () => 0)).toBe(TRICK_TEXT_KEY[trick]);
+    }
+  });
+
+  it('draws from the ordinary feedback pool when no trick played', () => {
+    expect(pickFeedbackTextKey(null, () => 0)).toBe(FEEDBACK_TEXT_KEYS[0]);
+    expect(pickFeedbackTextKey(null, () => 0.999)).toBe(
+      FEEDBACK_TEXT_KEYS.at(-1),
+    );
+  });
+});
+
+describe('rapid-click combo detection', () => {
+  it('does not hit before the combo threshold', () => {
+    let state = INITIAL_COMBO_STATE;
+    let now = 1_000;
+    for (let click = 1; click < COMBO_EVERY; click += 1) {
+      const result = nextCombo(state, now);
+      expect(result.comboHit).toBe(false);
+      expect(result.state.streak).toBe(click);
+      state = result.state;
+      now += 10;
+    }
+  });
+
+  it('hits on every Nth click of an unbroken rapid streak', () => {
+    let state = INITIAL_COMBO_STATE;
+    let now = 1_000;
+    let hits = 0;
+    for (let click = 1; click <= COMBO_EVERY * 3; click += 1) {
+      const result = nextCombo(state, now);
+      if (result.comboHit) hits += 1;
+      state = result.state;
+      now += 10;
+    }
+    expect(hits).toBe(3);
+  });
+
+  it('resets the streak once a gap exceeds the combo window', () => {
+    const midStreak = nextCombo(INITIAL_COMBO_STATE, 1_000);
+    const afterGap = nextCombo(
+      midStreak.state,
+      midStreak.state.lastClickAt + COMBO_WINDOW_MS + 1,
+    );
+    expect(afterGap.state.streak).toBe(1);
+    expect(afterGap.comboHit).toBe(false);
   });
 });

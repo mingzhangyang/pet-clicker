@@ -39,6 +39,64 @@ export const TRICK_TEXT_KEY: Record<PetTrick, TranslationKey> = {
   dash: 'game.trickDash',
 };
 
+/**
+ * A small rotation of ordinary (non-trick) feedback lines, so a petting burst
+ * doesn't repeat the exact same "+5 Affection" over and over. Kept the same
+ * size as `PET_TRICKS` on purpose -- a handful of variants, not an
+ * essay-length dictionary, matches the project's existing "small, fixed set"
+ * convention.
+ */
+export const FEEDBACK_TEXT_KEYS: readonly TranslationKey[] = [
+  'game.affectionGain',
+  'game.feedbackSweet',
+  'game.feedbackHappy',
+  'game.feedbackWarm',
+  'game.feedbackGlad',
+];
+
+/**
+ * Picks the floating text for one click. Pure, with an injectable `random`,
+ * for the same testability reason as `nextTrick`.
+ */
+export function pickFeedbackTextKey(
+  trick: PetTrick | null,
+  random: () => number = Math.random,
+): TranslationKey {
+  if (trick) return TRICK_TEXT_KEY[trick];
+  const index = Math.floor(random() * FEEDBACK_TEXT_KEYS.length);
+  return FEEDBACK_TEXT_KEYS[Math.min(FEEDBACK_TEXT_KEYS.length - 1, index)];
+}
+
+/** A click counts toward a combo if it lands within this long of the last one. */
+export const COMBO_WINDOW_MS = 450;
+
+/** Every Nth click in an unbroken rapid streak gets the bigger flourish. */
+export const COMBO_EVERY = 5;
+
+export interface ComboState {
+  streak: number;
+  lastClickAt: number;
+}
+
+export const INITIAL_COMBO_STATE: ComboState = {streak: 0, lastClickAt: 0};
+
+/**
+ * Tracks rapid-fire clicking so a quick burst gets an escalated flourish
+ * instead of looking identical to a single slow pet. Pure and clock-injected
+ * so the window boundary is testable without fake timers.
+ */
+export function nextCombo(
+  state: ComboState,
+  now: number,
+): {state: ComboState; comboHit: boolean} {
+  const withinWindow = now - state.lastClickAt < COMBO_WINDOW_MS;
+  const streak = withinWindow ? state.streak + 1 : 1;
+  return {
+    state: {streak, lastClickAt: now},
+    comboHit: streak > 0 && streak % COMBO_EVERY === 0,
+  };
+}
+
 export interface TrickState {
   clicksSinceTrick: number;
   lastTrick: PetTrick | null;

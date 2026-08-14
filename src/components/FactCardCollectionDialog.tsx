@@ -302,7 +302,16 @@ export default function FactCardCollectionDialog({
                 <div
                   key={card.id}
                   role="img"
-                  aria-label={t('facts.lockedCard', {number: position.current})}
+                  aria-label={t('facts.lockedCard', {
+                    number: position.current,
+                    // Locked-card numbering restarts at 1 within each tier
+                    // (matching the unlocked cards' own "01/12" labelling),
+                    // so the tier has to be part of the spoken name too --
+                    // otherwise a screen reader's rotor would list two
+                    // unrelated cards under the identical name "Undiscovered
+                    // card 5."
+                    tier: t(card.tier === 1 ? 'facts.tier1Label' : 'facts.tier2Label'),
+                  })}
                   className="fact-collection-card fact-card-locked"
                 >
                   <span className="fact-card-rail" aria-hidden="true">

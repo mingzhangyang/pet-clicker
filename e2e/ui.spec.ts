@@ -162,7 +162,7 @@ test('a level unlocks a persistent, sourced fact card without blocking petting',
     page.getByText('New field note', {exact: true}),
   ).toBeVisible();
   await expect(page.getByRole('heading', {name: 'Slow-Blink Hello'})).toBeVisible();
-  await expect(page.getByRole('button', {name: '1/12 fact cards'})).toBeVisible();
+  await expect(page.getByRole('button', {name: '1/24 fact cards'})).toBeVisible();
 
   // The inline reward never covers the core action.
   await petButton.click({force: true});
@@ -181,7 +181,7 @@ test('a level unlocks a persistent, sourced fact card without blocking petting',
   await dialog.getByRole('button', {name: 'Close fact cards'}).click();
   await page.reload();
   await expect(page.getByText('New field note')).toHaveCount(0);
-  await expect(page.getByRole('button', {name: '1/12 fact cards'})).toBeVisible();
+  await expect(page.getByRole('button', {name: '1/24 fact cards'})).toBeVisible();
 });
 
 test('existing levels backfill once and the collection follows the language', async ({
@@ -200,17 +200,17 @@ test('existing levels backfill once and the collection follows the language', as
   await page.goto('/');
 
   await expect(page.getByRole('heading', {name: 'Who Said That?'})).toBeVisible();
-  await expect(page.getByRole('button', {name: '4/12 fact cards'})).toBeVisible();
+  await expect(page.getByRole('button', {name: '4/24 fact cards'})).toBeVisible();
   await page.reload();
   await expect(page.getByText('New field note')).toHaveCount(0);
 
   await page.getByRole('button', {name: 'Settings'}).click();
   await page.getByRole('button', {name: /Language:/}).click();
-  await page.getByRole('button', {name: '知识卡 4/12'}).click();
+  await page.getByRole('button', {name: '知识卡 4/24'}).click();
   const dialog = page.getByRole('dialog', {name: '我的知识卡'});
   await expect(dialog.getByRole('button', {name: '慢眨眼问候'})).toBeVisible();
   await expect(
-    dialog.getByRole('img', {name: '待发现卡片 5'}),
+    dialog.getByRole('img', {name: '第一辑 待发现卡片 5'}),
   ).toBeVisible();
 });
 

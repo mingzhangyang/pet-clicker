@@ -652,7 +652,11 @@ a:focus-visible {
 }
 
 .streak-flame-icon {
-  background: light-dark(#ea580c, #fb923c);
+  /* The same semantic token `.fact-theme-streak` builds its palette from, so
+     the flame reads as one colour everywhere it appears -- the standalone
+     badge in GameProgress and the eyebrow icon inside the reveal card --
+     instead of two independently hand-picked oranges. */
+  background: var(--warn-fill);
   display: block;
   flex-shrink: 0;
   height: 0.8rem;

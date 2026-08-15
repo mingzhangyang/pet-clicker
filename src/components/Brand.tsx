@@ -24,8 +24,11 @@ export default function Brand({compact = false}: BrandProps) {
           controls, and a wrapped second line pushes the whole header taller --
           or, once the box is narrower than the word, spills across the pill. */}
       <span className="flex min-w-0 flex-col">
+        {/* A floor, not a target: keeps a squeezed header from crushing the
+            name to nothing when the right-hand pill cluster grows -- there's
+            always at least a partial label and an ellipsis, never a blank. */}
         <span
-          className={`truncate font-black tracking-tight text-ink ${
+          className={`min-w-[3.5rem] truncate font-black tracking-tight text-ink ${
             compact ? 'text-lg' : 'text-xl'
           }`}
         >

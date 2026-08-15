@@ -21,11 +21,12 @@ export default function PresenceIndicator({count}: PresenceIndicatorProps) {
 
   const alone = count <= 1;
   const full = alone ? t('presence.justYou') : t('presence.liveCount', {count: formatNumber(count)});
-  const short = alone
-    ? t('presence.justYouShort')
-    : t('presence.liveCountShort', {count: formatNumber(count)});
 
   return (
+    // Below `sm` the text label is dropped and only the dot shows -- the
+    // header is too narrow there to spend width on a second pill's copy
+    // without crowding the brand name. The dot's colour and pulse still
+    // carry "someone's here"; the full sentence stays for assistive tech.
     <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface-muted px-2.5 py-1.5">
       <span
         className={`presence-dot h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -34,12 +35,6 @@ export default function PresenceIndicator({count}: PresenceIndicatorProps) {
         aria-hidden="true"
       />
       <span className="sr-only">{full}</span>
-      <span
-        className="text-[0.65rem] font-bold tabular-nums text-ink-muted sm:hidden"
-        aria-hidden="true"
-      >
-        {short}
-      </span>
       <span
         className="hidden text-[0.65rem] font-bold tabular-nums text-ink-muted sm:inline"
         aria-hidden="true"

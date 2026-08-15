@@ -1176,6 +1176,37 @@ test('a total too wide for a phone header is shortened, not wrapped', async ({
   await expect(header.getByText(/Global affection: 123,456,789/)).toBeAttached();
 });
 
+test('the brand name never overlaps the pill cluster on a phone header', async ({
+  page,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) >= 640,
+    'Only a narrow header has to fight the pill cluster for space.',
+  );
+  await page.goto('/');
+
+  // Gate on the presence pill actually having rendered its first frame --
+  // both pills need to be on screen for this to be a meaningful check. The
+  // sr-only copy and the `sm:inline` copy share the same string, so pick
+  // the first match rather than asserting on a locator that resolves to two.
+  await expect(
+    page.locator('header').getByText(/right now/).first(),
+  ).toBeAttached();
+
+  const brandBox = (await page
+    .locator('header')
+    .getByText('Pet Clicker', {exact: true})
+    .boundingBox())!;
+  const affectionBox = (await page
+    .locator('header')
+    .getByText('Global', {exact: true})
+    .boundingBox())!;
+
+  // If the pill cluster ever outgrows the header again, this catches it
+  // colliding with (rather than gracefully truncating) the brand name.
+  expect(brandBox.x + brandBox.width).toBeLessThanOrEqual(affectionBox.x);
+});
+
 test('the counter shows a placeholder before its first total arrives', async ({
   page,
 }) => {

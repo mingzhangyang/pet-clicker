@@ -1117,12 +1117,18 @@ export default function App() {
           </div>
           {/* The two pills are the only part of the header that grows with
               live data (a lengthening total, a join/leave in presence), so
-              they're the only item that owns `ml-auto` and the only one
-              allowed to drop to a row of its own: it trails the icon
-              controls when both fit on the line, and wraps alone -- still
-              pinned to that line's right edge by the same margin -- when
-              they don't. Icons never move either way. */}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+              they're the only item allowed to drop to a row of its own.
+              Below `sm`, `w-full` forces that split unconditionally --
+              rather than only when the pills happen not to fit -- so the
+              row they land on is always the same shape: a full-width second
+              line with nothing else on it, which `justify-center` can then
+              centre them in. Icons never move either way, since their own
+              row never depends on what the pills do.
+
+              At `sm` and up there's always room for one line, so `w-auto`
+              plus `ml-auto` goes back to trailing the icon controls flush
+              against the row's right edge, as before. */}
+          <div className="flex w-full shrink-0 items-center justify-center gap-1.5 sm:w-auto sm:ml-auto sm:gap-3">
             <AffectionCounter count={globalClicks} />
             <PresenceIndicator count={presence} />
           </div>

@@ -19,14 +19,16 @@ export default function Brand({compact = false}: BrandProps) {
         height={compact ? 40 : 48}
         className="drop-shadow-lg transition-transform group-hover:scale-105"
       />
-      {/* The wordmark shortens rather than wraps. On the narrowest phones the
-          header cannot seat all of `Pet Clicker` beside the counter and the
-          controls, and a wrapped second line pushes the whole header taller --
-          or, once the box is narrower than the word, spills across the pill. */}
+      {/* The wordmark shortens rather than wraps: a wrapped second line would
+          push the whole header taller on its own, on top of whatever height
+          the pill cluster's own wrap already adds (see App.tsx's header row).
+          In practice the cluster wraps away long before Brand is squeezed
+          this far -- it's placed first and never shrinks to make room for a
+          later item -- but a floor here still guards the case where Brand's
+          own natural width can't fit the viewport at all. */}
       <span className="flex min-w-0 flex-col">
-        {/* A floor, not a target: keeps a squeezed header from crushing the
-            name to nothing when the right-hand pill cluster grows -- there's
-            always at least a partial label and an ellipsis, never a blank. */}
+        {/* A floor, not a target: even in that extreme case there's always at
+            least a partial label and an ellipsis, never a blank. */}
         <span
           className={`min-w-[3.5rem] truncate font-black tracking-tight text-ink ${
             compact ? 'text-lg' : 'text-xl'

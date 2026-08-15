@@ -1176,6 +1176,20 @@ test('a total too wide for a phone header is shortened, not wrapped', async ({
   await expect(header.getByText(/Global affection: 123,456,789/)).toBeAttached();
 });
 
+/**
+ * True only when two boxes actually cover shared pixels. A plain
+ * `brand.right <= cluster.left` comparison used to stand in for this, but it
+ * assumes the two are on the same line -- once the cluster is allowed to wrap
+ * onto its own row, that comparison can misfire on rows that never touch. A
+ * real rectangle intersection stays correct however the two are laid out.
+ */
+function boxesOverlap(
+  a: {x: number; y: number; width: number; height: number},
+  b: {x: number; y: number; width: number; height: number},
+) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
 test('the brand name never overlaps the pill cluster on a phone header', async ({
   page,
 }) => {
@@ -1203,8 +1217,61 @@ test('the brand name never overlaps the pill cluster on a phone header', async (
     .boundingBox())!;
 
   // If the pill cluster ever outgrows the header again, this catches it
-  // colliding with (rather than gracefully truncating) the brand name.
-  expect(brandBox.x + brandBox.width).toBeLessThanOrEqual(affectionBox.x);
+  // colliding with (rather than gracefully truncating or wrapping clear of)
+  // the brand name.
+  expect(boxesOverlap(brandBox, affectionBox)).toBe(false);
+});
+
+test('the brand name never overlaps the cluster once the moderation bell joins it', async ({
+  page,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) >= 640,
+    'Only a narrow header has to fight the full pill-and-icon cluster for space.',
+  );
+  // A signed-in owner's header carries a fourth control -- the bell -- on top
+  // of the two pills. That extra width is what actually crushed the brand
+  // name down to nothing in production; the anonymous case above never
+  // exercised it. Forcing a wide, multi-digit total (rather than trusting
+  // whatever the dev counter happens to hold) is what makes the crush
+  // reproduce reliably instead of only on a lucky draw.
+  //
+  // The project's mobile viewport (390px) is roomy enough that a crushed
+  // name still clears its neighbour by a few pixels -- WCAG's 320px reflow
+  // floor is where a real phone actually drove the two into each other, so
+  // that's the width this regression needs to be pinned at.
+  await page.setViewportSize({width: 320, height: page.viewportSize()!.height});
+  await mockOwnedPet(page, 'approved');
+  await page.route('**/api/click', (route) =>
+    route.fulfill({json: {success: true, globalClicks: 1_234_567}}),
+  );
+  await page.goto('/');
+
+  await expect(
+    page.locator('header').getByText(/right now/).first(),
+  ).toBeAttached();
+  await expect(
+    page.getByRole('button', {name: 'Your pet: a new review result is waiting'}),
+  ).toBeVisible();
+  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await expect(
+    page.locator('header').getByText(/Global affection: 1,234,567/),
+  ).toBeAttached();
+
+  const brandBox = (await page
+    .locator('header')
+    .getByText('Pet Clicker', {exact: true})
+    .boundingBox())!;
+  // The pill cluster wraps (or doesn't) as a single block, so its leading
+  // edge -- the "Global" label -- is where a crush first shows up; that's
+  // what actually collided with the brand name in production, not the bell
+  // trailing behind it.
+  const affectionBox = (await page
+    .locator('header')
+    .getByText('Global', {exact: true})
+    .boundingBox())!;
+
+  expect(boxesOverlap(brandBox, affectionBox)).toBe(false);
 });
 
 test('the counter shows a placeholder before its first total arrives', async ({

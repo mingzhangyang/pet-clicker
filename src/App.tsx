@@ -1089,14 +1089,21 @@ export default function App() {
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-canvas font-sans text-ink-strong selection:bg-pink-500/30">
       <header className="border-b border-hairline px-4 py-4 sm:px-6">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2">
           <Brand compact />
-          {/* The counter leads the cluster so the controls sit against the
-              right edge. A widening counter then grows into empty space
-              instead of shoving the buttons a visitor is aiming at. */}
-          <div className="flex items-center gap-1.5 sm:gap-3">
-            <AffectionCounter count={globalClicks} />
-            <PresenceIndicator count={presence} />
+          {/* Icon controls sit right after Brand with a plain `gap-3` -- no
+              auto margin of its own -- so its position is a function of
+              Brand's width alone, never the pills'. That's deliberate: an
+              earlier version gave this div the `ml-auto` instead, and a
+              growing total pushed *it* left to keep the pair flush against
+              the row's right edge, moving Settings under a visitor's thumb
+              (caught by the "growing counter never moves controls" test).
+              Bell + Settings also never grow with live data, so paired with
+              Brand they're always well under any real header width (~250px
+              at most, against a 320px reflow floor) -- the one pairing
+              `flex-wrap` can guarantee never has to split across lines,
+              wrapping always dropping the *next* item that doesn't fit. */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             {ownerToken && (
               <ModerationBell
                 unread={unreadModeration}
@@ -1107,6 +1114,17 @@ export default function App() {
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
             />
+          </div>
+          {/* The two pills are the only part of the header that grows with
+              live data (a lengthening total, a join/leave in presence), so
+              they're the only item that owns `ml-auto` and the only one
+              allowed to drop to a row of its own: it trails the icon
+              controls when both fit on the line, and wraps alone -- still
+              pinned to that line's right edge by the same margin -- when
+              they don't. Icons never move either way. */}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+            <AffectionCounter count={globalClicks} />
+            <PresenceIndicator count={presence} />
           </div>
         </div>
       </header>

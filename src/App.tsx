@@ -20,16 +20,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
-  ClickResponse,
   CommunityConfig,
-  OwnedPet,
   PetMapLocation,
-  PetMapResponse,
   PetSummary,
-  PetStatus,
   PetUploadResponse,
-  BroadcastClick,
-  StreamData,
 } from '../shared/types';
 import {
   campaignSourceFromSearch,
@@ -50,16 +44,16 @@ import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
 import useGameProgress from './hooks/useGameProgress';
 import useFactCards from './hooks/useFactCards';
+import useFloatingFeedback from './hooks/useFloatingFeedback';
+import useLiveStream from './hooks/useLiveStream';
+import useMapLocations from './hooks/useMapLocations';
+import useOwnedPet from './hooks/useOwnedPet';
 import useStreak from './hooks/useStreak';
 import useComboStreak from './hooks/useComboStreak';
 import usePetSound from './hooks/usePetSound';
 import usePetTrick from './hooks/usePetTrick';
 import useStoredSound from './hooks/useStoredSound';
-import {
-  isPetSummary,
-  isPublicPetLocation,
-  isRecord,
-} from './lib/pet-guards';
+import {isPetSummary, isRecord} from './lib/pet-guards';
 import {fireLevelUpConfetti} from './lib/confetti';
 import {
   FACT_CARD_CATALOG,
@@ -67,32 +61,18 @@ import {
 } from './lib/fact-card-catalog';
 import {recordProductMetric} from './lib/product-metrics';
 import {pickFeedbackTextKey} from './lib/pet-tricks';
+import {useI18n} from './lib/i18n';
 import {
-  useI18n,
-  type TranslationKey,
-  type TranslationParams,
-} from './lib/i18n';
-import {
-  hasUnseenModeration,
-  readSeenModeration,
-  writeSeenModeration,
-} from './lib/moderation-notice';
+  communityMessageText,
+  keyMessage,
+  statusCopy,
+  type CommunityMessage,
+} from './lib/pet-copy';
+import {isClickResponse} from './lib/stream-guards';
 import {petFeedbackOrigin} from './lib/pet-feedback';
-import {reconnectDelay} from './lib/reconnect';
 import {browserVisitorId} from './lib/visitor';
-import type {FeedbackItem, MapEvent} from './types';
+import type {MapEvent} from './types';
 
-const OWNER_TOKEN_KEY = 'pet-clicker-owner-token';
-const OWNED_PET_POLL_MIN_MS = 10_000;
-const OWNED_PET_POLL_MAX_MS = 5 * 60_000;
-// Matches the `.pet-feedback` animation. Past that the element is fully
-// transparent, so keeping it is keeping a node nobody can see.
-const FEEDBACK_LIFETIME_MS = 700;
-// How soon a sweep that cleared nothing tries again. See the sweep effect.
-const FEEDBACK_SWEEP_RETRY_MS = 16;
-// A ceiling for the pathological case -- a held-down mouse, a script -- so the
-// list cannot outgrow what a screen could show even if a sweep is delayed.
-const MAX_FLOATING_TEXTS = 30;
 // Shown in the pet button before any photo has loaded -- no owned pet
 // uploaded yet, and no community pet to borrow. One is picked at random per
 // mount (not re-rolled on every render) so the empty state has a little
@@ -113,22 +93,6 @@ const FactCardCollectionDialog = lazy(
   () => import('./components/FactCardCollectionDialog'),
 );
 
-function storedOwnerToken(): string | null {
-  try {
-    return localStorage.getItem(OWNER_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function forgetOwnerToken(): void {
-  try {
-    localStorage.removeItem(OWNER_TOKEN_KEY);
-  } catch {
-    // The in-memory owner state can still be cleared.
-  }
-}
-
 function pickPlaceholderAvatar(): string {
   const index = Math.floor(Math.random() * PLACEHOLDER_AVATARS.length);
   return PLACEHOLDER_AVATARS[index];
@@ -141,164 +105,7 @@ function mapStartsOpen(): boolean {
   );
 }
 
-// Validated per type rather than up front: only the counter events carry
-// `globalClicks`, so requiring it everywhere would force a meaningless value
-// onto events that have nothing to do with the counter.
-function isStreamData(value: unknown): value is StreamData {
-  if (!isRecord(value)) {
-    return false;
-  }
-  if (value.type === 'pet-published') {
-    return typeof value.petId === 'string' && value.petId.length > 0;
-  }
-  if (
-    typeof value.globalClicks !== 'number' ||
-    !Number.isFinite(value.globalClicks)
-  ) {
-    return false;
-  }
-  return (
-    value.type === 'init' ||
-    (value.type === 'clicks' &&
-      Array.isArray(value.clicks) &&
-      value.clicks.every(isBroadcastClick))
-  );
-}
-
-function isBroadcastClick(value: unknown): value is BroadcastClick {
-  return (
-    isRecord(value) &&
-    typeof value.eventId === 'string' &&
-    typeof value.lat === 'number' &&
-    Number.isFinite(value.lat) &&
-    typeof value.lng === 'number' &&
-    Number.isFinite(value.lng)
-  );
-}
-
-function isClickResponse(value: unknown): value is ClickResponse {
-  return (
-    isRecord(value) &&
-    value.success === true &&
-    typeof value.globalClicks === 'number' &&
-    Number.isFinite(value.globalClicks)
-  );
-}
-
-function isPetMapResponse(value: unknown): value is PetMapResponse {
-  return (
-    isRecord(value) &&
-    typeof value.truncated === 'boolean' &&
-    Array.isArray(value.locations) &&
-    value.locations.every(isPetMapLocation)
-  );
-}
-
-function isPetMapLocation(value: unknown): value is PetMapLocation {
-  return (
-    isPublicPetLocation(value) &&
-    isRecord(value) &&
-    typeof value.petCount === 'number' &&
-    Number.isFinite(value.petCount) &&
-    typeof value.totalAffection === 'number' &&
-    Number.isFinite(value.totalAffection)
-  );
-}
-
-function isOwnedPet(value: unknown): value is OwnedPet {
-  return (
-    isPetSummary(value) &&
-    isRecord(value) &&
-    ['pending', 'approved', 'review', 'rejected', 'expired'].includes(
-      String(value.status),
-    )
-  );
-}
-
-function statusCopy(
-  pet: OwnedPet,
-  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
-  formatDate: (value: string | number | Date) => string,
-): string {
-  switch (pet.status) {
-    case 'pending':
-      return t('game.status.pending');
-    case 'review':
-      return t('game.status.review');
-    case 'rejected':
-      return pet.moderationMessage || t('game.status.rejected');
-    case 'expired':
-      return t('game.status.expired');
-    case 'approved':
-      return pet.expiresAt
-        ? t('game.status.publicUntil', {date: formatDate(pet.expiresAt)})
-        : t('game.status.approved');
-  }
-}
-
-/**
- * The two lines the review-result modal shows.
- *
- * A decided pet leads with the verdict and follows with the specifics: how long
- * it stays public, or the moderator's own note where they left one. Any other
- * status has no verdict to announce, so the status line is the whole message.
- */
-function moderationNoticeCopy(
-  pet: OwnedPet | null,
-  t: (key: TranslationKey, params?: TranslationParams) => string,
-  formatDate: (value: string | number | Date) => string,
-): {headline: string; detail?: string} {
-  if (!pet) {
-    return {headline: t('notice.noPet')};
-  }
-  if (pet.status === 'approved') {
-    return {
-      headline: t('notice.approvedToast'),
-      detail: pet.expiresAt
-        ? t('game.status.publicUntil', {date: formatDate(pet.expiresAt)})
-        : undefined,
-    };
-  }
-  if (pet.status === 'rejected') {
-    return {
-      headline: t('notice.rejectedToast'),
-      detail: pet.moderationMessage ?? undefined,
-    };
-  }
-  return {headline: statusCopy(pet, t, formatDate)};
-}
-
-// The status line outlives the moment it was set: a visitor can read it, then
-// switch languages. Keeping the translation keys instead of the finished
-// sentence lets the message follow the interface.
-interface CommunityMessage {
-  keys: TranslationKey[];
-  params?: TranslationParams;
-}
-
-function keyMessage(
-  keys: TranslationKey | TranslationKey[],
-  params?: TranslationParams,
-): CommunityMessage {
-  return {keys: Array.isArray(keys) ? keys : [keys], params};
-}
-
-function communityMessageText(
-  message: CommunityMessage,
-  t: (key: TranslationKey, params?: TranslationParams) => string,
-): string {
-  return message.keys.map((key) => t(key, message.params)).join(' ');
-}
-
 export default function App() {
-  const [globalClicks, setGlobalClicks] = useState<number | null>(null);
-  // A live gauge, not a monotonic counter like `globalClicks` -- the latest
-  // frame simply replaces it, no ratcheting.
-  const [presence, setPresence] = useState<number | null>(null);
-  const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
-  const [mapLocations, setMapLocations] = useState<PetMapLocation[]>([]);
-  const [loadingMapLocations, setLoadingMapLocations] = useState(false);
-  const [floatingTexts, setFloatingTexts] = useState<FeedbackItem[]>([]);
   const {soundEnabled, setSoundEnabled} = useStoredSound();
   const {progress, advance} = useGameProgress();
   const {
@@ -318,17 +125,8 @@ export default function App() {
   const {t, formatNumber, formatDate, locale} = useI18n();
   const [config, setConfig] = useState<CommunityConfig | null>(null);
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
-  const [ownedPet, setOwnedPet] = useState<OwnedPet | null>(null);
-  const [ownerToken, setOwnerToken] = useState<string | null>(storedOwnerToken);
-  const [seenModeration, setSeenModeration] = useState(readSeenModeration);
-  // Reached from the WebSocket effect, which stays mounted for the page's life
-  // and so cannot close over the current pet.
-  const petPublishedRef = useRef<(petId: string) => void>(() => {});
-  const awaitingReviewRef = useRef<PetStatus | null>(null);
-  awaitingReviewRef.current = ownedPet?.status ?? null;
   const [visitorId] = useState(browserVisitorId);
   const [placeholderAvatar] = useState(pickPlaceholderAvatar);
-  const [ownedImageUrl, setOwnedImageUrl] = useState<string | null>(null);
   const [showOwnedPet, setShowOwnedPet] = useState(false);
   const [moderationNoticeOpen, setModerationNoticeOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -345,7 +143,6 @@ export default function App() {
   const [publicPetSource, setPublicPetSource] =
     useState<PetImpressionSource>('initial');
   const [publicPetImpressionKey, setPublicPetImpressionKey] = useState('');
-  const ownedImageUrlRef = useRef<string | null>(null);
   const recordedImpressionRef = useRef('');
   const firstInteractionRecordedRef = useRef(false);
   const emptyStateRecordedRef = useRef(false);
@@ -363,13 +160,27 @@ export default function App() {
     lng: (Math.random() - 0.5) * 360,
   }));
 
-  const setOwnedImage = useCallback((url: string | null) => {
-    if (ownedImageUrlRef.current) {
-      URL.revokeObjectURL(ownedImageUrlRef.current);
-    }
-    ownedImageUrlRef.current = url;
-    setOwnedImageUrl(url);
-  }, []);
+  const {
+    ownerToken,
+    ownedPet,
+    setOwnedPet,
+    ownedImageUrl,
+    unreadModeration,
+    moderationNotice,
+    loadOwnedPet,
+    saveToken: saveOwnerToken,
+    markModerationSeen,
+    deletePet: requestPetDeletion,
+    onPetPublished,
+  } = useOwnedPet(config, () =>
+    setCommunityMessage(keyMessage('game.ownerLoadFailed')),
+  );
+  const {globalClicks, presence, mapEvents, recordClicks, addMapEvent} =
+    useLiveStream(onPetPublished);
+  const {locations: mapLocations, loading: loadingMapLocations} =
+    useMapLocations(config?.petLocationsEnabled ?? false);
+  const {items: floatingTexts, add: addFloatingFeedback} =
+    useFloatingFeedback();
 
   const loadRandomPet = useCallback(async (
     exclude?: string,
@@ -478,72 +289,6 @@ export default function App() {
     [loadRandomPet],
   );
 
-  const loadMapLocations = useCallback(async () => {
-    setLoadingMapLocations(true);
-    try {
-      const response = await fetch('/api/pets/map');
-      const data: unknown = await response.json();
-      if (!response.ok || !isPetMapResponse(data)) {
-        throw new Error('Pet cities could not be loaded.');
-      }
-      setMapLocations(data.locations);
-    } catch (error) {
-      console.error('Failed to load pet cities', error);
-    } finally {
-      setLoadingMapLocations(false);
-    }
-  }, []);
-
-  const loadOwnedPet = useCallback(
-    async (token: string) => {
-      const authorization = {Authorization: `Bearer ${token}`};
-      const response = await fetch('/api/my-pet', {headers: authorization});
-      if (response.status === 401) {
-        forgetOwnerToken();
-        setOwnerToken(null);
-        setOwnedPet(null);
-        setOwnedImage(null);
-        return;
-      }
-      if (response.status === 204) {
-        setOwnedPet(null);
-        setOwnedImage(null);
-        return;
-      }
-      const data: unknown = await response.json();
-      if (!response.ok || !isRecord(data) || !isOwnedPet(data.pet)) {
-        throw new Error(`Owned pet request failed with status ${response.status}`);
-      }
-      setOwnedPet(data.pet);
-      if (data.pet.status === 'rejected' || data.pet.status === 'expired') {
-        setOwnedImage(null);
-        return;
-      }
-      const imageResponse = await fetch('/api/my-pet/image', {
-        headers: authorization,
-      });
-      if (imageResponse.ok) {
-        setOwnedImage(URL.createObjectURL(await imageResponse.blob()));
-      } else {
-        setOwnedImage(null);
-      }
-    },
-    [setOwnedImage],
-  );
-
-  // The broadcast carries only an id. The status and expiry still come from
-  // `/api/my-pet`, so there is one source of truth whether the news arrived over
-  // the socket, from a poll, or from a fresh visit.
-  petPublishedRef.current = (petId: string) => {
-    if (!ownerToken || ownedPet?.id !== petId) {
-      return;
-    }
-    void loadOwnedPet(ownerToken).catch(() => undefined);
-  };
-
-  const unreadModeration = hasUnseenModeration(ownedPet, seenModeration);
-  const moderationNotice = moderationNoticeCopy(ownedPet, t, formatDate);
-
   // The outcome goes in a modal rather than the status line at the foot of the
   // section: the bell is in the header, and that line renders about a thousand
   // pixels further down, so setting it left the click with nothing to show for
@@ -552,19 +297,8 @@ export default function App() {
   const openModerationNotice = () => {
     setShowOwnedPet(true);
     setModerationNoticeOpen(true);
-    if (ownedPet) {
-      writeSeenModeration(ownedPet);
-      setSeenModeration({petId: ownedPet.id, status: ownedPet.status});
-    }
+    markModerationSeen();
   };
-
-  useEffect(() => {
-    return () => {
-      if (ownedImageUrlRef.current) {
-        URL.revokeObjectURL(ownedImageUrlRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -608,205 +342,6 @@ export default function App() {
       disposed = true;
     };
   }, [loadRandomPet]);
-
-  useEffect(() => {
-    if (!config?.petLocationsEnabled) return;
-    void loadMapLocations();
-    const interval = window.setInterval(() => {
-      void loadMapLocations();
-    }, 60_000);
-    return () => window.clearInterval(interval);
-  }, [config?.petLocationsEnabled, loadMapLocations]);
-
-  // A human reviewer answers in hours, not seconds, so this backs off instead of
-  // asking every 12s forever, and goes silent entirely while the tab is hidden.
-  // Reading the status from a ref keeps the socket-independent schedule from
-  // being torn down and restarted -- with an extra immediate fetch each time --
-  // on every status change.
-  useEffect(() => {
-    if (!ownerToken || !config?.communityEnabled) {
-      return;
-    }
-    let disposed = false;
-    let timer: number | undefined;
-    let delay = OWNED_PET_POLL_MIN_MS;
-
-    const stillWaiting = () =>
-      awaitingReviewRef.current === 'pending' ||
-      awaitingReviewRef.current === 'review';
-
-    const schedule = () => {
-      if (disposed || document.hidden || !stillWaiting()) {
-        return;
-      }
-      timer = window.setTimeout(() => {
-        void refresh();
-      }, delay);
-      delay = Math.min(delay * 2, OWNED_PET_POLL_MAX_MS);
-    };
-
-    const refresh = async () => {
-      try {
-        await loadOwnedPet(ownerToken);
-      } catch (error) {
-        if (!disposed) {
-          setCommunityMessage(keyMessage('game.ownerLoadFailed'));
-          console.error('Failed to refresh the owned pet', error);
-        }
-      }
-      schedule();
-    };
-
-    const onVisibility = () => {
-      if (document.hidden || disposed) {
-        return;
-      }
-      // Coming back is the moment an answer is most likely to be waiting, so
-      // check at once and start the backoff over.
-      if (timer !== undefined) {
-        window.clearTimeout(timer);
-        timer = undefined;
-      }
-      delay = OWNED_PET_POLL_MIN_MS;
-      void refresh();
-    };
-
-    void refresh();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      disposed = true;
-      document.removeEventListener('visibilitychange', onVisibility);
-      if (timer !== undefined) {
-        window.clearTimeout(timer);
-      }
-    };
-  }, [config?.communityEnabled, loadOwnedPet, ownerToken]);
-
-  useEffect(() => {
-    let socket: WebSocket | null = null;
-    let retryTimer: number | undefined;
-    let retryAttempt = 0;
-    let disposed = false;
-    const connect = () => {
-      const streamUrl = new URL('/api/stream', window.location.href);
-      streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket = new WebSocket(streamUrl);
-      socket.addEventListener('open', () => {
-        retryAttempt = 0;
-      });
-      socket.addEventListener('message', (event) => {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(String(event.data));
-        } catch {
-          return;
-        }
-        if (!isStreamData(parsed)) {
-          return;
-        }
-        if (parsed.type === 'pet-published') {
-          petPublishedRef.current(parsed.petId);
-          return;
-        }
-        setGlobalClicks((current) =>
-          current === null
-            ? parsed.globalClicks
-            : Math.max(current, parsed.globalClicks),
-        );
-        // Tolerates a server that hasn't rolled out the field yet (or an
-        // older cached client) instead of clobbering the last known count.
-        if (typeof parsed.presence === 'number' && Number.isFinite(parsed.presence)) {
-          setPresence(parsed.presence);
-        }
-        if (parsed.type === 'clicks') {
-          // One frame now carries a window of clicks rather than a single one.
-          // The existing id de-duplication still applies, so a click this browser
-          // already drew locally does not get a second ping.
-          setMapEvents((current) => {
-            const seen = new Set(current.map((item) => item.id));
-            const added = parsed.clicks
-              .filter((click) => !seen.has(click.eventId))
-              .map((click) => ({
-                id: click.eventId,
-                lat: click.lat,
-                lng: click.lng,
-                timestamp: Date.now(),
-                isLocal: false,
-                locationId: click.locationId,
-              }));
-            return added.length === 0
-              ? current
-              : [...current, ...added].slice(-20);
-          });
-        }
-      });
-      socket.addEventListener('close', () => {
-        if (!disposed) {
-          retryTimer = window.setTimeout(connect, reconnectDelay(retryAttempt++));
-        }
-      });
-      socket.addEventListener('error', () => socket?.close());
-    };
-    connect();
-    return () => {
-      disposed = true;
-      if (retryTimer !== undefined) {
-        window.clearTimeout(retryTimer);
-      }
-      socket?.close();
-    };
-  }, []);
-
-  // Only runs while there is something to expire, and hands back the array it
-  // was given when nothing aged out. `filter` always allocates, so sweeping
-  // unconditionally re-rendered the whole page -- world map included -- once a
-  // second for as long as the tab stayed open, whether or not anyone was there.
-  const hasMapEvents = mapEvents.length > 0;
-  useEffect(() => {
-    if (!hasMapEvents) {
-      return;
-    }
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      setMapEvents((events) => {
-        const live = events.filter((event) => now - event.timestamp < 2_000);
-        return live.length === events.length ? events : live;
-      });
-    }, 1_000);
-    return () => window.clearInterval(interval);
-  }, [hasMapEvents]);
-
-  // Aimed at the oldest entry rather than restarted on every change. Petting is
-  // the one thing a visitor does continuously, and a timer that resets on each
-  // new label never fired at all under a steady click -- the finished
-  // animations just accumulated. Entries are appended in order, so the head is
-  // always the next to go, and one sweep clears everything already due.
-  //
-  // A sweep that clears nothing re-arms itself. A timeout can run a hair before
-  // the deadline it was handed -- the clock the scheduler works from is not the
-  // one `Date.now()` reads -- and then the filter drops no entry, which leaves
-  // the head, and so this effect's dependency, exactly as it was. Without the
-  // retry the effect would never run again, no later timer would ever be
-  // scheduled, and every label from that moment on would stay in the document
-  // for the life of the tab. That is the accumulation this sweep exists to
-  // prevent, reappearing through a door the first fix left open.
-  const nextFeedbackExpiry = floatingTexts[0]?.expiresAt;
-  useEffect(() => {
-    if (nextFeedbackExpiry === undefined) {
-      return;
-    }
-    let timeout = 0;
-    const sweep = () => {
-      const now = Date.now();
-      setFloatingTexts((texts) => texts.filter((text) => text.expiresAt > now));
-      timeout = window.setTimeout(sweep, FEEDBACK_SWEEP_RETRY_MS);
-    };
-    timeout = window.setTimeout(
-      sweep,
-      Math.max(0, nextFeedbackExpiry - Date.now()),
-    );
-    return () => window.clearTimeout(timeout);
-  }, [nextFeedbackExpiry]);
 
   const visiblePet = showOwnedPet ? ownedPet : publicPet;
   const visibleImage = showOwnedPet ? ownedImageUrl : publicPet?.imageUrl ?? null;
@@ -945,19 +480,13 @@ export default function App() {
     const feedbackText = showsLevelUpBubble
       ? t('game.levelUp', {level: advancement.progress.level})
       : t(pickFeedbackTextKey(petTrick));
-    setFloatingTexts((current) =>
-      [
-        ...current,
-        {
-          id: eventId,
-          x: origin.x - 20 + Math.random() * 40,
-          y: origin.y - 40,
-          text: feedbackText,
-          expiresAt: Date.now() + FEEDBACK_LIFETIME_MS,
-          ...(comboHit ? {variant: 'combo' as const} : {}),
-        },
-      ].slice(-MAX_FLOATING_TEXTS),
-    );
+    addFloatingFeedback({
+      id: eventId,
+      x: origin.x - 20 + Math.random() * 40,
+      y: origin.y - 40,
+      text: feedbackText,
+      ...(comboHit ? {variant: 'combo' as const} : {}),
+    });
     const publicEventLocation = clickablePetId ? visiblePet?.location : null;
     const eventLocation = publicEventLocation ?? displayLocation;
     const mapEvent: MapEvent = {
@@ -968,7 +497,7 @@ export default function App() {
       isLocal: true,
       ...(publicEventLocation ? {locationId: publicEventLocation.id} : {}),
     };
-    setMapEvents((events) => [...events.slice(-20), mapEvent]);
+    addMapEvent(mapEvent);
 
     void fetch('/api/click', {
       method: 'POST',
@@ -989,11 +518,7 @@ export default function App() {
         if (!response.ok || !isClickResponse(data)) {
           throw new Error(`Click sync failed with status ${response.status}`);
         }
-        setGlobalClicks((current) =>
-          current === null
-            ? data.globalClicks
-            : Math.max(current, data.globalClicks),
-        );
+        recordClicks(data.globalClicks);
         if (typeof data.petClicks === 'number' && clickablePetId) {
           if (showOwnedPet) {
             setOwnedPet((pet) =>
@@ -1018,15 +543,9 @@ export default function App() {
 
   const handleUploaded = (response: PetUploadResponse) => {
     const token = response.ownerToken ?? ownerToken;
-    let ownerKeySaved = true;
-    if (response.ownerToken) {
-      try {
-        localStorage.setItem(OWNER_TOKEN_KEY, response.ownerToken);
-      } catch {
-        ownerKeySaved = false;
-      }
-      setOwnerToken(response.ownerToken);
-    }
+    const ownerKeySaved = response.ownerToken
+      ? saveOwnerToken(response.ownerToken)
+      : true;
     setOwnedPet(response.pet);
     setShowOwnedPet(true);
     setCommunityMessage(
@@ -1044,29 +563,14 @@ export default function App() {
       return;
     }
     setDeletingPet(true);
-    let response: Response;
-    try {
-      response = await fetch('/api/my-pet', {
-        method: 'DELETE',
-        headers: {Authorization: `Bearer ${ownerToken}`},
-      });
-    } catch {
+    const deleted = await requestPetDeletion();
+    setDeletingPet(false);
+    if (!deleted) {
       setCommunityMessage(keyMessage('game.deleteFailed'));
-      setDeletingPet(false);
       return;
     }
-    if (!response.ok && response.status !== 204) {
-      setCommunityMessage(keyMessage('game.deleteFailed'));
-      setDeletingPet(false);
-      return;
-    }
-    forgetOwnerToken();
-    setOwnerToken(null);
-    setOwnedPet(null);
-    setOwnedImage(null);
     setShowOwnedPet(false);
     setDeleteConfirmOpen(false);
-    setDeletingPet(false);
     setCommunityMessage(keyMessage('game.deleted'));
   };
 

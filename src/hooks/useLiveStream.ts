@@ -1,0 +1,129 @@
+import {useEffect, useRef, useState} from 'react';
+import type {MapEvent} from '../types';
+import {isStreamData} from '../lib/stream-guards';
+import {reconnectDelay} from '../lib/reconnect';
+
+/**
+ * The single WebSocket connection behind the live affection counter, the
+ * presence gauge, and the map's click pulses. One socket for the page's
+ * life, reconnecting with backoff on every close.
+ *
+ * `onPetPublished` is read through a ref that's refreshed every render, not
+ * captured once -- the socket effect stays mounted for the page's life and
+ * so cannot close over a callback that changes with the owner's state.
+ */
+export default function useLiveStream(onPetPublished: (petId: string) => void) {
+  const [globalClicks, setGlobalClicks] = useState<number | null>(null);
+  // A live gauge, not a monotonic counter like `globalClicks` -- the latest
+  // frame simply replaces it, no ratcheting.
+  const [presence, setPresence] = useState<number | null>(null);
+  const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
+
+  const onPetPublishedRef = useRef(onPetPublished);
+  onPetPublishedRef.current = onPetPublished;
+
+  // Shared by the socket's own click frames and by the caller's optimistic
+  // local click, so a global total never regresses no matter which source
+  // reports last.
+  const recordClicks = (count: number) => {
+    setGlobalClicks((current) =>
+      current === null ? count : Math.max(current, count),
+    );
+  };
+
+  const addMapEvent = (event: MapEvent) => {
+    setMapEvents((events) => [...events.slice(-20), event]);
+  };
+
+  useEffect(() => {
+    let socket: WebSocket | null = null;
+    let retryTimer: number | undefined;
+    let retryAttempt = 0;
+    let disposed = false;
+    const connect = () => {
+      const streamUrl = new URL('/api/stream', window.location.href);
+      streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(streamUrl);
+      socket.addEventListener('open', () => {
+        retryAttempt = 0;
+      });
+      socket.addEventListener('message', (event) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(String(event.data));
+        } catch {
+          return;
+        }
+        if (!isStreamData(parsed)) {
+          return;
+        }
+        if (parsed.type === 'pet-published') {
+          onPetPublishedRef.current(parsed.petId);
+          return;
+        }
+        recordClicks(parsed.globalClicks);
+        // Tolerates a server that hasn't rolled out the field yet (or an
+        // older cached client) instead of clobbering the last known count.
+        if (typeof parsed.presence === 'number' && Number.isFinite(parsed.presence)) {
+          setPresence(parsed.presence);
+        }
+        if (parsed.type === 'clicks') {
+          // One frame now carries a window of clicks rather than a single one.
+          // The existing id de-duplication still applies, so a click this browser
+          // already drew locally does not get a second ping.
+          setMapEvents((current) => {
+            const seen = new Set(current.map((item) => item.id));
+            const added = parsed.clicks
+              .filter((click) => !seen.has(click.eventId))
+              .map((click) => ({
+                id: click.eventId,
+                lat: click.lat,
+                lng: click.lng,
+                timestamp: Date.now(),
+                isLocal: false,
+                locationId: click.locationId,
+              }));
+            return added.length === 0
+              ? current
+              : [...current, ...added].slice(-20);
+          });
+        }
+      });
+      socket.addEventListener('close', () => {
+        if (!disposed) {
+          retryTimer = window.setTimeout(connect, reconnectDelay(retryAttempt++));
+        }
+      });
+      socket.addEventListener('error', () => socket?.close());
+    };
+    connect();
+    return () => {
+      disposed = true;
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+      }
+      socket?.close();
+    };
+  }, []);
+
+  // Only runs while there is something to expire, and hands back the array it
+  // was given when nothing aged out. `filter` always allocates, so sweeping
+  // unconditionally re-rendered the whole page -- world map included -- once a
+  // second for as long as the tab stayed open, whether or not anyone was there.
+  const hasMapEvents = mapEvents.length > 0;
+  useEffect(() => {
+    if (!hasMapEvents) {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      setMapEvents((events) => {
+        const live = events.filter((event) => now - event.timestamp < 2_000);
+        return live.length === events.length ? events : live;
+      });
+    }, 1_000);
+    return () => window.clearInterval(interval);
+  }, [hasMapEvents]);
+
+  return {globalClicks, presence, mapEvents, recordClicks, addMapEvent};
+}

@@ -59,7 +59,10 @@ function sqlTimestamp(value) {
   if (!Number.isFinite(date.getTime())) {
     throw new Error('Report range contains an invalid timestamp.');
   }
-  return date.toISOString().replace('T', ' ').replace('Z', '');
+  // Analytics Engine types timestamp as DateTime; a string literal 422s.
+  // toDateTime() wants 'YYYY-MM-DD HH:MM:SS' (UTC, no millis).
+  const utc = date.toISOString().slice(0, 19).replace('T', ' ');
+  return `toDateTime('${utc}')`;
 }
 
 export function buildTotalsQuery(start, end) {
@@ -69,8 +72,8 @@ export function buildTotalsQuery(start, end) {
   blob3 AS outcome,
   SUM(_sample_interval * double1) AS total
 FROM ${PRODUCT_ANALYTICS_DATASET}
-WHERE timestamp >= '${sqlTimestamp(start)}'
-  AND timestamp < '${sqlTimestamp(end)}'
+WHERE timestamp >= ${sqlTimestamp(start)}
+  AND timestamp < ${sqlTimestamp(end)}
   AND blob4 = 'v1'
 GROUP BY event, source, outcome
 ORDER BY event, source, outcome`;
@@ -89,8 +92,8 @@ export function buildConnectionQuery(start, end) {
   AVG(double2) AS mean,
   SUM(_sample_interval * double1) AS readings
 FROM ${PRODUCT_ANALYTICS_DATASET}
-WHERE timestamp >= '${sqlTimestamp(start)}'
-  AND timestamp < '${sqlTimestamp(end)}'
+WHERE timestamp >= ${sqlTimestamp(start)}
+  AND timestamp < ${sqlTimestamp(end)}
   AND blob4 = 'v1'
   AND blob1 = 'stream_connections'`;
 }
@@ -101,8 +104,8 @@ export function buildPetQuery(start, end) {
   blob1 AS event,
   SUM(_sample_interval * double1) AS total
 FROM ${PRODUCT_ANALYTICS_DATASET}
-WHERE timestamp >= '${sqlTimestamp(start)}'
-  AND timestamp < '${sqlTimestamp(end)}'
+WHERE timestamp >= ${sqlTimestamp(start)}
+  AND timestamp < ${sqlTimestamp(end)}
   AND blob4 = 'v1'
   AND index1 != 'global'
   AND blob1 IN ('pet_impression', 'pet_click_accepted')

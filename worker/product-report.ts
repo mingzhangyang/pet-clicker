@@ -60,7 +60,12 @@ export async function queryProductAnalytics(
     },
   );
   if (!response.ok) {
-    throw new Error(`Analytics query failed with status ${response.status}.`);
+    const detail = (await response.text()).replace(/\s+/g, ' ').slice(0, 300);
+    throw new Error(
+      `Analytics query failed with status ${response.status}.${
+        detail ? ` ${detail}` : ''
+      }`,
+    );
   }
   const value: unknown = await response.json();
   if (!isAnalyticsQueryResponse(value)) {

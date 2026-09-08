@@ -24,8 +24,14 @@ describe('product analytics reports', () => {
     const pets = buildPetQuery(start, end);
 
     expect(totals).toContain('SUM(_sample_interval * double1)');
-    expect(totals).toContain("timestamp >= '2026-07-20 13:00:00.000'");
-    expect(totals).toContain("timestamp < '2026-07-27 13:00:00.000'");
+    // DateTime, not a string: Analytics Engine 422s `timestamp >= '...'`.
+    expect(totals).toContain(
+      "timestamp >= toDateTime('2026-07-20 13:00:00')",
+    );
+    expect(totals).toContain(
+      "timestamp < toDateTime('2026-07-27 13:00:00')",
+    );
+    expect(totals).not.toContain("timestamp >= '2026-07-20");
     expect(pets).toContain("index1 != 'global'");
     expect(pets).toContain("'pet_impression', 'pet_click_accepted'");
   });
@@ -41,8 +47,12 @@ describe('product analytics reports', () => {
     expect(connections).toContain('MAX(double2) AS peak');
     expect(connections).not.toContain('SUM(_sample_interval * double2)');
     expect(connections).toContain("blob1 = 'stream_connections'");
-    expect(connections).toContain("timestamp >= '2026-07-20 13:00:00.000'");
-    expect(connections).toContain("timestamp < '2026-07-27 13:00:00.000'");
+    expect(connections).toContain(
+      "timestamp >= toDateTime('2026-07-20 13:00:00')",
+    );
+    expect(connections).toContain(
+      "timestamp < toDateTime('2026-07-27 13:00:00')",
+    );
   });
 
   it('reports the connection peak against the sharding threshold', () => {

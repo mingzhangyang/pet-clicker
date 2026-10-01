@@ -8,11 +8,13 @@ Updated: 2026-10-01. Baseline: main `8427dd6`.
   this browser's tap; amber means another browser's tap. Connecting and
   reconnecting are shown explicitly. Location-less taps use a randomized visual
   position, never a visitor location.
-- The global affection total is live. City pet counts and affection are cached
-  snapshots refreshed about once a minute, with an additional D1 write-back
-  delay. The map explains that distinction and shows refresh failures rather
-  than claiming the community is empty. Returning to a visible tab refreshes
-  the snapshot; overlapping requests and updates after disposal are avoided.
+- The global affection total is live. City pet counts and affection deliberately
+  come only from the minute-bucketed aggregate snapshot, so they may lag by
+  about a minute. WebSocket city events remain visible as pulses but do not
+  mutate the snapshot total. The map explains that distinction and shows
+  refresh failures rather than claiming the community is empty. Returning to a
+  visible tab refreshes the snapshot; overlapping requests and updates after
+  disposal are avoided.
 - Optional geolocation allows 30 seconds and distinguishes permission denial,
   timeout, unsupported browsers, insufficient accuracy, network failure and
   rate limiting. Retry and skip are available; skipping or closing invalidates
@@ -38,8 +40,9 @@ Updated: 2026-10-01. Baseline: main `8427dd6`.
 - [ ] Check location denial, timeout, poor accuracy, retry, skip and closing
   the dialog while a lookup is pending. Exact coordinates must not leave the
   device; a successful location still requires explicit publishing consent.
-- [ ] Verify city counts as snapshots and the global counter as live. A map
-  request failure must not be shown as an empty community.
+- [ ] Verify city pet counts and city affection as snapshot values that may lag
+  by about a minute, live clicks as pulses only, and the global counter as live.
+  A map request failure must not be shown as an empty community.
 - [ ] Open an approved `/pet/:id/` URL and its share-image URL in a signed-out
   browser; check that a removed pet returns unavailable. Use the target
   platform's preview validator with an operator-authorized pet before launch.

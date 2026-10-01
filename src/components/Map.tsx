@@ -141,20 +141,10 @@ function WorldMap({
               }
               strokeWidth={1.25}
             />
-            {location.petCount > 1 && (
-              <text
-                x={cx}
-                y={cy + 2.5}
-                textAnchor="middle"
-                className="pointer-events-none fill-on-bright text-[7px] font-black"
-              >
-                {location.petCount > 99 ? '99+' : location.petCount}
-              </text>
-            )}
           </g>
         );
       }),
-    [locations, projection, selectedLocationId],
+    [formatNumber, locations, projection, selectedLocationId],
   );
 
   const markerButtons = useMemo(
@@ -164,7 +154,15 @@ function WorldMap({
         if (!coords) return null;
         const [cx, cy] = coords;
         const selected = location.id === selectedLocationId;
-        const label = t('map.markerLabel', {
+        const markerValue =
+          location.totalAffection > 999
+            ? '999+'
+            : formatNumber(location.totalAffection);
+        const labelKey =
+          location.petCount === 1
+            ? 'map.markerLabelSingle'
+            : 'map.markerLabelPlural';
+        const label = t(labelKey, {
           location: location.label,
           pets: formatNumber(location.petCount),
           affection: formatNumber(location.totalAffection),
@@ -181,14 +179,28 @@ function WorldMap({
             aria-label={label}
             title={label}
           >
-            <span
-              className={`h-3 w-3 rounded-full border ${
-                selected
-                  ? 'border-white bg-pink-400'
-                  : 'border-sky-100 bg-info-fill'
-              } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-125`}
-              aria-hidden="true"
-            />
+            {location.totalAffection > 0 ? (
+              <span
+                className={`inline-flex min-h-5 min-w-5 items-center justify-center rounded-full border px-1 text-[9px] font-black leading-none text-on-bright ${
+                  selected
+                    ? 'border-white bg-pink-400'
+                    : 'border-sky-100 bg-info-fill'
+                } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-110`}
+                data-map-marker-value={location.id}
+                aria-hidden="true"
+              >
+                {markerValue}
+              </span>
+            ) : (
+              <span
+                className={`h-3 w-3 rounded-full border ${
+                  selected
+                    ? 'border-white bg-pink-400'
+                    : 'border-sky-100 bg-info-fill'
+                } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-125`}
+                aria-hidden="true"
+              />
+            )}
           </button>
         );
       }),

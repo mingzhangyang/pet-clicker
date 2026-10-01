@@ -107,16 +107,16 @@ export function usePetUploadLocation({
             signal: controller.signal,
           });
           if (!current()) return;
+          if (response.status === 429) {
+            finish('upload.error.locationRateLimited');
+            return;
+          }
+          if (response.status === 404) {
+            finish('upload.error.locationNotFound');
+            return;
+          }
           if (!response.ok) {
-            finish(
-              response.status === 429
-                ? 'upload.error.locationRateLimited'
-                : response.status === 404
-                  ? 'upload.error.locationUnavailable'
-                  : response.status === 503
-                    ? 'upload.error.locationDisabled'
-                    : 'upload.error.locationFailed',
-            );
+            finish('upload.error.locationUnavailable');
             return;
           }
           const data: unknown = await response.json();
@@ -157,8 +157,12 @@ export function usePetUploadLocation({
     locating,
     error: errorKey ? t(errorKey) : null,
     add: () => {
+      if (!open || !enabled) return;
+      // Expanding the optional section is not consent to ask for a sensitive
+      // browser permission. The actual request stays behind the explicit
+      // "Use approximate location" button.
+      onStart();
       setExpanded(true);
-      locate();
     },
     locate,
     setConsent,

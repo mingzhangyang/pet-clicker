@@ -6,7 +6,6 @@ import {
 } from 'react';
 
 const SOUND_STORAGE_KEY = 'pet-clicker-sound-enabled';
-const SOUND_PROMPT_STORAGE_KEY = 'pet-clicker-sound-prompt-seen';
 
 function storedSoundPreference(): boolean {
   try {
@@ -16,14 +15,6 @@ function storedSoundPreference(): boolean {
     return localStorage.getItem(SOUND_STORAGE_KEY) !== 'false';
   } catch {
     return true;
-  }
-}
-
-function storedSoundPromptSeen(): boolean {
-  try {
-    return localStorage.getItem(SOUND_PROMPT_STORAGE_KEY) === 'true';
-  } catch {
-    return false;
   }
 }
 
@@ -40,19 +31,6 @@ export default function useStoredSound() {
   const [soundPreferenceSet, setSoundPreferenceSet] = useState(
     storedSoundPreferenceSet,
   );
-  const [soundPromptSeen, setSoundPromptSeen] = useState(
-    () => storedSoundPromptSeen() || storedSoundPreferenceSet(),
-  );
-  const [soundPromptOpen, setSoundPromptOpen] = useState(false);
-
-  const markPromptSeen = useCallback(() => {
-    setSoundPromptSeen(true);
-    try {
-      localStorage.setItem(SOUND_PROMPT_STORAGE_KEY, 'true');
-    } catch {
-      // The prompt still remains one-time for this page load.
-    }
-  }, []);
 
   useEffect(() => {
     if (!soundPreferenceSet) return;
@@ -63,31 +41,10 @@ export default function useStoredSound() {
     }
   }, [soundEnabled, soundPreferenceSet]);
 
-  const setSoundEnabled = useCallback(
-    (next: SetStateAction<boolean>) => {
-      setSoundEnabledState(next);
-      setSoundPreferenceSet(true);
-      markPromptSeen();
-      setSoundPromptOpen(false);
-    },
-    [markPromptSeen],
-  );
+  const setSoundEnabled = useCallback((next: SetStateAction<boolean>) => {
+    setSoundEnabledState(next);
+    setSoundPreferenceSet(true);
+  }, []);
 
-  const promptForSound = useCallback(() => {
-    if (soundEnabled || soundPromptSeen) return;
-    markPromptSeen();
-    setSoundPromptOpen(true);
-  }, [markPromptSeen, soundEnabled, soundPromptSeen]);
-
-  const dismissSoundPrompt = useCallback(() => {
-    setSoundEnabled(false);
-  }, [setSoundEnabled]);
-
-  return {
-    soundEnabled,
-    setSoundEnabled,
-    promptForSound,
-    soundPromptOpen,
-    dismissSoundPrompt,
-  };
+  return {soundEnabled, setSoundEnabled};
 }

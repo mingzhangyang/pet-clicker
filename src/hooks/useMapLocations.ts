@@ -4,6 +4,7 @@ import type {MapEvent} from '../types';
 import {isPetMapResponse} from '../lib/stream-guards';
 
 const REFRESH_INTERVAL_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_TRACKED_EVENT_IDS = 500;
 
 function withLiveDeltas(
@@ -33,6 +34,7 @@ export default function useMapLocations(
   const [failed, setFailed] = useState(false);
   const baseLocationsRef = useRef(new Map<string, PetMapLocation>());
   const liveDeltasRef = useRef(new Map<string, number>());
+  const preSnapshotRemoteDeltasRef = useRef(new Map<string, number>());
   const seenEventIdsRef = useRef(new Set<string>());
   const seenEventOrderRef = useRef<string[]>([]);
   const liveEventsRef = useRef(liveEvents);
@@ -50,10 +52,28 @@ export default function useMapLocations(
     return true;
   };
 
+  const recordRemoteEvent = (event: MapEvent) => {
+    if (event.isLocal || !event.locationId || !rememberEvent(event.id)) {
+      return false;
+    }
+    const current = liveDeltasRef.current.get(event.locationId) ?? 0;
+    liveDeltasRef.current.set(event.locationId, current + 1);
+    if (!initialSnapshotLoadedRef.current) {
+      const preSnapshot =
+        preSnapshotRemoteDeltasRef.current.get(event.locationId) ?? 0;
+      preSnapshotRemoteDeltasRef.current.set(
+        event.locationId,
+        preSnapshot + 1,
+      );
+    }
+    return true;
+  };
+
   useEffect(() => {
     if (!enabled) {
       baseLocationsRef.current = new Map();
       liveDeltasRef.current = new Map();
+      preSnapshotRemoteDeltasRef.current = new Map();
       seenEventIdsRef.current.clear();
       seenEventOrderRef.current = [];
       initialSnapshotLoadedRef.current = false;
@@ -68,12 +88,31 @@ export default function useMapLocations(
       if (inFlight || controller.signal.aborted) return;
       inFlight = true;
       setLoading(true);
+
+      // Events already visible when a request starts may be represented by
+      // that response. Record them before taking the boundary so the initial
+      // snapshot can consume only those remote events, not accepted local
+      // clicks or remote events that arrive while the request is in flight.
+      if (!initialSnapshotLoadedRef.current) {
+        for (const event of liveEventsRef.current) {
+          recordRemoteEvent(event);
+        }
+      }
+      const remoteDeltasAtRequestStart = !initialSnapshotLoadedRef.current
+        ? new Map(preSnapshotRemoteDeltasRef.current)
+        : null;
+
+      const request = new AbortController();
+      const abortRequest = () => request.abort();
+      controller.signal.addEventListener('abort', abortRequest);
+      const timer = window.setTimeout(abortRequest, REQUEST_TIMEOUT_MS);
+
       try {
         // The Worker uses the current minute bucket as part of its Cache API
         // key. Bypass the browser cache too, so returning to a visible tab
         // cannot accidentally reuse an older response.
         const response = await fetch('/api/pets/map', {
-          signal: controller.signal,
+          signal: request.signal,
           cache: 'no-store',
         });
         const data: unknown = await response.json();
@@ -87,25 +126,21 @@ export default function useMapLocations(
           const previousBase = baseLocationsRef.current;
           const nextDeltas = new Map<string, number>(liveDeltasRef.current);
 
-          // The first response is a snapshot boundary. Server events already
-          // visible by the time it arrives may have been included in that
-          // aggregate, but the client cannot identify which individual click
-          // rows D1 included. Treat the snapshot as authoritative for that
-          // boundary, consume those event ids, and only apply later events.
-          // Local pulses stay unconsumed here because their HTTP acceptance is
-          // recorded separately after the response arrives.
           if (!initialSnapshotLoadedRef.current) {
-            for (const event of liveEventsRef.current) {
-              if (!event.isLocal) rememberEvent(event.id);
+            for (const [locationId, delta] of remoteDeltasAtRequestStart ?? []) {
+              const current = nextDeltas.get(locationId) ?? 0;
+              const remaining = Math.max(0, current - delta);
+              if (remaining > 0) nextDeltas.set(locationId, remaining);
+              else nextDeltas.delete(locationId);
             }
-            nextDeltas.clear();
             initialSnapshotLoadedRef.current = true;
+            preSnapshotRemoteDeltasRef.current.clear();
           }
 
           // A fresh snapshot may include some or all of the clicks that were
-          // shown optimistically. Consume only the amount the snapshot has
-          // caught up with; if the edge cache is still on the old value, keep
-          // the local delta so the number never visibly jumps backwards.
+          // shown live. Consume only the amount the snapshot has caught up
+          // with; if the edge cache is still on the old value, keep the delta
+          // so the number never visibly jumps backwards.
           if (previousBase.size > 0) {
             for (const [locationId, delta] of nextDeltas) {
               const before = previousBase.get(locationId)?.totalAffection;
@@ -128,6 +163,8 @@ export default function useMapLocations(
         setFailed(true);
         console.error('Failed to load pet cities', error);
       } finally {
+        window.clearTimeout(timer);
+        controller.signal.removeEventListener('abort', abortRequest);
         inFlight = false;
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -155,11 +192,7 @@ export default function useMapLocations(
       // the click can still be rejected or rate-limited. App records the
       // location only after the HTTP response confirms acceptance. WebSocket
       // events are already server-accepted and can update the map directly.
-      if (event.isLocal || !event.locationId) continue;
-      if (!rememberEvent(event.id)) continue;
-      changed = true;
-      const current = liveDeltasRef.current.get(event.locationId) ?? 0;
-      liveDeltasRef.current.set(event.locationId, current + 1);
+      if (recordRemoteEvent(event)) changed = true;
     }
 
     if (changed) {

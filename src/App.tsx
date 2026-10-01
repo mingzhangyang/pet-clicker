@@ -177,10 +177,19 @@ export default function App() {
   } = useOwnedPet(config, () =>
     setCommunityMessage(keyMessage('game.ownerLoadFailed')),
   );
-  const {globalClicks, presence, mapEvents, streamStatus, recordClicks, addMapEvent} =
-    useLiveStream(onPetPublished);
-  const {locations: mapLocations, loading: loadingMapLocations, failed: mapLocationsFailed} =
-    useMapLocations(config?.petLocationsEnabled ?? false);
+  const {
+    globalClicks,
+    presence,
+    mapEvents,
+    streamStatus,
+    recordClicks,
+    addMapEvent,
+  } = useLiveStream({onPetPublished});
+  const {
+    locations: mapLocations,
+    loading: loadingMapLocations,
+    failed: mapLocationsFailed,
+  } = useMapLocations(config?.petLocationsEnabled ?? false);
   const {items: floatingTexts, add: addFloatingFeedback} =
     useFloatingFeedback();
 

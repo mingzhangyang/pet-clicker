@@ -31,11 +31,16 @@ export default function ShareLinkButton({
   const {t} = useI18n();
   const [status, setStatus] = useState('');
   const [manualUrl, setManualUrl] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  // Copying a sentence plus link is labelled as a message, not a link, so the
+  // manual fallback never names its contents wrongly.
+  const copiesMessage = clipboardText !== undefined && clipboardText !== url;
+  // Keyed on the destination only: share text can follow live data or the
+  // locale, and must not close the manual dialog while someone is copying.
   useEffect(() => {
     setStatus('');
     setManualUrl(null);
-  }, [url, text]);
+  }, [url]);
 
   useEffect(() => {
     if (manualUrl) {
@@ -53,10 +58,10 @@ export default function ShareLinkButton({
     try {
       await navigator.clipboard.writeText(url);
       onComplete('clipboard');
-      setStatus(t('share.copied'));
+      setStatus(t(copiesMessage ? 'share.messageCopied' : 'share.copied'));
     } catch {
       setManualUrl(url);
-      setStatus(t('share.manual'));
+      setStatus(t(copiesMessage ? 'share.manualMessage' : 'share.manual'));
     }
   };
 
@@ -107,7 +112,7 @@ export default function ShareLinkButton({
       <AppDialog
         open={manualUrl !== null}
         onClose={() => setManualUrl(null)}
-        title={t('share.title')}
+        title={t(copiesMessage ? 'share.messageTitle' : 'share.title')}
         className="max-w-md"
       >
         {manualUrl && (
@@ -115,10 +120,14 @@ export default function ShareLinkButton({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-xl font-black text-ink">
-                  {t('share.title')}
+                  {t(copiesMessage ? 'share.messageTitle' : 'share.title')}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-ink-subtle">
-                  {t('share.description')}
+                  {t(
+                    copiesMessage
+                      ? 'share.messageDescription'
+                      : 'share.description',
+                  )}
                 </p>
               </div>
               <button
@@ -130,15 +139,28 @@ export default function ShareLinkButton({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <input
-              ref={inputRef}
-              readOnly
-              value={manualUrl}
-              onFocus={(event) => event.currentTarget.select()}
-              className="mt-5 w-full rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-sm text-ink-body outline-none focus:border-info"
-              aria-label={t('share.link')}
-              data-dialog-autofocus
-            />
+            {copiesMessage ? (
+              <textarea
+                ref={inputRef}
+                readOnly
+                rows={4}
+                value={manualUrl}
+                onFocus={(event) => event.currentTarget.select()}
+                className="mt-5 w-full resize-none rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-sm leading-6 text-ink-body outline-none focus:border-info"
+                aria-label={t('share.message')}
+                data-dialog-autofocus
+              />
+            ) : (
+              <input
+                ref={inputRef}
+                readOnly
+                value={manualUrl}
+                onFocus={(event) => event.currentTarget.select()}
+                className="mt-5 w-full rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-sm text-ink-body outline-none focus:border-info"
+                aria-label={t('share.link')}
+                data-dialog-autofocus
+              />
+            )}
             <div className="mt-4 flex justify-end gap-3">
               <button
                 type="button"
@@ -149,7 +171,7 @@ export default function ShareLinkButton({
                 className="button-secondary"
               >
                 <Copy className="h-4 w-4" />
-                {t('share.select')}
+                {t(copiesMessage ? 'share.selectMessage' : 'share.select')}
               </button>
               <button
                 type="button"

@@ -131,9 +131,7 @@ export function nextTrick(
   // like the animation simply repeated.
   const candidates = PET_TRICKS.filter((trick) => trick !== state.lastTrick);
   const trick =
-    candidates[
-      Math.min(candidates.length - 1, Math.floor(random() * candidates.length))
-    ];
+    candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
 
   return {
     state: {clicksSinceTrick: 0, lastTrick: trick},

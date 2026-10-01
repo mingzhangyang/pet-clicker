@@ -90,10 +90,7 @@ function WorldMap({
       .translate([800 / 2, 450 / 2.2]); // Center projection within SVG viewBox
   }, []);
 
-  const pathGenerator = useMemo(
-    () => geoPath().projection(projection),
-    [projection],
-  );
+  const pathGenerator = useMemo(() => geoPath().projection(projection), [projection]);
 
   // Every ping the map draws is a new `events` array, so without this the
   // roughly 180 country outlines were re-projected on each click -- the one
@@ -117,7 +114,8 @@ function WorldMap({
         const coords = projection([location.lng, location.lat]);
         if (!coords) return null;
         const [cx, cy] = coords;
-        const radius = 4 + Math.min(Math.log2(location.petCount + 1) * 1.5, 7);
+        const radius =
+          4 + Math.min(Math.log2(location.petCount + 1) * 1.5, 7);
         const selected = location.id === selectedLocationId;
         return (
           <g key={location.id}>
@@ -210,7 +208,9 @@ function WorldMap({
         <div className="absolute left-4 top-4 z-10 hidden rounded-full border border-hairline bg-canvas-veil px-3 py-1.5 text-sm font-bold text-ink-body backdrop-blur md:block">
           {t('map.title')}
         </div>
-        <p className="sr-only">{t('map.description')}</p>
+        <p className="sr-only">
+          {t('map.description')}
+        </p>
         {failed && (
           <p className="absolute inset-0 flex items-center justify-center text-sm text-ink-subtle">
             {t('map.failed')}
@@ -283,6 +283,7 @@ function WorldMap({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-canvas-veil px-4 py-3 text-xs leading-5 text-ink-subtle">
         <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <span>{t('map.privacy')}</span>
           <span>{t(`map.stream.${streamStatus}`)}</span>
           <span className="inline-flex items-center gap-1.5">
             <span
@@ -293,7 +294,7 @@ function WorldMap({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span
-              className="h-2 w-2 rounded-full bg-amber-400"
+              className="h-2 w-2 rounded-full bg-amber-300"
               aria-hidden="true"
             />
             {t('map.remotePulse')}

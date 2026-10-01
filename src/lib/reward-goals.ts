@@ -9,8 +9,13 @@ export function nextRewardGoals(
   const earned = new Set(unlockedIds);
   const remaining = FACT_CARD_CATALOG.filter((card) => !earned.has(card.id));
   return {
+    // Takes the minimum rather than the first match so the answer does not
+    // depend on the catalog staying sorted by level.
     level:
-      remaining.find((card) => card.unlockLevel > level)?.unlockLevel ?? null,
+      remaining
+        .map((card) => card.unlockLevel)
+        .filter((unlockLevel) => unlockLevel > level)
+        .sort((a, b) => a - b)[0] ?? null,
     streakDays:
       remaining
         .map((card) => card.unlockStreakDays)

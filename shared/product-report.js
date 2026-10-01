@@ -151,7 +151,8 @@ function totalsByEvent(rows) {
 function mergeLegacyPublishEvents(totals) {
   const merged = {...totals};
   merged.publish_dialog_opened =
-    (merged.publish_dialog_opened ?? 0) + (merged.share_dialog_opened ?? 0);
+    (merged.publish_dialog_opened ?? 0) +
+    (merged.share_dialog_opened ?? 0);
   delete merged.share_dialog_opened;
   return merged;
 }
@@ -169,8 +170,7 @@ function totalsBySource(rows, event) {
 function totalsByOutcome(rows, event) {
   const totals = {};
   for (const row of rows) {
-    if (!row || row.event !== event || typeof row.outcome !== 'string')
-      continue;
+    if (!row || row.event !== event || typeof row.outcome !== 'string') continue;
     const outcome = row.outcome || 'unspecified';
     totals[outcome] = (totals[outcome] ?? 0) + finiteCount(row.total);
   }
@@ -183,7 +183,8 @@ function topPets(rows) {
     if (
       !row ||
       typeof row.pet_id !== 'string' ||
-      (row.event !== 'pet_impression' && row.event !== 'pet_click_accepted')
+      (row.event !== 'pet_impression' &&
+        row.event !== 'pet_click_accepted')
     ) {
       continue;
     }
@@ -319,7 +320,10 @@ export function buildProductReport({
       current.global_milestone_share_completed ?? 0,
       current.global_milestone_share_started ?? 0,
     ),
-    publication: rate(current.pet_published ?? 0, current.upload_accepted ?? 0),
+    publication: rate(
+      current.pet_published ?? 0,
+      current.upload_accepted ?? 0,
+    ),
     topTenShare: rate(topTenImpressions, impressions),
   };
   const eventNames = Object.keys(EVENT_LABELS);
@@ -529,8 +533,12 @@ export function buildProductReport({
     '</ul>' +
     '<h2>Pet impression sources</h2><ul>' +
     `<li>Initial: ${escapeHtml(integer(sources.initial ?? 0))}</li>` +
-    `<li>Meet another: ${escapeHtml(integer(sources.meet_another ?? 0))}</li>` +
-    `<li>Map location: ${escapeHtml(integer(sources.map_location ?? 0))}</li>` +
+    `<li>Meet another: ${escapeHtml(
+      integer(sources.meet_another ?? 0),
+    )}</li>` +
+    `<li>Map location: ${escapeHtml(
+      integer(sources.map_location ?? 0),
+    )}</li>` +
     `<li>Shared link: ${escapeHtml(
       integer(sources.shared_link ?? 0),
     )}</li></ul>` +

@@ -10,3 +10,25 @@ export function reachedGlobalMilestone(count: number | null): number | null {
     null
   );
 }
+
+export const GLOBAL_MILESTONE_DISMISSED_KEY =
+  'pet-clicker-global-milestone-dismissed';
+export const GLOBAL_MILESTONE_VIEWED_KEY = 'pet-clicker-global-milestone-viewed';
+
+/** The highest milestone recorded under `key`, or 0 when none is stored. */
+export function readStoredMilestone(key: string): number {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function writeStoredMilestone(key: string, milestone: number): void {
+  try {
+    localStorage.setItem(key, String(milestone));
+  } catch {
+    // Still applies for this page load.
+  }
+}

@@ -12,6 +12,17 @@
   to { opacity: 0; transform: scale(4); }
 }
 
+/* The global reduced-motion rule shortens every animation to 0.01ms, which
+ * would snap the pulse straight to its invisible end frame. Show a static,
+ * enlarged ring for the pulse's lifetime instead. */
+@media (prefers-reduced-motion: reduce) {
+  .map-click-pulse {
+    animation: none !important;
+    opacity: 0.6;
+    transform: scale(2);
+  }
+}
+
 .combo-celebration { animation: combo-celebration 350ms ease-out both; }
 @keyframes combo-celebration {
   from { opacity: 0; transform: translateY(4px) scale(0.96); }

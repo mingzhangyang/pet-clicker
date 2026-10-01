@@ -8,13 +8,10 @@ import {
   X,
 } from 'lucide-react';
 import {Fragment, useEffect, useRef, useState, type CSSProperties} from 'react';
-import {
-  FACT_CARDS,
-  factCardById,
-  type FactCardId,
-} from '../lib/fact-cards';
+import {FACT_CARDS, factCardById, type FactCardId} from '../lib/fact-cards';
 import {useI18n, type TranslationKey} from '../lib/i18n';
 import AppDialog from './AppDialog';
+import type {FactCardCatalogEntry} from '../lib/fact-card-catalog';
 import {
   FACT_CATEGORY_CLASS,
   FactCardEmblem,
@@ -50,6 +47,13 @@ export default function FactCardCollectionDialog({
   onSourceOpen,
 }: FactCardCollectionDialogProps) {
   const {locale, t} = useI18n();
+  const unlockRequirement = (card: FactCardCatalogEntry) =>
+    card.unlockStreakDays === undefined
+      ? t('facts.unlockLevel', {level: card.unlockLevel})
+      : t('facts.unlockEither', {
+          level: card.unlockLevel,
+          days: card.unlockStreakDays,
+        });
   const unlocked = new Set(unlockedIds);
   const complete = unlockedIds.length === FACT_CARDS.length;
   const tier1Cards = FACT_CARDS.filter((card) => card.tier === 1);
@@ -130,10 +134,16 @@ export default function FactCardCollectionDialog({
         <div className="mt-5 flex items-start gap-3">
           <div className="flex-1" aria-hidden="true">
             <div className="fact-collection-tier">
-              <p className="fact-collection-tier-label">{t('facts.tier1Label')}</p>
+              <p className="fact-collection-tier-label">
+                {t('facts.tier1Label')}
+              </p>
               <div
                 className="fact-collection-progress"
-                style={{'--fact-collection-columns': tier1Cards.length} as CSSProperties}
+                style={
+                  {
+                    '--fact-collection-columns': tier1Cards.length,
+                  } as CSSProperties
+                }
               >
                 {tier1Cards.map((card) => (
                   <span
@@ -147,10 +157,16 @@ export default function FactCardCollectionDialog({
             </div>
             {tier2Cards.length > 0 && (
               <div className="fact-collection-tier">
-                <p className="fact-collection-tier-label">{t('facts.tier2Label')}</p>
+                <p className="fact-collection-tier-label">
+                  {t('facts.tier2Label')}
+                </p>
                 <div
                   className="fact-collection-progress"
-                  style={{'--fact-collection-columns': tier2Cards.length} as CSSProperties}
+                  style={
+                    {
+                      '--fact-collection-columns': tier2Cards.length,
+                    } as CSSProperties
+                  }
                 >
                   {tier2Cards.map((card) => (
                     <span
@@ -223,7 +239,7 @@ export default function FactCardCollectionDialog({
                     {selected.copy[locale].title}
                   </h3>
                   <p className="mt-1 text-xs font-bold text-ink-muted">
-                    {t('facts.unlockedAt', {level: selected.unlockLevel})}
+                    {unlockRequirement(selected)}
                   </p>
                 </div>
               </div>
@@ -259,7 +275,8 @@ export default function FactCardCollectionDialog({
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {FACT_CARDS.map((card, index) => {
               const position = factCardPosition(card.id);
-              const startsTier2 = card.tier === 2 && FACT_CARDS[index - 1]?.tier === 1;
+              const startsTier2 =
+                card.tier === 2 && FACT_CARDS[index - 1]?.tier === 1;
               const cardElement = unlocked.has(card.id) ? (
                 <button
                   key={card.id}
@@ -290,7 +307,7 @@ export default function FactCardCollectionDialog({
                       {card.copy[locale].title}
                     </span>
                     <span className="mt-1 block text-xs font-bold text-ink-muted">
-                      {t('facts.unlockedAt', {level: card.unlockLevel})}
+                      {unlockRequirement(card)}
                     </span>
                   </span>
                   <ChevronRight
@@ -302,7 +319,7 @@ export default function FactCardCollectionDialog({
                 <div
                   key={card.id}
                   role="img"
-                  aria-label={t('facts.lockedCard', {
+                  aria-label={`${t('facts.lockedCard', {
                     number: position.current,
                     // Locked-card numbering restarts at 1 within each tier
                     // (matching the unlocked cards' own "01/12" labelling),
@@ -310,8 +327,10 @@ export default function FactCardCollectionDialog({
                     // otherwise a screen reader's rotor would list two
                     // unrelated cards under the identical name "Undiscovered
                     // card 5."
-                    tier: t(card.tier === 1 ? 'facts.tier1Label' : 'facts.tier2Label'),
-                  })}
+                    tier: t(
+                      card.tier === 1 ? 'facts.tier1Label' : 'facts.tier2Label',
+                    ),
+                  })}. ${unlockRequirement(card)}`}
                   className="fact-collection-card fact-card-locked"
                 >
                   <span className="fact-card-rail" aria-hidden="true">
@@ -321,9 +340,13 @@ export default function FactCardCollectionDialog({
                     <LockKeyhole className="h-5 w-5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="fact-overline">{t('facts.undiscovered')}</span>
+                    <span className="fact-overline">
+                      {t('facts.undiscovered')}
+                    </span>
                     <span className="fact-locked-rule mt-3 block" />
-                    <span className="fact-locked-rule mt-2 block w-2/3" />
+                    <span className="mt-2 block text-xs font-bold leading-5 text-ink-muted">
+                      {unlockRequirement(card)}
+                    </span>
                   </span>
                 </div>
               );

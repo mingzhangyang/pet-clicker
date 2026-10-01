@@ -10,6 +10,17 @@ import {
 } from '../shared/product-analytics';
 
 describe('product analytics event schema', () => {
+  it('accepts aggregate milestone events without allowing identifiers or arbitrary totals', () => {
+    for (const event of [
+      'global_milestone_viewed',
+      'global_milestone_share_started',
+      'global_milestone_share_completed',
+    ]) {
+      expect(parseProductMetric({event})).toEqual({event});
+      expect(parseProductMetric({event, visitorId: 'a-browser'})).toBeNull();
+      expect(parseProductMetric({event, count: 1_000_000})).toBeNull();
+    }
+  });
   it('maps aggregate and pet events without visitor or owner dimensions', () => {
     expect(productDataPoint('app_loaded')).toEqual({
       indexes: ['global'],

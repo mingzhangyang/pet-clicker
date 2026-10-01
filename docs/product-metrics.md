@@ -58,6 +58,11 @@ Dataset：`pet_clicker_product_events`
 `fact_card_unlocked` 只记录本次升级实际获得的新卡，不记录上线时按已有等级补发的卡；
 `fact_collection_opened` 和 `fact_source_opened` 每次页面加载最多各记录一次，且不包含卡片 ID、
 等级或访客标识。
+
+全球里程碑使用 `global_milestone_viewed`、`global_milestone_share_started` 和
+`global_milestone_share_completed`。展示按本次页面中的已达阈值去重；只有系统分享成功或
+剪贴板写入成功才算完成，取消和手动选择不算完成。这些事件不包含阈值、访客标识或分享正文，
+也不能证明收件人实际打开链接。产品实施及实验顺序见 `docs/trust-retention-growth.md`。
 空状态展示与其中的发布按钮分别记录 `empty_state_viewed` 和
 `empty_state_publish_clicked`。`publish_form_started` 在每次打开表单后的第一次编辑时记录，
 `publish_form_submit_attempted` 每次提交记录。`publish_form_failed` 的结果严格限制为

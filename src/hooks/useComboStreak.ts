@@ -1,5 +1,9 @@
-import {useCallback, useRef} from 'react';
-import {INITIAL_COMBO_STATE, nextCombo, type ComboState} from '../lib/pet-tricks';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {
+  INITIAL_COMBO_STATE,
+  nextCombo,
+  type ComboState,
+} from '../lib/pet-tricks';
 
 /**
  * Rewards rapid-fire clicking with a bigger flourish every `COMBO_EVERY`th
@@ -12,15 +16,23 @@ import {INITIAL_COMBO_STATE, nextCombo, type ComboState} from '../lib/pet-tricks
  */
 export default function useComboStreak() {
   const stateRef = useRef<ComboState>(INITIAL_COMBO_STATE);
+  const [milestone, setMilestone] = useState<number | null>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
 
   const registerClick = useCallback((): boolean => {
     const result = nextCombo(stateRef.current, Date.now());
     stateRef.current = result.state;
+    if (result.milestone !== null) {
+      setMilestone(result.milestone);
+      window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setMilestone(null), 4_000);
+    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return false;
     }
     return result.comboHit;
   }, []);
 
-  return {registerClick};
+  return {registerClick, milestone};
 }

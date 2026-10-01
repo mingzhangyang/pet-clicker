@@ -108,6 +108,9 @@ npm run d1:migrations:apply:local
 
 ## 验证
 
+地图可信度、奖励提示、全球里程碑及小规模推广实验的实施边界和发布检查见
+[`docs/trust-retention-growth.md`](docs/trust-retention-growth.md)。
+
 ```bash
 # 生成 binding 类型、三套 TypeScript 检查、Workers 测试、生产构建和资产审计
 npm run verify

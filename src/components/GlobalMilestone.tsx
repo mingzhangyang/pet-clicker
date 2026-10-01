@@ -1,0 +1,81 @@
+import {useEffect, useRef, useState} from 'react';
+import {Globe2, X} from 'lucide-react';
+import {useI18n} from '../lib/i18n';
+import {reachedGlobalMilestone} from '../lib/global-milestones';
+import {recordProductMetric} from '../lib/product-metrics';
+import ShareLinkButton from './ShareLinkButton';
+
+/** Uses an authoritative stream/HTTP total only. Historical achievements are
+ * visible on arrival; the live announcement is reserved for a new crossing. */
+export default function GlobalMilestone({count}: {count: number | null}) {
+  const {t, formatNumber} = useI18n();
+  const milestone = reachedGlobalMilestone(count);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const [announcement, setAnnouncement] = useState<number | null>(null);
+  const previous = useRef<number | null>(null);
+  const recorded = useRef<number | null>(null);
+  const visible = milestone !== null && milestone !== dismissed;
+  useEffect(() => {
+    if (
+      milestone !== null &&
+      previous.current !== null &&
+      milestone > previous.current
+    ) {
+      setAnnouncement(milestone);
+    }
+    if (count !== null) previous.current = count;
+    if (visible && recorded.current !== milestone) {
+      recorded.current = milestone;
+      recordProductMetric({event: 'global_milestone_viewed'});
+    }
+  }, [count, milestone, visible]);
+  if (!visible) return null;
+  const total = formatNumber(milestone);
+  return (
+    <aside
+      className="mt-3 w-full rounded-2xl border border-info-line bg-info-surface p-4"
+      aria-label={t('global.milestoneTitle')}
+    >
+      <div className="flex items-start gap-2">
+        <Globe2
+          className="mt-0.5 h-4 w-4 shrink-0 text-info"
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-info-ink">
+            {t('global.milestoneTitle')}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-ink-body">
+            {t('global.milestoneBody', {count: total})}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="icon-control -mr-2 -mt-2"
+          aria-label={t('global.milestoneDismiss')}
+          onClick={() => setDismissed(milestone)}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+      <ShareLinkButton
+        url={new URL('/', window.location.origin).toString()}
+        title={t('global.milestoneTitle')}
+        text={t('global.milestoneShareText', {count: total})}
+        clipboardText={`${t('global.milestoneShareText', {count: total})} ${new URL('/', window.location.origin).toString()}`}
+        label={t('global.milestoneShare')}
+        className="mt-2 inline-flex items-center gap-2 text-xs font-bold text-info-ink"
+        onStart={() =>
+          recordProductMetric({event: 'global_milestone_share_started'})
+        }
+        onComplete={() =>
+          recordProductMetric({event: 'global_milestone_share_completed'})
+        }
+      />
+      <span className="sr-only" role="status">
+        {announcement !== null &&
+          t('global.milestoneBody', {count: formatNumber(announcement)})}
+      </span>
+    </aside>
+  );
+}

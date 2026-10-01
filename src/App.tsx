@@ -30,6 +30,8 @@ import {
   type PetImpressionSource,
 } from '../shared/product-analytics';
 import AffectionCounter from './components/AffectionCounter';
+import ComboCelebration from './components/ComboCelebration';
+import GlobalMilestone from './components/GlobalMilestone';
 import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
 import GameProgress from './components/GameProgress';
@@ -121,7 +123,7 @@ export default function App() {
     dismissPreview: dismissFactCardPreview,
   } = useFactCards(progress.level, streak.count);
   const {trick, rollTrick} = usePetTrick();
-  const {registerClick} = useComboStreak();
+  const {registerClick, milestone: comboMilestone} = useComboStreak();
   const {t, formatNumber, formatDate, locale} = useI18n();
   const [config, setConfig] = useState<CommunityConfig | null>(null);
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
@@ -175,9 +177,9 @@ export default function App() {
   } = useOwnedPet(config, () =>
     setCommunityMessage(keyMessage('game.ownerLoadFailed')),
   );
-  const {globalClicks, presence, mapEvents, recordClicks, addMapEvent} =
+  const {globalClicks, presence, mapEvents, streamStatus, recordClicks, addMapEvent} =
     useLiveStream(onPetPublished);
-  const {locations: mapLocations, loading: loadingMapLocations} =
+  const {locations: mapLocations, loading: loadingMapLocations, failed: mapLocationsFailed} =
     useMapLocations(config?.petLocationsEnabled ?? false);
   const {items: floatingTexts, add: addFloatingFeedback} =
     useFloatingFeedback();
@@ -750,8 +752,11 @@ export default function App() {
             totalFactCards={FACT_CARD_CATALOG.length}
             onOpenFactCards={() => openFactCollection()}
             streakCount={streak.count}
+            unlockedFactCardIds={factCardCollection.unlockedIds}
           />
 
+          <ComboCelebration count={comboMilestone} />
+          <GlobalMilestone count={globalClicks} />
           {factCardPreviewId && (
             <Suspense fallback={null}>
               <FactCardPreview
@@ -944,6 +949,8 @@ export default function App() {
                 events={mapEvents}
                 locations={mapLocations}
                 loadingLocations={loadingMapLocations}
+                locationsFailed={mapLocationsFailed}
+                streamStatus={streamStatus}
                 selectedLocationId={visiblePet?.location?.id}
                 onSelectLocation={selectMapLocation}
               />

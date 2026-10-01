@@ -12,6 +12,10 @@ const EVENT_LABELS = {
   fact_card_unlocked: 'Fact cards unlocked',
   fact_collection_opened: 'Fact collections opened',
   fact_source_opened: 'Fact sources opened',
+  streak_milestone_reached: 'Visit-streak milestones reached',
+  global_milestone_viewed: 'Global milestones viewed',
+  global_milestone_share_started: 'Global milestone share starts',
+  global_milestone_share_completed: 'Global milestone share completions',
   empty_state_viewed: 'Empty-state views',
   empty_state_publish_clicked: 'Empty-state publish clicks',
   publish_form_started: 'Publish forms started',
@@ -147,8 +151,7 @@ function totalsByEvent(rows) {
 function mergeLegacyPublishEvents(totals) {
   const merged = {...totals};
   merged.publish_dialog_opened =
-    (merged.publish_dialog_opened ?? 0) +
-    (merged.share_dialog_opened ?? 0);
+    (merged.publish_dialog_opened ?? 0) + (merged.share_dialog_opened ?? 0);
   delete merged.share_dialog_opened;
   return merged;
 }
@@ -166,7 +169,8 @@ function totalsBySource(rows, event) {
 function totalsByOutcome(rows, event) {
   const totals = {};
   for (const row of rows) {
-    if (!row || row.event !== event || typeof row.outcome !== 'string') continue;
+    if (!row || row.event !== event || typeof row.outcome !== 'string')
+      continue;
     const outcome = row.outcome || 'unspecified';
     totals[outcome] = (totals[outcome] ?? 0) + finiteCount(row.total);
   }
@@ -179,8 +183,7 @@ function topPets(rows) {
     if (
       !row ||
       typeof row.pet_id !== 'string' ||
-      (row.event !== 'pet_impression' &&
-        row.event !== 'pet_click_accepted')
+      (row.event !== 'pet_impression' && row.event !== 'pet_click_accepted')
     ) {
       continue;
     }
@@ -312,10 +315,11 @@ export function buildProductReport({
       current.pet_share_completed ?? 0,
       current.pet_share_started ?? 0,
     ),
-    publication: rate(
-      current.pet_published ?? 0,
-      current.upload_accepted ?? 0,
+    globalMilestoneShareCompletion: rate(
+      current.global_milestone_share_completed ?? 0,
+      current.global_milestone_share_started ?? 0,
     ),
+    publication: rate(current.pet_published ?? 0, current.upload_accepted ?? 0),
     topTenShare: rate(topTenImpressions, impressions),
   };
   const eventNames = Object.keys(EVENT_LABELS);
@@ -363,6 +367,7 @@ export function buildProductReport({
     `Publish submit attempts / form starts: ${percent(rates.formSubmit)}`,
     `Accepted uploads / submit attempts: ${percent(rates.uploadCompletion)}`,
     `Completed pet shares / share starts: ${percent(rates.shareCompletion)}`,
+    `Completed global milestone shares / share starts: ${percent(rates.globalMilestoneShareCompletion)}`,
     `Published pets / accepted uploads: ${percent(rates.publication)}`,
     `Top 10 pet share of impressions: ${percent(rates.topTenShare)}`,
     '',
@@ -484,6 +489,9 @@ export function buildProductReport({
     `<li>Completed pet shares / share starts: ${escapeHtml(
       percent(rates.shareCompletion),
     )}</li>` +
+    `<li>Completed global milestone shares / share starts: ${escapeHtml(
+      percent(rates.globalMilestoneShareCompletion),
+    )}</li>` +
     `<li>Published pets / accepted uploads: ${escapeHtml(
       percent(rates.publication),
     )}</li>` +
@@ -521,12 +529,8 @@ export function buildProductReport({
     '</ul>' +
     '<h2>Pet impression sources</h2><ul>' +
     `<li>Initial: ${escapeHtml(integer(sources.initial ?? 0))}</li>` +
-    `<li>Meet another: ${escapeHtml(
-      integer(sources.meet_another ?? 0),
-    )}</li>` +
-    `<li>Map location: ${escapeHtml(
-      integer(sources.map_location ?? 0),
-    )}</li>` +
+    `<li>Meet another: ${escapeHtml(integer(sources.meet_another ?? 0))}</li>` +
+    `<li>Map location: ${escapeHtml(integer(sources.map_location ?? 0))}</li>` +
     `<li>Shared link: ${escapeHtml(
       integer(sources.shared_link ?? 0),
     )}</li></ul>` +

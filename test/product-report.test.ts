@@ -25,12 +25,8 @@ describe('product analytics reports', () => {
 
     expect(totals).toContain('SUM(_sample_interval * double1)');
     // DateTime, not a string: Analytics Engine 422s `timestamp >= '...'`.
-    expect(totals).toContain(
-      "timestamp >= toDateTime('2026-07-20 13:00:00')",
-    );
-    expect(totals).toContain(
-      "timestamp < toDateTime('2026-07-27 13:00:00')",
-    );
+    expect(totals).toContain("timestamp >= toDateTime('2026-07-20 13:00:00')");
+    expect(totals).toContain("timestamp < toDateTime('2026-07-27 13:00:00')");
     expect(totals).not.toContain("timestamp >= '2026-07-20");
     expect(pets).toContain("index1 != 'global'");
     expect(pets).toContain("'pet_impression', 'pet_click_accepted'");
@@ -165,6 +161,19 @@ describe('product analytics reports', () => {
           total: 2,
         },
         {event: 'pet_share_started', source: 'home', outcome: '', total: 8},
+        {event: 'global_milestone_viewed', source: '', outcome: '', total: 20},
+        {
+          event: 'global_milestone_share_started',
+          source: '',
+          outcome: '',
+          total: 4,
+        },
+        {
+          event: 'global_milestone_share_completed',
+          source: '',
+          outcome: '',
+          total: 1,
+        },
         {
           event: 'pet_share_completed',
           source: 'home',
@@ -197,6 +206,7 @@ describe('product analytics reports', () => {
     expect(report.data.rates.uploadCompletion).toBe(5 / 6);
     expect(report.data.rates.publishIntent).toBe(0.12);
     expect(report.data.rates.shareCompletion).toBe(0.5);
+    expect(report.data.rates.globalMilestoneShareCompletion).toBe(0.25);
     expect(report.data.rates.topTenShare).toBe(1);
     expect(report.data.topPets[0]).toEqual({
       petId: 'pet-a',
@@ -206,6 +216,13 @@ describe('product analytics reports', () => {
     expect(report.text).toContain('App loads: 100 · +25.0%');
     expect(report.text).toContain('Publish dialog opens: 12');
     expect(report.text).toContain('Completed pet shares / share starts: 50.0%');
+    expect(report.text).toContain('Global milestones viewed: 20');
+    expect(report.text).toContain(
+      'Completed global milestone shares / share starts: 25.0%',
+    );
+    expect(report.html).toContain(
+      '<li>Completed global milestone shares / share starts: 25.0%</li>',
+    );
     expect(report.text).toContain(
       'Fact cards unlocked / levels completed: 83.3%',
     );

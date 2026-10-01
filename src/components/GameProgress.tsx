@@ -2,6 +2,8 @@ import {LibraryBig, Sparkles} from 'lucide-react';
 import type {GameProgress as Progress} from '../hooks/useGameProgress';
 import {useI18n} from '../lib/i18n';
 import StreakBadge from './StreakBadge';
+import {nextRewardGoals} from '../lib/reward-goals';
+import type {FactCardId} from '../lib/fact-card-catalog';
 
 interface GameProgressProps {
   progress: Progress;
@@ -11,6 +13,7 @@ interface GameProgressProps {
   /** Omitted rather than 0 when a page (e.g. the share page) doesn't track
    *  a streak at all -- `StreakBadge` already hides itself at 0. */
   streakCount?: number;
+  unlockedFactCardIds?: readonly FactCardId[];
 }
 
 export default function GameProgress({
@@ -19,8 +22,12 @@ export default function GameProgress({
   totalFactCards,
   onOpenFactCards,
   streakCount,
+  unlockedFactCardIds,
 }: GameProgressProps) {
   const {t} = useI18n();
+  const goals = unlockedFactCardIds
+    ? nextRewardGoals(unlockedFactCardIds, progress.level, streakCount ?? 0)
+    : null;
   const collectionLabel =
     unlockedFactCards !== undefined &&
     totalFactCards !== undefined &&
@@ -86,7 +93,10 @@ export default function GameProgress({
                     {unlockedFactCards}/{totalFactCards}
                   </span>
                 </span>
-                <span className="fact-collection-mini-progress" aria-hidden="true">
+                <span
+                  className="fact-collection-mini-progress"
+                  aria-hidden="true"
+                >
                   <span
                     style={{
                       width: `${(unlockedFactCards / totalFactCards) * 100}%`,
@@ -101,6 +111,16 @@ export default function GameProgress({
           {progress.affection}/100
         </p>
       </div>
+      {goals && (goals.level !== null || goals.streakDays !== null) && (
+        <div className="mt-3 space-y-1 border-t border-hairline pt-3 text-xs leading-5 text-ink-muted">
+          {goals.level !== null && (
+            <p>{t('facts.nextLevelReward', {level: goals.level})}</p>
+          )}
+          {goals.streakDays !== null && (
+            <p>{t('facts.nextStreakReward', {days: goals.streakDays})}</p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

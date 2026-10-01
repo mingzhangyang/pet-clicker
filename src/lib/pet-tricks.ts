@@ -72,6 +72,7 @@ export const COMBO_WINDOW_MS = 450;
 
 /** Every Nth click in an unbroken rapid streak gets the bigger flourish. */
 export const COMBO_EVERY = 5;
+export const COMBO_MILESTONES: readonly number[] = [50, 100];
 
 export interface ComboState {
   streak: number;
@@ -88,12 +89,13 @@ export const INITIAL_COMBO_STATE: ComboState = {streak: 0, lastClickAt: 0};
 export function nextCombo(
   state: ComboState,
   now: number,
-): {state: ComboState; comboHit: boolean} {
+): {state: ComboState; comboHit: boolean; milestone: number | null} {
   const withinWindow = now - state.lastClickAt < COMBO_WINDOW_MS;
   const streak = withinWindow ? state.streak + 1 : 1;
   return {
     state: {streak, lastClickAt: now},
     comboHit: streak > 0 && streak % COMBO_EVERY === 0,
+    milestone: COMBO_MILESTONES.includes(streak) ? streak : null,
   };
 }
 
@@ -129,7 +131,9 @@ export function nextTrick(
   // like the animation simply repeated.
   const candidates = PET_TRICKS.filter((trick) => trick !== state.lastTrick);
   const trick =
-    candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
+    candidates[
+      Math.min(candidates.length - 1, Math.floor(random() * candidates.length))
+    ];
 
   return {
     state: {clicksSinceTrick: 0, lastTrick: trick},

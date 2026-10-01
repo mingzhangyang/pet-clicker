@@ -117,6 +117,10 @@ function WorldMap({
         const radius =
           4 + Math.min(Math.log2(location.petCount + 1) * 1.5, 7);
         const selected = location.id === selectedLocationId;
+        const markerValue =
+          location.totalAffection > 999
+            ? '999+'
+            : formatNumber(location.totalAffection);
         return (
           <g key={location.id}>
             <circle
@@ -141,20 +145,21 @@ function WorldMap({
               }
               strokeWidth={1.25}
             />
-            {location.petCount > 1 && (
+            {location.totalAffection > 0 && (
               <text
                 x={cx}
                 y={cy + 2.5}
                 textAnchor="middle"
                 className="pointer-events-none fill-on-bright text-[7px] font-black"
+                data-map-marker-value={location.id}
               >
-                {location.petCount > 99 ? '99+' : location.petCount}
+                {markerValue}
               </text>
             )}
           </g>
         );
       }),
-    [locations, projection, selectedLocationId],
+    [formatNumber, locations, projection, selectedLocationId],
   );
 
   const markerButtons = useMemo(
@@ -164,7 +169,11 @@ function WorldMap({
         if (!coords) return null;
         const [cx, cy] = coords;
         const selected = location.id === selectedLocationId;
-        const label = t('map.markerLabel', {
+        const labelKey =
+          location.petCount === 1
+            ? 'map.markerLabelSingle'
+            : 'map.markerLabelPlural';
+        const label = t(labelKey, {
           location: location.label,
           pets: formatNumber(location.petCount),
           affection: formatNumber(location.totalAffection),

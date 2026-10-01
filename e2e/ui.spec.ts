@@ -1313,6 +1313,29 @@ test('the settings menu opens, closes on Escape, and returns focus', async ({
   await expect(settings).toBeFocused();
 });
 
+test('sound defaults on and remembers an opt-out choice', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.clear();
+  });
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Pet the cat'}).click();
+  await page.getByRole('button', {name: 'Settings'}).click();
+  await expect(
+    page.getByRole('button', {name: 'Mute sound'}),
+  ).toBeVisible();
+  await page.getByRole('button', {name: 'Mute sound'}).click();
+  await expect(
+    page.getByRole('button', {name: 'Turn on sound'}),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', {name: 'Settings'}).click();
+  await expect(
+    page.getByRole('button', {name: 'Turn on sound'}),
+  ).toBeVisible();
+});
+
 test('the settings menu reaches the product introduction in both languages', async ({
   page,
 }) => {

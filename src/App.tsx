@@ -108,7 +108,13 @@ function mapStartsOpen(): boolean {
 }
 
 export default function App() {
-  const {soundEnabled, setSoundEnabled} = useStoredSound();
+  const {
+    soundEnabled,
+    setSoundEnabled,
+    promptForSound,
+    soundPromptOpen,
+    dismissSoundPrompt,
+  } = useStoredSound();
   const {progress, advance} = useGameProgress();
   const {
     streak,
@@ -189,7 +195,7 @@ export default function App() {
     locations: mapLocations,
     loading: loadingMapLocations,
     failed: mapLocationsFailed,
-  } = useMapLocations(config?.petLocationsEnabled ?? false);
+  } = useMapLocations(config?.petLocationsEnabled ?? false, mapEvents);
   const {items: floatingTexts, add: addFloatingFeedback} =
     useFloatingFeedback();
 
@@ -424,6 +430,7 @@ export default function App() {
     const petTrick = rollTrick();
     const comboHit = registerClick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
+    promptForSound();
     // `streak.count` from the render closure is correct for every click
     // after the first of a visit; only the very first click needs the
     // synchronous return value, since that's the one click where today's
@@ -754,6 +761,37 @@ export default function App() {
           <p className="-mt-2 text-sm font-bold text-accent-ink">
             {t('game.tapHint')}
           </p>
+
+          {soundPromptOpen && (
+            <div
+              role="dialog"
+              aria-labelledby="sound-prompt-title"
+              className="w-full rounded-2xl border border-info-line bg-info-surface p-4 text-left shadow-sm"
+            >
+              <p id="sound-prompt-title" className="text-sm font-black text-info-ink">
+                {t('sound.promptTitle')}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-ink-muted">
+                {t('sound.promptBody')}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled(true)}
+                  className="button-primary min-h-10 px-3 py-2 text-xs"
+                >
+                  {t('sound.enable')}
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissSoundPrompt}
+                  className="button-secondary min-h-10 px-3 py-2 text-xs"
+                >
+                  {t('sound.keepOff')}
+                </button>
+              </div>
+            </div>
+          )}
 
           <GameProgress
             progress={progress}

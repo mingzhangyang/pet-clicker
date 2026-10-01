@@ -96,6 +96,12 @@ export async function handlePetMap(
 
   const cache = caches.default;
   const cacheUrl = new URL('/api/pets/map', request.url);
+  // Cache API entries are otherwise addressed by one permanent key. Some edge
+  // runtimes keep a `max-age` response matchable longer than the browser's
+  // freshness window, so make the freshness boundary part of the key as well.
+  // The query is deliberately normalised here: callers cannot create an
+  // unbounded set of cache variants.
+  cacheUrl.search = `?window=${Math.floor(Date.now() / 60_000)}`;
   const cacheKey = new Request(cacheUrl, {method: 'GET'});
   const cached = await cache.match(cacheKey);
   if (cached) {
@@ -201,4 +207,3 @@ export async function applyPetCountDeltas(
  * its cache entry expires. Never blocks moderation: a failure only means the
  * pet keeps counting until the object refreshes it from D1.
  */
-

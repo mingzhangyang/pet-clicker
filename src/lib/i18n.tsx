@@ -21,6 +21,9 @@ const en = {
   'nav.backToGame': 'Back to the game',
   'sound.mute': 'Mute sound',
   'sound.enable': 'Turn on sound',
+  'sound.promptTitle': 'Would you like gentle sounds?',
+  'sound.promptBody': 'You can change this any time from Settings.',
+  'sound.keepOff': 'Keep sound off',
   'notice.none': 'Your pet: no new review result',
   'notice.unread': 'Your pet: a new review result is waiting',
   'notice.approvedToast': 'Your pet passed review and is public now.',
@@ -161,7 +164,9 @@ const en = {
   'map.loading': 'Loading pet cities…',
   'map.failed': 'The pet map is temporarily unavailable.',
   'map.empty': 'No pets have shared a city yet.',
-  'map.markerLabel':
+  'map.markerLabelSingle':
+    '{location}: {pets} pet, {affection} affection. Meet a pet here.',
+  'map.markerLabelPlural':
     '{location}: {pets} pets, {affection} affection. Meet a pet here.',
   'map.privacy': 'Markers show public city-level locations, never exact addresses.',
   'map.citiesFailed':
@@ -172,7 +177,7 @@ const en = {
   'map.localPulse': 'Your tap',
   'map.remotePulse': 'Another player’s tap',
   'map.snapshot':
-    'City totals refresh about once a minute and may lag behind live taps.',
+    'City totals refresh about once a minute; live taps update the affection number right away.',
   'map.dataCredit': 'Location data © GeoNames',
   'map.footnote':
     'Live pulses use a pet’s public city or a randomized visual position; visitors are never located when they click.',
@@ -338,6 +343,9 @@ const zh: Record<keyof typeof en, string> = {
   'nav.backToGame': '返回游戏',
   'sound.mute': '关闭声音',
   'sound.enable': '打开声音',
+  'sound.promptTitle': '要打开轻柔的声音吗？',
+  'sound.promptBody': '你也可以随时在“设置”中更改。',
+  'sound.keepOff': '保持关闭',
   'notice.none': '我的宠物：暂无新的审核结果',
   'notice.unread': '我的宠物：有新的审核结果',
   'notice.approvedToast': '你的宠物已通过审核，现在公开可见。',
@@ -466,7 +474,8 @@ const zh: Record<keyof typeof en, string> = {
   'map.loading': '正在加载宠物城市…',
   'map.failed': '宠物地图暂时不可用。',
   'map.empty': '还没有宠物公开所在城市。',
-  'map.markerLabel': '{location}：{pets} 只宠物，{affection} 次爱意。遇见这里的宠物。',
+  'map.markerLabelSingle': '{location}：{pets} 只宠物，{affection} 次爱意。遇见这里的宠物。',
+  'map.markerLabelPlural': '{location}：{pets} 只宠物，{affection} 次爱意。遇见这里的宠物。',
   'map.privacy': '标记只显示公开的城市级位置，不显示精确地址。',
   'map.citiesFailed': '城市汇总暂时无法更新；已显示的数字是上次获取的数据。',
   'map.stream.connecting': '正在连接实时互动…',
@@ -474,7 +483,7 @@ const zh: Record<keyof typeof en, string> = {
   'map.stream.reconnecting': '正在重新连接实时互动…',
   'map.localPulse': '你的点击',
   'map.remotePulse': '其他玩家的点击',
-  'map.snapshot': '城市汇总约每分钟刷新，可能落后于实时点击。',
+  'map.snapshot': '城市汇总约每分钟刷新；实时点击会立即更新爱意数字。',
   'map.dataCredit': '位置数据 © GeoNames',
   'map.footnote': '实时脉冲使用宠物公开城市或随机视觉位置；点击时绝不会定位访客。',
   'upload.eyebrow': '加入社区',

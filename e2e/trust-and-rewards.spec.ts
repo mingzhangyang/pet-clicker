@@ -149,12 +149,79 @@ test('a real click in an independent browser reaches the other browser map', asy
     await expect(page.locator('.map-click-pulse.fill-pink-500')).toHaveCount(0);
     await expect(
       page.getByText(
-        'City totals refresh about once a minute and may lag behind live taps.',
+        'City totals refresh about once a minute; live taps update the affection number right away.',
       ),
     ).toBeVisible();
   } finally {
     await other.close();
   }
+});
+
+test('city marker shows live affection and uses singular pet copy', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.clear();
+  });
+  await page.unroute('**/api/pets/random**');
+  await page.unroute('**/api/pets/map');
+  const location = {
+    id: 'test-city',
+    label: 'Test City, Test Region, Test Country',
+    city: 'Test City',
+    region: 'Test Region',
+    countryCode: 'TC',
+    lat: 12.5,
+    lng: -45.5,
+  };
+  await page.route('**/api/pets/random**', (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: '11111111-1111-4111-8111-111111111111',
+          nickname: 'Mochi',
+          bio: '',
+          imageUrl: '/avatars/avatar-cat.webp',
+          petCount: 83,
+          expiresAt: null,
+          location,
+        },
+      },
+    }),
+  );
+  await page.route('**/api/pets/map**', (route) =>
+    route.fulfill({
+      json: {
+        locations: [{...location, petCount: 1, totalAffection: 83}],
+        truncated: false,
+      },
+    }),
+  );
+  await page.route('**/api/click', (route) =>
+    route.fulfill({
+      json: {success: true, globalClicks: 1, petClicks: 84},
+    }),
+  );
+  await page.goto('/');
+  await openMap(page);
+  await expect(
+    page.locator('[data-map-marker-value="test-city"]'),
+  ).toHaveText('83');
+  await expect(
+    page.getByRole('button', {
+      name: /Test City, Test Region, Test Country: 1 pet, 83 affection/,
+    }),
+  ).toBeVisible();
+
+  await page.getByRole('button', {name: 'Pet Mochi'}).click();
+  await expect(
+    page.locator('[data-map-marker-value="test-city"]'),
+  ).toHaveText('84');
+  await expect(
+    page.getByRole('button', {
+      name: /Test City, Test Region, Test Country: 1 pet, 84 affection/,
+    }),
+  ).toBeVisible();
 });
 
 test('map failure is not presented as an empty community, and reconnecting is explicit', async ({
@@ -376,6 +443,11 @@ test('permission denial explains recovery and skipping ignores a late location c
   });
   const dialog = await openUploadDetails(page);
   await dialog.getByRole('button', {name: 'Add approximate location'}).click();
+  await expect(
+    dialog.getByRole('button', {name: 'Use approximate location'}),
+  ).toBeVisible();
+  expect(resolutions).toBe(0);
+  await dialog.getByRole('button', {name: 'Use approximate location'}).click();
   await expect(
     dialog.getByText(/Location permission was denied/),
   ).toBeVisible();

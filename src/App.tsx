@@ -183,18 +183,13 @@ export default function App() {
   } = useOwnedPet(config, () =>
     setCommunityMessage(keyMessage('game.ownerLoadFailed')),
   );
-  const {
-    globalClicks,
-    presence,
-    mapEvents,
-    streamStatus,
-    recordClicks,
-    addMapEvent,
-  } = useLiveStream({onPetPublished});
+  const {globalClicks, presence, mapEvents, streamStatus, recordClicks, addMapEvent} =
+    useLiveStream(onPetPublished);
   const {
     locations: mapLocations,
     loading: loadingMapLocations,
     failed: mapLocationsFailed,
+    recordAcceptedClick,
   } = useMapLocations(config?.petLocationsEnabled ?? false, mapEvents);
   const {items: floatingTexts, add: addFloatingFeedback} =
     useFloatingFeedback();
@@ -538,6 +533,7 @@ export default function App() {
         }
         recordClicks(data.globalClicks);
         if (typeof data.petClicks === 'number' && clickablePetId) {
+          recordAcceptedClick(eventId, mapEvent.locationId);
           if (showOwnedPet) {
             setOwnedPet((pet) =>
               pet?.id === clickablePetId ? {...pet, petCount: data.petClicks!} : pet,

@@ -111,6 +111,10 @@ export function usePetUploadLocation({
             finish('upload.error.locationRateLimited');
             return;
           }
+          if (response.status === 404) {
+            finish('upload.error.locationNotFound');
+            return;
+          }
           if (!response.ok) {
             finish('upload.error.locationUnavailable');
             return;

@@ -27,17 +27,21 @@ function storedSoundPromptSeen(): boolean {
   }
 }
 
+function storedSoundPreferenceSet(): boolean {
+  try {
+    return localStorage.getItem(SOUND_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export default function useStoredSound() {
   const [soundEnabled, setSoundEnabledState] = useState(storedSoundPreference);
-  const [soundPreferenceSet, setSoundPreferenceSet] = useState(() => {
-    try {
-      return localStorage.getItem(SOUND_STORAGE_KEY) !== null;
-    } catch {
-      return false;
-    }
-  });
+  const [soundPreferenceSet, setSoundPreferenceSet] = useState(
+    storedSoundPreferenceSet,
+  );
   const [soundPromptSeen, setSoundPromptSeen] = useState(
-    storedSoundPromptSeen,
+    () => storedSoundPromptSeen() || storedSoundPreferenceSet(),
   );
   const [soundPromptOpen, setSoundPromptOpen] = useState(false);
 

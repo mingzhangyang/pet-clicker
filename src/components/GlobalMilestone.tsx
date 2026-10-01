@@ -23,6 +23,8 @@ export default function GlobalMilestone({count}: {count: number | null}) {
   );
   const [announcement, setAnnouncement] = useState<number | null>(null);
   const previous = useRef<number | null>(null);
+  // Fallback when storage is blocked and the stored value never updates.
+  const recorded = useRef(0);
   const visible = milestone !== null && milestone > dismissed;
   useEffect(() => {
     if (
@@ -35,8 +37,10 @@ export default function GlobalMilestone({count}: {count: number | null}) {
     if (count !== null) previous.current = count;
     if (
       visible &&
+      milestone > recorded.current &&
       milestone > readStoredMilestone(GLOBAL_MILESTONE_VIEWED_KEY)
     ) {
+      recorded.current = milestone;
       writeStoredMilestone(GLOBAL_MILESTONE_VIEWED_KEY, milestone);
       recordProductMetric({event: 'global_milestone_viewed'});
     }

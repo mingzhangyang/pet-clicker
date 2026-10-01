@@ -394,3 +394,34 @@ test('permission denial explains recovery and skipping ignores a late location c
   ).toBeVisible();
   expect(resolutions).toBe(0);
 });
+
+test('blocked storage still records a milestone view once per page', async ({
+  page,
+}) => {
+  let socket: WebSocketRoute;
+  const metrics: string[] = [];
+  await page.route('**/api/metrics', async (route) => {
+    metrics.push(route.request().postDataJSON().event);
+    await route.fulfill({status: 204});
+  });
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Blocked', 'SecurityError');
+    };
+  });
+  await page.routeWebSocket(/\/api\/stream/, (route) => {
+    socket = route;
+    route.send(JSON.stringify({type: 'init', globalClicks: 1_000, presence: 1}));
+  });
+  await page.goto('/');
+  await expect(
+    page.getByRole('button', {name: 'Share this milestone'}),
+  ).toBeVisible();
+  for (const globalClicks of [1_001, 1_002, 1_003]) {
+    socket!.send(JSON.stringify({type: 'clicks', globalClicks, clicks: []}));
+    await expect(page.getByText(`: 1,00${globalClicks % 10}`)).toBeAttached();
+  }
+  expect(
+    metrics.filter((event) => event === 'global_milestone_viewed').length,
+  ).toBe(1);
+});

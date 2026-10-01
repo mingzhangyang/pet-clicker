@@ -4,10 +4,6 @@ export interface MapEvent {
   lng: number;
   timestamp: number;
   isLocal?: boolean;
-  /** True once either HTTP or the server WebSocket has accepted the click. */
-  accepted?: boolean;
-  /** Monotonic server sequence used to reconcile map snapshots exactly. */
-  sequence?: number;
   locationId?: string;
 }
 

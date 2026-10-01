@@ -35,12 +35,6 @@ export default function useLiveStream({
   const onPetPublishedRef = useRef(onPetPublished);
   onPetPublishedRef.current = onPetPublished;
 
-  // Remote map events need a D1 snapshot baseline before they can safely
-  // become city-total deltas. Keep the socket itself stable as that readiness
-  // changes; only the per-message bookkeeping is gated.
-  const trackMapEventsRef = useRef(trackMapEvents);
-  trackMapEventsRef.current = trackMapEvents;
-
   // Shared by the socket's own click frames and by the caller's optimistic
   // local click, so a global total never regresses no matter which source
   // reports last.
@@ -89,56 +83,25 @@ export default function useLiveStream({
         if (typeof parsed.presence === 'number' && Number.isFinite(parsed.presence)) {
           setPresence(parsed.presence);
         }
-        if (parsed.type === 'clicks') {
-          // A socket echo with the same id as an optimistic local pulse is an
-          // independent server acknowledgement. Upgrade that event in place
-          // instead of dropping it, so a lost HTTP response cannot lose an
-          // accepted city click. Every accepted city event carries a sequence;
-          // map snapshots use their watermark to retire it exactly once.
+        if (parsed.type === 'clicks' && trackMapEvents) {
+          // One frame now carries a window of clicks rather than a single one.
+          // The existing id de-duplication still applies, so a click this browser
+          // already drew locally does not get a second ping.
           setMapEvents((current) => {
-            let next = current;
-            let changed = false;
-            const indexById = new Map(
-              current.map((item, index) => [item.id, index]),
-            );
-
-            for (const click of parsed.clicks) {
-              const existingIndex = indexById.get(click.eventId);
-              if (existingIndex !== undefined) {
-                const existing = next[existingIndex];
-                if (existing.isLocal && !existing.accepted) {
-                  if (!changed) next = [...current];
-                  next[existingIndex] = {
-                    ...existing,
-                    lat: click.lat,
-                    lng: click.lng,
-                    locationId: click.locationId,
-                    sequence: click.mapSequence,
-                    accepted: true,
-                  };
-                  changed = true;
-                }
-                continue;
-              }
-
-              if (!trackMapEventsRef.current) continue;
-              if (!changed) next = [...current];
-              const acceptedEvent: MapEvent = {
+            const seen = new Set(current.map((item) => item.id));
+            const added = parsed.clicks
+              .filter((click) => !seen.has(click.eventId))
+              .map((click) => ({
                 id: click.eventId,
                 lat: click.lat,
                 lng: click.lng,
                 timestamp: Date.now(),
                 isLocal: false,
-                accepted: true,
-                sequence: click.mapSequence,
                 locationId: click.locationId,
-              };
-              indexById.set(click.eventId, next.length);
-              next.push(acceptedEvent);
-              changed = true;
-            }
-
-            return changed ? next.slice(-20) : current;
+              }));
+            return added.length === 0
+              ? current
+              : [...current, ...added].slice(-20);
           });
         }
       });
@@ -158,7 +121,7 @@ export default function useLiveStream({
       }
       socket?.close();
     };
-  }, []);
+  }, [trackMapEvents]);
 
   // Only runs while there is something to expire, and hands back the array it
   // was given when nothing aged out. `filter` always allocates, so sweeping

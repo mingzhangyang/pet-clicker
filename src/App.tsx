@@ -183,8 +183,7 @@ export default function App() {
     locations: mapLocations,
     loading: loadingMapLocations,
     failed: mapLocationsFailed,
-    recordAcceptedClick,
-  } = useMapLocations(config?.petLocationsEnabled ?? false, mapEvents);
+  } = useMapLocations(config?.petLocationsEnabled ?? false);
   const {items: floatingTexts, add: addFloatingFeedback} =
     useFloatingFeedback();
 
@@ -526,11 +525,6 @@ export default function App() {
         }
         recordClicks(data.globalClicks);
         if (typeof data.petClicks === 'number' && clickablePetId) {
-          recordAcceptedClick(
-            eventId,
-            mapEvent.locationId,
-            data.mapSequence,
-          );
           if (showOwnedPet) {
             setOwnedPet((pet) =>
               pet?.id === clickablePetId ? {...pet, petCount: data.petClicks!} : pet,

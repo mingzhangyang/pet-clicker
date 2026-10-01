@@ -70,6 +70,7 @@ export async function handleClick(request: Request, env: Env): Promise<Response>
     success: true,
     globalClicks: event.globalClicks,
     ...(petClicks !== undefined ? {petClicks} : {}),
+    ...(event.mapSequence ? {mapSequence: event.mapSequence} : {}),
   };
   return Response.json(response, {headers: {'Cache-Control': 'no-store'}});
 }

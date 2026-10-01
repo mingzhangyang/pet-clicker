@@ -46,6 +46,11 @@ interface PetClickRow extends Record<string, SqlStorageValue> {
 interface CountedPetClick {
   petClicks: number;
   location: PublicPetLocation | null;
+  mapSequence?: number;
+}
+
+interface FlushPetClickRow extends PetClickRow {
+  max_map_sequence: number | null;
 }
 
 /**
@@ -140,12 +145,64 @@ export class PetClicker extends DurableObject<Env> {
         INSERT INTO _sql_schema_migrations (id) VALUES (3);
       `);
     }
+
+    if (currentVersion < 4) {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS map_sequence (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          value INTEGER NOT NULL CHECK (value >= 0),
+          persisted INTEGER NOT NULL CHECK (persisted >= 0)
+        );
+        INSERT OR IGNORE INTO map_sequence (id, value, persisted)
+        VALUES (1, 0, 0);
+        CREATE TABLE IF NOT EXISTS map_events (
+          sequence INTEGER PRIMARY KEY,
+          pet_id TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS map_events_pet
+        ON map_events(pet_id, sequence);
+        INSERT INTO _sql_schema_migrations (id) VALUES (4);
+      `);
+    }
   }
 
   getCount(): number {
     return this.ctx.storage.sql
       .exec<{value: number}>('SELECT value FROM counters WHERE id = 1')
       .one().value;
+  }
+
+  getMapWatermark(): number {
+    return this.ctx.storage.sql
+      .exec<{persisted: number}>(
+        'SELECT persisted FROM map_sequence WHERE id = 1',
+      )
+      .one().persisted;
+  }
+
+  private nextMapSequence(): number {
+    return this.ctx.storage.sql
+      .exec<{value: number}>(
+        'UPDATE map_sequence SET value = value + 1 WHERE id = 1 RETURNING value',
+      )
+      .one().value;
+  }
+
+  private advanceMapWatermark(): void {
+    const nextUnpersisted = this.ctx.storage.sql
+      .exec<{sequence: number | null}>(
+        'SELECT MIN(sequence) AS sequence FROM map_events',
+      )
+      .one().sequence;
+    const current = this.ctx.storage.sql
+      .exec<{value: number}>('SELECT value FROM map_sequence WHERE id = 1')
+      .one().value;
+    const persisted =
+      nextUnpersisted === null ? current : Math.max(0, nextUnpersisted - 1);
+    this.ctx.storage.sql.exec(
+      'UPDATE map_sequence SET persisted = MAX(persisted, ?) WHERE id = 1',
+      persisted,
+    );
   }
 
   async recordClick(click: ClickSubmission): Promise<ClickEvent> {
@@ -171,6 +228,7 @@ export class PetClicker extends DurableObject<Env> {
       lat: effective.lat,
       lng: effective.lng,
       ...(effective.locationId ? {locationId: effective.locationId} : {}),
+      ...(pet?.mapSequence ? {mapSequence: pet.mapSequence} : {}),
     });
 
     // Returned, not broadcast: the visitor who clicked gets their own totals on
@@ -180,6 +238,7 @@ export class PetClicker extends DurableObject<Env> {
       ...effective,
       globalClicks,
       ...(pet ? {petClicks: pet.petClicks} : {}),
+      ...(pet?.mapSequence ? {mapSequence: pet.mapSequence} : {}),
     } satisfies ClickEvent;
   }
 
@@ -242,6 +301,11 @@ export class PetClicker extends DurableObject<Env> {
   /** Drops a pet from the click cache, e.g. once moderation unpublishes it. */
   invalidatePet(petId: string): void {
     this.ctx.storage.sql.exec(
+      'DELETE FROM map_events WHERE pet_id = ?',
+      petId,
+    );
+    this.advanceMapWatermark();
+    this.ctx.storage.sql.exec(
       'DELETE FROM pet_clicks WHERE pet_id = ?',
       petId,
     );
@@ -278,13 +342,26 @@ export class PetClicker extends DurableObject<Env> {
     if (!row) {
       return null;
     }
+
+    const location = row.location_json
+      ? (JSON.parse(row.location_json) as PublicPetLocation)
+      : null;
+    let mapSequence: number | undefined;
+    if (location) {
+      mapSequence = this.nextMapSequence();
+      this.ctx.storage.sql.exec(
+        'INSERT INTO map_events (sequence, pet_id) VALUES (?, ?)',
+        mapSequence,
+        petId,
+      );
+    }
+
     await this.scheduleFlush();
 
     return {
       petClicks: row.base_count + row.pending,
-      location: row.location_json
-        ? (JSON.parse(row.location_json) as PublicPetLocation)
-        : null,
+      location,
+      ...(mapSequence ? {mapSequence} : {}),
     };
   }
 
@@ -338,13 +415,20 @@ export class PetClicker extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    const rows = this.ctx.storage.sql
-      .exec<PetClickRow>(
-        `SELECT * FROM pet_clicks WHERE pending > 0
-         ORDER BY pet_id LIMIT ?`,
-        FLUSH_BATCH,
-      )
-      .toArray();
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const rows = this.ctx.storage.sql
+        .exec<FlushPetClickRow>(
+          `SELECT pc.*,
+             (SELECT MAX(me.sequence)
+              FROM map_events me
+              WHERE me.pet_id = pc.pet_id) AS max_map_sequence
+           FROM pet_clicks pc
+           WHERE pc.pending > 0
+           ORDER BY pc.pet_id
+           LIMIT ?`,
+          FLUSH_BATCH,
+        )
+        .toArray();
 
     if (rows.length > 0) {
       let counts: Map<string, number>;
@@ -382,7 +466,16 @@ export class PetClicker extends DurableObject<Env> {
           row.pending,
           row.pet_id,
         );
+        if (row.max_map_sequence !== null) {
+          this.ctx.storage.sql.exec(
+            `DELETE FROM map_events
+             WHERE pet_id = ? AND sequence <= ?`,
+            row.pet_id,
+            row.max_map_sequence,
+          );
+        }
       }
+      this.advanceMapWatermark();
     }
 
     this.ctx.storage.sql.exec(
@@ -398,6 +491,7 @@ export class PetClicker extends DurableObject<Env> {
     if (remaining > 0) {
       await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
     }
+    });
   }
 
   fetch(request: Request): Response {

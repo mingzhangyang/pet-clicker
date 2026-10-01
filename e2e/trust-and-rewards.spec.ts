@@ -199,7 +199,12 @@ test('city marker shows live affection and uses singular pet copy', async ({
   );
   await page.route('**/api/click', (route) =>
     route.fulfill({
-      json: {success: true, globalClicks: 1, petClicks: 84},
+      json: {
+        success: true,
+        globalClicks: 1,
+        petClicks: 84,
+        mapSequence: 1,
+      },
     }),
   );
   await page.goto('/');
@@ -291,6 +296,76 @@ test('accepted local click survives an in-flight initial map snapshot', async ({
   ).toHaveText('84');
 });
 
+test('map watermark prevents an included live click from being counted twice', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.clear();
+  });
+  await page.unroute('**/api/pets/random**');
+  await page.unroute('**/api/pets/map');
+  const location = {
+    id: 'test-city',
+    label: 'Test City, Test Region, Test Country',
+    city: 'Test City',
+    region: 'Test Region',
+    countryCode: 'TC',
+    lat: 12.5,
+    lng: -45.5,
+  };
+  await page.route('**/api/pets/random**', (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: '11111111-1111-4111-8111-111111111111',
+          nickname: 'Mochi',
+          bio: '',
+          imageUrl: '/avatars/avatar-cat.webp',
+          petCount: 83,
+          expiresAt: null,
+          location,
+        },
+      },
+    }),
+  );
+
+  let releaseMapSnapshot = () => {};
+  const mapSnapshotGate = new Promise<void>((resolve) => {
+    releaseMapSnapshot = resolve;
+  });
+  await page.route('**/api/pets/map**', async (route) => {
+    await mapSnapshotGate;
+    await route.fulfill({
+      json: {
+        locations: [{...location, petCount: 1, totalAffection: 84}],
+        truncated: false,
+        mapWatermark: 1,
+      },
+    });
+  });
+  await page.route('**/api/click', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        globalClicks: 1,
+        petClicks: 84,
+        mapSequence: 1,
+      },
+    }),
+  );
+
+  await page.goto('/');
+  await openMap(page);
+  const clickResponse = page.waitForResponse('**/api/click');
+  await page.getByRole('button', {name: 'Pet Mochi'}).click();
+  await clickResponse;
+  releaseMapSnapshot();
+
+  await expect(
+    page.locator('[data-map-marker-value="test-city"]'),
+  ).toHaveText('84');
+});
+
 test('socket echo commits a local city click when the HTTP response is lost', async ({
   page,
 }) => {
@@ -354,6 +429,7 @@ test('socket echo commits a local city click when the HTTP response is lost', as
             lat: location.lat,
             lng: location.lng,
             locationId: location.id,
+            mapSequence: 1,
           },
         ],
       }),

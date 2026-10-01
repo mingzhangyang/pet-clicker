@@ -1,4 +1,5 @@
 import type {PetMapResponse, PublicPetLocation} from '../../shared/types';
+import {GLOBAL_OBJECT_NAME} from '../click-object';
 import {isFlagEnabled} from '../feature-flags';
 import {jsonError, methodNotAllowed} from '../http';
 import {locationById} from '../locations';
@@ -101,42 +102,57 @@ export async function handlePetMap(
   // freshness window, so make the freshness boundary part of the key as well.
   // The query is deliberately normalised here: callers cannot create an
   // unbounded set of cache variants.
-  cacheUrl.search = `?window=${Math.floor(Date.now() / 60_000)}`;
+  cacheUrl.search = `?v=2&window=${Math.floor(Date.now() / 60_000)}`;
   const cacheKey = new Request(cacheUrl, {method: 'GET'});
   const cached = await cache.match(cacheKey);
   if (cached) {
     return cached;
   }
 
-  const result = await env.COMMUNITY_DB.prepare(
-    `SELECT
-       location_id,
-       location_label,
-       location_city,
-       location_region,
-       location_country_code,
-       location_lat,
-       location_lng,
-       COUNT(*) AS pet_total,
-       COALESCE(SUM(pet_count), 0) AS total_affection,
-       MAX(published_at) AS latest_publication
-     FROM pets
-     WHERE status = 'approved'
-       AND expires_at > ?
-       AND location_id IS NOT NULL
-     GROUP BY
-       location_id,
-       location_label,
-       location_city,
-       location_region,
-       location_country_code,
-       location_lat,
-       location_lng
-     ORDER BY total_affection DESC, latest_publication DESC
-     LIMIT 1001`,
-  )
-    .bind(Date.now())
-    .all<PetMapRow>();
+  const clicker = env.PET_CLICKER.getByName(GLOBAL_OBJECT_NAME);
+  let result: D1Result<PetMapRow> | null = null;
+  let mapWatermark = 0;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const before = await clicker.getMapWatermark();
+    const candidate = await env.COMMUNITY_DB.prepare(
+      `SELECT
+         location_id,
+         location_label,
+         location_city,
+         location_region,
+         location_country_code,
+         location_lat,
+         location_lng,
+         COUNT(*) AS pet_total,
+         COALESCE(SUM(pet_count), 0) AS total_affection,
+         MAX(published_at) AS latest_publication
+       FROM pets
+       WHERE status = 'approved'
+         AND expires_at > ?
+         AND location_id IS NOT NULL
+       GROUP BY
+         location_id,
+         location_label,
+         location_city,
+         location_region,
+         location_country_code,
+         location_lat,
+         location_lng
+       ORDER BY total_affection DESC, latest_publication DESC
+       LIMIT 1001`,
+    )
+      .bind(Date.now())
+      .all<PetMapRow>();
+    const after = await clicker.getMapWatermark();
+    if (before === after) {
+      result = candidate;
+      mapWatermark = after;
+      break;
+    }
+  }
+  if (!result) {
+    throw new Error('Could not obtain a stable pet-map snapshot boundary.');
+  }
   const truncated = result.results.length > 1_000;
   const response: PetMapResponse = {
     locations: result.results.slice(0, 1_000).map((row) => ({
@@ -151,6 +167,7 @@ export async function handlePetMap(
       totalAffection: row.total_affection,
     })),
     truncated,
+    mapWatermark,
   };
   const resultResponse = Response.json(response, {
     headers: {'Cache-Control': 'public, max-age=60'},

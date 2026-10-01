@@ -145,7 +145,6 @@ export default function App() {
   const [publicPetSource, setPublicPetSource] =
     useState<PetImpressionSource>('initial');
   const [publicPetImpressionKey, setPublicPetImpressionKey] = useState('');
-  const [mapSnapshotReady, setMapSnapshotReady] = useState(false);
   const recordedImpressionRef = useRef('');
   const firstInteractionRecordedRef = useRef(false);
   const emptyStateRecordedRef = useRef(false);
@@ -179,20 +178,13 @@ export default function App() {
     setCommunityMessage(keyMessage('game.ownerLoadFailed')),
   );
   const {globalClicks, presence, mapEvents, streamStatus, recordClicks, addMapEvent} =
-    useLiveStream({
-      onPetPublished,
-      trackMapEvents: mapSnapshotReady,
-    });
+    useLiveStream({onPetPublished});
   const {
     locations: mapLocations,
     loading: loadingMapLocations,
     failed: mapLocationsFailed,
     recordAcceptedClick,
-  } = useMapLocations(
-    config?.petLocationsEnabled ?? false,
-    mapEvents,
-    setMapSnapshotReady,
-  );
+  } = useMapLocations(config?.petLocationsEnabled ?? false, mapEvents);
   const {items: floatingTexts, add: addFloatingFeedback} =
     useFloatingFeedback();
 
@@ -534,7 +526,11 @@ export default function App() {
         }
         recordClicks(data.globalClicks);
         if (typeof data.petClicks === 'number' && clickablePetId) {
-          recordAcceptedClick(eventId, mapEvent.locationId);
+          recordAcceptedClick(
+            eventId,
+            mapEvent.locationId,
+            data.mapSequence,
+          );
           if (showOwnedPet) {
             setOwnedPet((pet) =>
               pet?.id === clickablePetId ? {...pet, petCount: data.petClicks!} : pet,

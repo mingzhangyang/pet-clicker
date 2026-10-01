@@ -113,6 +113,7 @@ export default function useLiveStream({
                     lat: click.lat,
                     lng: click.lng,
                     locationId: click.locationId,
+                    sequence: click.mapSequence,
                     accepted: true,
                   };
                   changed = true;
@@ -129,6 +130,7 @@ export default function useLiveStream({
                 timestamp: Date.now(),
                 isLocal: false,
                 accepted: true,
+                sequence: click.mapSequence,
                 locationId: click.locationId,
               };
               indexById.set(click.eventId, next.length);

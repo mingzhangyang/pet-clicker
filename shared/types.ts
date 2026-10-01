@@ -12,6 +12,8 @@ export interface ClickEvent extends ClickSubmission {
   type: 'click';
   globalClicks: number;
   petClicks?: number;
+  /** Monotonic sequence for an accepted click that contributes to the map. */
+  mapSequence?: number;
 }
 
 /** One click as it appears to everyone other than the visitor who made it. */
@@ -20,6 +22,8 @@ export interface BroadcastClick {
   lat: number;
   lng: number;
   locationId?: string;
+  /** Present exactly when this click contributes to a city map total. */
+  mapSequence?: number;
 }
 
 /**
@@ -72,6 +76,7 @@ export interface ClickResponse {
   success: true;
   globalClicks: number;
   petClicks?: number;
+  mapSequence?: number;
 }
 
 export interface ApiError {
@@ -133,6 +138,8 @@ export interface PetMapLocation extends PublicPetLocation {
 export interface PetMapResponse {
   locations: PetMapLocation[];
   truncated: boolean;
+  /** Highest map sequence proven to be included in this snapshot. */
+  mapWatermark?: number;
 }
 
 export interface LocationResolveResponse {

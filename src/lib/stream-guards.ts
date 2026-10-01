@@ -39,7 +39,11 @@ export function isBroadcastClick(value: unknown): value is BroadcastClick {
     typeof value.lat === 'number' &&
     Number.isFinite(value.lat) &&
     typeof value.lng === 'number' &&
-    Number.isFinite(value.lng)
+    Number.isFinite(value.lng) &&
+    (value.mapSequence === undefined ||
+      (typeof value.mapSequence === 'number' &&
+        Number.isSafeInteger(value.mapSequence) &&
+        value.mapSequence > 0))
   );
 }
 
@@ -48,7 +52,11 @@ export function isClickResponse(value: unknown): value is ClickResponse {
     isRecord(value) &&
     value.success === true &&
     typeof value.globalClicks === 'number' &&
-    Number.isFinite(value.globalClicks)
+    Number.isFinite(value.globalClicks) &&
+    (value.mapSequence === undefined ||
+      (typeof value.mapSequence === 'number' &&
+        Number.isSafeInteger(value.mapSequence) &&
+        value.mapSequence > 0))
   );
 }
 
@@ -56,6 +64,10 @@ export function isPetMapResponse(value: unknown): value is PetMapResponse {
   return (
     isRecord(value) &&
     typeof value.truncated === 'boolean' &&
+    (value.mapWatermark === undefined ||
+      (typeof value.mapWatermark === 'number' &&
+        Number.isSafeInteger(value.mapWatermark) &&
+        value.mapWatermark >= 0)) &&
     Array.isArray(value.locations) &&
     value.locations.every(isPetMapLocation)
   );

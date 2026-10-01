@@ -4,6 +4,8 @@ export interface MapEvent {
   lng: number;
   timestamp: number;
   isLocal?: boolean;
+  /** True once either HTTP or the server WebSocket has accepted the click. */
+  accepted?: boolean;
   locationId?: string;
 }
 

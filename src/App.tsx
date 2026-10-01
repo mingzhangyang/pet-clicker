@@ -145,6 +145,7 @@ export default function App() {
   const [publicPetSource, setPublicPetSource] =
     useState<PetImpressionSource>('initial');
   const [publicPetImpressionKey, setPublicPetImpressionKey] = useState('');
+  const [mapSnapshotReady, setMapSnapshotReady] = useState(false);
   const recordedImpressionRef = useRef('');
   const firstInteractionRecordedRef = useRef(false);
   const emptyStateRecordedRef = useRef(false);
@@ -178,13 +179,20 @@ export default function App() {
     setCommunityMessage(keyMessage('game.ownerLoadFailed')),
   );
   const {globalClicks, presence, mapEvents, streamStatus, recordClicks, addMapEvent} =
-    useLiveStream({onPetPublished});
+    useLiveStream({
+      onPetPublished,
+      trackMapEvents: mapSnapshotReady,
+    });
   const {
     locations: mapLocations,
     loading: loadingMapLocations,
     failed: mapLocationsFailed,
     recordAcceptedClick,
-  } = useMapLocations(config?.petLocationsEnabled ?? false, mapEvents);
+  } = useMapLocations(
+    config?.petLocationsEnabled ?? false,
+    mapEvents,
+    setMapSnapshotReady,
+  );
   const {items: floatingTexts, add: addFloatingFeedback} =
     useFloatingFeedback();
 

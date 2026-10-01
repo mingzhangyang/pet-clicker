@@ -291,6 +291,88 @@ test('accepted local click survives an in-flight initial map snapshot', async ({
   ).toHaveText('84');
 });
 
+test('socket echo commits a local city click when the HTTP response is lost', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.clear();
+  });
+  await page.unroute('**/api/pets/random**');
+  await page.unroute('**/api/pets/map');
+  const location = {
+    id: 'test-city',
+    label: 'Test City, Test Region, Test Country',
+    city: 'Test City',
+    region: 'Test Region',
+    countryCode: 'TC',
+    lat: 12.5,
+    lng: -45.5,
+  };
+  await page.route('**/api/pets/random**', (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: '11111111-1111-4111-8111-111111111111',
+          nickname: 'Mochi',
+          bio: '',
+          imageUrl: '/avatars/avatar-cat.webp',
+          petCount: 83,
+          expiresAt: null,
+          location,
+        },
+      },
+    }),
+  );
+  await page.route('**/api/pets/map**', (route) =>
+    route.fulfill({
+      json: {
+        locations: [{...location, petCount: 1, totalAffection: 83}],
+        truncated: false,
+      },
+    }),
+  );
+
+  let socket: WebSocketRoute;
+  await page.routeWebSocket(/\/api\/stream/, (route) => {
+    socket = route;
+    route.send(JSON.stringify({type: 'init', globalClicks: 0, presence: 1}));
+  });
+  await page.route('**/api/click', async (route) => {
+    const request = route.request().postDataJSON() as {
+      eventId: string;
+      lat: number;
+      lng: number;
+    };
+    socket!.send(
+      JSON.stringify({
+        type: 'clicks',
+        globalClicks: 1,
+        presence: 1,
+        clicks: [
+          {
+            eventId: request.eventId,
+            lat: location.lat,
+            lng: location.lng,
+            locationId: location.id,
+          },
+        ],
+      }),
+    );
+    await route.abort('connectionreset');
+  });
+
+  await page.goto('/');
+  await openMap(page);
+  await expect(
+    page.locator('[data-map-marker-value="test-city"]'),
+  ).toHaveText('83');
+
+  await page.getByRole('button', {name: 'Pet Mochi'}).click();
+  await expect(
+    page.locator('[data-map-marker-value="test-city"]'),
+  ).toHaveText('84');
+});
+
 test('map failure is not presented as an empty community, and reconnecting is explicit', async ({
   page,
 }) => {

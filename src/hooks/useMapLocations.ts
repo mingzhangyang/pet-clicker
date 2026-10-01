@@ -28,18 +28,16 @@ function withLiveDeltas(
 export default function useMapLocations(
   enabled: boolean,
   liveEvents: MapEvent[],
+  onSnapshotReady?: (ready: boolean) => void,
 ) {
   const [locations, setLocations] = useState<PetMapLocation[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const baseLocationsRef = useRef(new Map<string, PetMapLocation>());
   const liveDeltasRef = useRef(new Map<string, number>());
-  const preSnapshotRemoteDeltasRef = useRef(new Map<string, number>());
   const seenEventIdsRef = useRef(new Set<string>());
   const seenEventOrderRef = useRef<string[]>([]);
-  const liveEventsRef = useRef(liveEvents);
   const initialSnapshotLoadedRef = useRef(false);
-  liveEventsRef.current = liveEvents;
 
   const rememberEvent = (eventId: string) => {
     if (seenEventIdsRef.current.has(eventId)) return false;
@@ -52,20 +50,21 @@ export default function useMapLocations(
     return true;
   };
 
-  const recordRemoteEvent = (event: MapEvent) => {
-    if (event.isLocal || !event.locationId || !rememberEvent(event.id)) {
+  const recordAcceptedEvent = (event: MapEvent) => {
+    // Remote events only become deltas after a snapshot has established the
+    // aggregate baseline. A same-id local socket echo is different: it is a
+    // server acknowledgement for a click this browser already knows about, so
+    // it may safely survive an in-flight initial snapshot.
+    if (
+      !event.locationId ||
+      (!initialSnapshotLoadedRef.current && !event.isLocal) ||
+      (event.isLocal && !event.accepted) ||
+      !rememberEvent(event.id)
+    ) {
       return false;
     }
     const current = liveDeltasRef.current.get(event.locationId) ?? 0;
     liveDeltasRef.current.set(event.locationId, current + 1);
-    if (!initialSnapshotLoadedRef.current) {
-      const preSnapshot =
-        preSnapshotRemoteDeltasRef.current.get(event.locationId) ?? 0;
-      preSnapshotRemoteDeltasRef.current.set(
-        event.locationId,
-        preSnapshot + 1,
-      );
-    }
     return true;
   };
 
@@ -73,10 +72,10 @@ export default function useMapLocations(
     if (!enabled) {
       baseLocationsRef.current = new Map();
       liveDeltasRef.current = new Map();
-      preSnapshotRemoteDeltasRef.current = new Map();
       seenEventIdsRef.current.clear();
       seenEventOrderRef.current = [];
       initialSnapshotLoadedRef.current = false;
+      onSnapshotReady?.(false);
       setLocations([]);
       setLoading(false);
       setFailed(false);
@@ -88,19 +87,6 @@ export default function useMapLocations(
       if (inFlight || controller.signal.aborted) return;
       inFlight = true;
       setLoading(true);
-
-      // Events already visible when a request starts may be represented by
-      // that response. Record them before taking the boundary so the initial
-      // snapshot can consume only those remote events, not accepted local
-      // clicks or remote events that arrive while the request is in flight.
-      if (!initialSnapshotLoadedRef.current) {
-        for (const event of liveEventsRef.current) {
-          recordRemoteEvent(event);
-        }
-      }
-      const remoteDeltasAtRequestStart = !initialSnapshotLoadedRef.current
-        ? new Map(preSnapshotRemoteDeltasRef.current)
-        : null;
 
       const request = new AbortController();
       const abortRequest = () => request.abort();
@@ -127,14 +113,8 @@ export default function useMapLocations(
           const nextDeltas = new Map<string, number>(liveDeltasRef.current);
 
           if (!initialSnapshotLoadedRef.current) {
-            for (const [locationId, delta] of remoteDeltasAtRequestStart ?? []) {
-              const current = nextDeltas.get(locationId) ?? 0;
-              const remaining = Math.max(0, current - delta);
-              if (remaining > 0) nextDeltas.set(locationId, remaining);
-              else nextDeltas.delete(locationId);
-            }
             initialSnapshotLoadedRef.current = true;
-            preSnapshotRemoteDeltasRef.current.clear();
+            onSnapshotReady?.(true);
           }
 
           // A fresh snapshot may include some or all of the clicks that were
@@ -182,17 +162,17 @@ export default function useMapLocations(
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [enabled]);
+  }, [enabled, onSnapshotReady]);
 
   useEffect(() => {
     if (!enabled) return;
     let changed = false;
     for (const event of liveEvents) {
-      // Local pulses are drawn immediately, but they are not authoritative:
-      // the click can still be rejected or rate-limited. App records the
-      // location only after the HTTP response confirms acceptance. WebSocket
-      // events are already server-accepted and can update the map directly.
-      if (recordRemoteEvent(event)) changed = true;
+      // Optimistic local pulses do not change the city total. They become
+      // authoritative either through the HTTP response or when useLiveStream
+      // upgrades the same event id after a server WebSocket echo. Remote
+      // events are already server-accepted once the snapshot baseline exists.
+      if (recordAcceptedEvent(event)) changed = true;
     }
 
     if (changed) {

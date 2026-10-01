@@ -1,28 +1,8 @@
-import {useEffect, useState} from 'react';
-import type {
-  LocationResolveResponse,
-  PublicPetLocation,
-} from '../../shared/types';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import type {PublicPetLocation} from '../../shared/types';
 import {coarsenCoordinates} from '../../shared/location';
-import {useI18n} from '../lib/i18n';
-
-function isLocationResolveResponse(
-  value: unknown,
-): value is LocationResolveResponse {
-  if (typeof value !== 'object' || value === null) return false;
-  const location = (value as Record<string, unknown>).location;
-  if (typeof location !== 'object' || location === null) return false;
-  const candidate = location as Record<string, unknown>;
-  return (
-    typeof candidate.id === 'string' &&
-    typeof candidate.label === 'string' &&
-    typeof candidate.city === 'string' &&
-    (candidate.region === null || typeof candidate.region === 'string') &&
-    typeof candidate.countryCode === 'string' &&
-    typeof candidate.lat === 'number' &&
-    typeof candidate.lng === 'number'
-  );
-}
+import {useI18n, type TranslationKey} from '../lib/i18n';
+import {isPublicPetLocation, isRecord} from '../lib/pet-guards';
 
 interface UsePetUploadLocationOptions {
   open: boolean;
@@ -51,88 +31,118 @@ export function usePetUploadLocation({
   onStart,
 }: UsePetUploadLocationOptions): PetUploadLocationController {
   const {t} = useI18n();
-  const [value, setValue] = useState<PublicPetLocation | null>(
-    enabled ? initialLocation : null,
-  );
+  const [value, setValue] = useState(enabled ? initialLocation : null);
   const [consent, setConsent] = useState(enabled && initialLocation !== null);
   const [expanded, setExpanded] = useState(enabled && initialLocation !== null);
   const [locating, setLocating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Store a key so an error already on screen follows a language change.
+  const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
+  const requestRef = useRef<{
+    id: number;
+    controller: AbortController | null;
+    active: boolean;
+  }>({id: 0, controller: null, active: false});
+  const cancel = useCallback(() => {
+    requestRef.current.id += 1;
+    requestRef.current.active = false;
+    requestRef.current.controller?.abort();
+    requestRef.current.controller = null;
+  }, []);
 
   useEffect(() => {
-    if (open) return;
-    setValue(enabled ? initialLocation : null);
-    setConsent(enabled && initialLocation !== null);
-    setExpanded(enabled && initialLocation !== null);
-    setLocating(false);
-    setError(null);
-  }, [enabled, initialLocation, open]);
-
-  const resolvePosition = async (position: GeolocationPosition) => {
-    if (position.coords.accuracy > 50_000) {
-      setError(t('upload.error.locationUnavailable'));
+    if (!open || !enabled) {
+      cancel();
+      setValue(enabled ? initialLocation : null);
+      setConsent(enabled && initialLocation !== null);
+      setExpanded(enabled && initialLocation !== null);
       setLocating(false);
-      return;
+      setErrorKey(null);
     }
-    const coarse = coarsenCoordinates(
-      position.coords.latitude,
-      position.coords.longitude,
-    );
-    if (!coarse) {
-      setError(t('upload.error.locationUnavailable'));
-      setLocating(false);
-      return;
-    }
-
-    try {
-      const response = await fetch('/api/locations/resolve', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(coarse),
-      });
-      const data: unknown = await response.json();
-      if (!response.ok || !isLocationResolveResponse(data)) {
-        const message =
-          typeof data === 'object' &&
-          data !== null &&
-          typeof (data as Record<string, unknown>).error === 'string'
-            ? String((data as Record<string, unknown>).error)
-            : t('upload.error.locationUnavailable');
-        throw new Error(message);
-      }
-      setValue(data.location);
-      setConsent(false);
-      setError(null);
-    } catch (failure) {
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : t('upload.error.locationUnavailable'),
-      );
-    } finally {
-      setLocating(false);
-    }
-  };
+  }, [open, enabled, initialLocation, cancel]);
+  useEffect(() => cancel, [cancel]);
 
   const locate = () => {
+    if (!open || !enabled || requestRef.current.active) return;
     onStart();
-    setError(null);
+    setErrorKey(null);
     if (!navigator.geolocation) {
-      setError(t('upload.error.locationUnavailable'));
+      setErrorKey('upload.error.locationUnsupported');
       return;
     }
+    const id = ++requestRef.current.id;
+    requestRef.current.active = true;
     setLocating(true);
+    const current = () =>
+      requestRef.current.id === id && requestRef.current.active;
+    const finish = (key: TranslationKey | null) => {
+      if (!current()) return;
+      requestRef.current.active = false;
+      requestRef.current.controller = null;
+      setErrorKey(key);
+      setLocating(false);
+    };
     navigator.geolocation.getCurrentPosition(
-      (position) => void resolvePosition(position),
-      () => {
-        setError(t('upload.error.locationUnavailable'));
-        setLocating(false);
+      async (position) => {
+        if (!current()) return;
+        const coarse = coarsenCoordinates(
+          position.coords.latitude,
+          position.coords.longitude,
+        );
+        if (
+          !coarse ||
+          !Number.isFinite(position.coords.accuracy) ||
+          position.coords.accuracy > 50_000
+        ) {
+          finish('upload.error.locationImprecise');
+          return;
+        }
+        const controller = new AbortController();
+        requestRef.current.controller = controller;
+        const timer = window.setTimeout(() => controller.abort(), 15_000);
+        try {
+          const response = await fetch('/api/locations/resolve', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(coarse),
+            signal: controller.signal,
+          });
+          if (!current()) return;
+          if (response.status === 429) {
+            finish('upload.error.locationRateLimited');
+            return;
+          }
+          if (!response.ok) {
+            finish('upload.error.locationUnavailable');
+            return;
+          }
+          const data: unknown = await response.json();
+          if (!current()) return;
+          if (!isRecord(data) || !isPublicPetLocation(data.location)) {
+            finish('upload.error.locationUnavailable');
+            return;
+          }
+          setValue(data.location);
+          setConsent(false);
+          finish(null);
+        } catch {
+          finish(
+            controller.signal.aborted
+              ? 'upload.error.locationTimeout'
+              : 'upload.error.locationNetwork',
+          );
+        } finally {
+          window.clearTimeout(timer);
+        }
       },
-      {
-        enableHighAccuracy: false,
-        timeout: 10_000,
-        maximumAge: 5 * 60_000,
-      },
+      (failure) =>
+        finish(
+          failure.code === 1
+            ? 'upload.error.locationDenied'
+            : failure.code === 3
+              ? 'upload.error.locationTimeout'
+              : 'upload.error.locationUnavailable',
+        ),
+      {enableHighAccuracy: false, timeout: 30_000, maximumAge: 5 * 60_000},
     );
   };
 
@@ -141,7 +151,7 @@ export function usePetUploadLocation({
     consent,
     expanded,
     locating,
-    error,
+    error: errorKey ? t(errorKey) : null,
     add: () => {
       setExpanded(true);
       locate();
@@ -149,9 +159,11 @@ export function usePetUploadLocation({
     locate,
     setConsent,
     remove: () => {
+      cancel();
       setValue(null);
       setConsent(false);
-      setError(null);
+      setErrorKey(null);
+      setLocating(false);
       setExpanded(false);
     },
     reveal: () => setExpanded(true),

@@ -215,9 +215,18 @@ export default function PetUploadDetailsStep({
                 </button>
               )}
               {locationError && (
-                <p className="mt-2 text-xs leading-5 text-warn">
+                <p role="status" className="mt-2 text-xs leading-5 text-warn">
                   {locationError}
                 </p>
+              )}
+              {!location && (
+                <button
+                  type="button"
+                  onClick={removeLocation}
+                  className="mt-2 inline-flex min-h-11 items-center text-xs font-bold text-ink-muted hover:text-ink"
+                >
+                  {t('upload.locationSkip')}
+                </button>
               )}
               {errors.location && (
                 <p

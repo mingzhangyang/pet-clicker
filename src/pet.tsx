@@ -27,6 +27,8 @@ import type {
 import AffectionCounter from './components/AffectionCounter';
 import Brand from './components/Brand';
 import ComboSparks from './components/ComboSparks';
+import ComboCelebration from './components/ComboCelebration';
+import GlobalMilestone from './components/GlobalMilestone';
 import GameProgress from './components/GameProgress';
 import PresenceIndicator from './components/PresenceIndicator';
 import SettingsMenu from './components/SettingsMenu';
@@ -114,7 +116,7 @@ function PetPage() {
     dismissMilestone: dismissStreakMilestone,
   } = useStreak();
   const {trick, rollTrick} = usePetTrick();
-  const {registerClick} = useComboStreak();
+  const {registerClick, milestone: comboMilestone} = useComboStreak();
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   const [presence, setPresence] = useState<number | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -452,6 +454,8 @@ function PetPage() {
 
             <div className="mx-auto mt-6 max-w-md">
               <GameProgress progress={progress} streakCount={streak.count} />
+              <ComboCelebration count={comboMilestone} />
+              <GlobalMilestone count={globalClicks} />
               {streakMilestone !== null && (
                 <div className="mt-3">
                   <Suspense fallback={null}>

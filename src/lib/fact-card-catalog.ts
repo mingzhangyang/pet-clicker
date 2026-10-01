@@ -35,7 +35,7 @@ export interface FactCardCatalogEntry {
   /**
    * Alternate unlock path for a handful of tier-2 cards: reachable by visit
    * streak instead of level, so a returning-but-not-grinding player can still
-   * earn them. Unused by tier 1. Wired up once `useStreak` exists.
+   * earn them. Unused by tier 1.
    */
   unlockStreakDays?: number;
   category: 'cat' | 'dog' | 'other';

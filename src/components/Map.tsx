@@ -16,6 +16,8 @@ interface WorldMapProps {
   events: MapEvent[];
   locations: PetMapLocation[];
   loadingLocations: boolean;
+  locationsFailed: boolean;
+  streamStatus: 'connecting' | 'live' | 'reconnecting';
   selectedLocationId?: string;
   onSelectLocation: (location: PetMapLocation) => void;
 }
@@ -50,6 +52,8 @@ function WorldMap({
   events,
   locations,
   loadingLocations,
+  locationsFailed,
+  streamStatus,
   selectedLocationId,
   onSelectLocation,
 }: WorldMapProps) {
@@ -86,7 +90,10 @@ function WorldMap({
       .translate([800 / 2, 450 / 2.2]); // Center projection within SVG viewBox
   }, []);
 
-  const pathGenerator = useMemo(() => geoPath().projection(projection), [projection]);
+  const pathGenerator = useMemo(
+    () => geoPath().projection(projection),
+    [projection],
+  );
 
   // Every ping the map draws is a new `events` array, so without this the
   // roughly 180 country outlines were re-projected on each click -- the one
@@ -110,8 +117,7 @@ function WorldMap({
         const coords = projection([location.lng, location.lat]);
         if (!coords) return null;
         const [cx, cy] = coords;
-        const radius =
-          4 + Math.min(Math.log2(location.petCount + 1) * 1.5, 7);
+        const radius = 4 + Math.min(Math.log2(location.petCount + 1) * 1.5, 7);
         const selected = location.id === selectedLocationId;
         return (
           <g key={location.id}>
@@ -204,9 +210,7 @@ function WorldMap({
         <div className="absolute left-4 top-4 z-10 hidden rounded-full border border-hairline bg-canvas-veil px-3 py-1.5 text-sm font-bold text-ink-body backdrop-blur md:block">
           {t('map.title')}
         </div>
-        <p className="sr-only">
-          {t('map.description')}
-        </p>
+        <p className="sr-only">{t('map.description')}</p>
         {failed && (
           <p className="absolute inset-0 flex items-center justify-center text-sm text-ink-subtle">
             {t('map.failed')}
@@ -217,11 +221,19 @@ function WorldMap({
             {t('map.loading')}
           </p>
         )}
-        {!failed && !loadingLocations && locations.length === 0 && (
-          <p className="absolute inset-x-4 bottom-5 z-10 text-center text-sm font-semibold text-ink-muted">
-            {t('map.empty')}
+        {!failed && locationsFailed && (
+          <p className="absolute inset-x-4 bottom-5 z-10 text-center text-sm font-semibold text-warn">
+            {t('map.citiesFailed')}
           </p>
         )}
+        {!failed &&
+          !locationsFailed &&
+          !loadingLocations &&
+          locations.length === 0 && (
+            <p className="absolute inset-x-4 bottom-5 z-10 text-center text-sm font-semibold text-ink-muted">
+              {t('map.empty')}
+            </p>
+          )}
         <svg
           viewBox="0 0 800 450"
           className="h-auto w-full drop-shadow-md"
@@ -245,15 +257,9 @@ function WorldMap({
                   cx={cx}
                   cy={cy}
                   r={6}
-                  className={`origin-center animate-ping ${
+                  className={`map-click-pulse ${
                     ev.isLocal ? 'fill-pink-500' : 'fill-amber-300'
                   }`}
-                  style={{
-                    animationDuration: '1s',
-                    animationFillMode: 'forwards',
-                    animationIterationCount: 1,
-                    opacity: 0,
-                  }}
                 />
               );
             })}
@@ -276,9 +282,24 @@ function WorldMap({
         <div className="absolute inset-0">{markerButtons}</div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-canvas-veil px-4 py-3 text-xs leading-5 text-ink-subtle">
-        <span>
-          {t('map.privacy')}
-        </span>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <span>{t(`map.stream.${streamStatus}`)}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2 w-2 rounded-full bg-pink-500"
+              aria-hidden="true"
+            />
+            {t('map.localPulse')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2 w-2 rounded-full bg-amber-400"
+              aria-hidden="true"
+            />
+            {t('map.remotePulse')}
+          </span>
+          <span>{t('map.snapshot')}</span>
+        </div>
         <a
           href="https://www.geonames.org/"
           target="_blank"

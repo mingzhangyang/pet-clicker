@@ -224,7 +224,7 @@ describe('capturePetStatsMonthly', () => {
       await seedPet({
         location: TOKYO,
         publishedAt,
-        expiresAt: scheduledTime + 86_400_000,
+        expiresAt: Date.now() + 86_400_000,
       });
     }
 
@@ -244,13 +244,13 @@ describe('capturePetStatsMonthly', () => {
   it('replaces a month wholesale when it runs again', async () => {
     const scheduledTime = Date.UTC(2026, 8, 1, 4, 7);
     for (let index = 0; index < 3; index += 1) {
-      await seedPet({location: TOKYO, expiresAt: scheduledTime + 86_400_000});
+      await seedPet({location: TOKYO, expiresAt: Date.now() + 86_400_000});
     }
     await capturePetStatsMonthly(env, scheduledTime);
 
     await env.COMMUNITY_DB.prepare('DELETE FROM pets').run();
     for (let index = 0; index < 4; index += 1) {
-      await seedPet({location: REYKJAVIK, expiresAt: scheduledTime + 86_400_000});
+      await seedPet({location: REYKJAVIK, expiresAt: Date.now() + 86_400_000});
     }
     await capturePetStatsMonthly(env, scheduledTime);
 
@@ -262,7 +262,7 @@ describe('capturePetStatsMonthly', () => {
   });
 
   it('keeps months captured earlier', async () => {
-    await seedPet({location: TOKYO, expiresAt: Date.UTC(2026, 9, 1)});
+    await seedPet({location: TOKYO, expiresAt: Date.now() + 86_400_000});
     await capturePetStatsMonthly(env, Date.UTC(2026, 8, 1, 4, 7));
     await capturePetStatsMonthly(env, Date.UTC(2026, 7, 1, 4, 7));
 

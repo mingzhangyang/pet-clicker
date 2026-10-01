@@ -18,6 +18,9 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
   // frame simply replaces it, no ratcheting.
   const [presence, setPresence] = useState<number | null>(null);
   const [mapEvents, setMapEvents] = useState<MapEvent[]>([]);
+  const [streamStatus, setStreamStatus] = useState<
+    'connecting' | 'live' | 'reconnecting'
+  >('connecting');
 
   const onPetPublishedRef = useRef(onPetPublished);
   onPetPublishedRef.current = onPetPublished;
@@ -43,11 +46,13 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
     const connect = () => {
       const streamUrl = new URL('/api/stream', window.location.href);
       streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket = new WebSocket(streamUrl);
+      const connection = new WebSocket(streamUrl);
+      socket = connection;
       socket.addEventListener('open', () => {
         retryAttempt = 0;
       });
       socket.addEventListener('message', (event) => {
+        if (disposed) return;
         let parsed: unknown;
         try {
           parsed = JSON.parse(String(event.data));
@@ -57,6 +62,7 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
         if (!isStreamData(parsed)) {
           return;
         }
+        setStreamStatus('live');
         if (parsed.type === 'pet-published') {
           onPetPublishedRef.current(parsed.petId);
           return;
@@ -64,7 +70,10 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
         recordClicks(parsed.globalClicks);
         // Tolerates a server that hasn't rolled out the field yet (or an
         // older cached client) instead of clobbering the last known count.
-        if (typeof parsed.presence === 'number' && Number.isFinite(parsed.presence)) {
+        if (
+          typeof parsed.presence === 'number' &&
+          Number.isFinite(parsed.presence)
+        ) {
           setPresence(parsed.presence);
         }
         if (parsed.type === 'clicks') {
@@ -91,10 +100,14 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
       });
       socket.addEventListener('close', () => {
         if (!disposed) {
-          retryTimer = window.setTimeout(connect, reconnectDelay(retryAttempt++));
+          setStreamStatus('reconnecting');
+          retryTimer = window.setTimeout(
+            connect,
+            reconnectDelay(retryAttempt++),
+          );
         }
       });
-      socket.addEventListener('error', () => socket?.close());
+      socket.addEventListener('error', () => connection.close());
     };
     connect();
     return () => {
@@ -125,5 +138,12 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
     return () => window.clearInterval(interval);
   }, [hasMapEvents]);
 
-  return {globalClicks, presence, mapEvents, recordClicks, addMapEvent};
+  return {
+    globalClicks,
+    presence,
+    mapEvents,
+    streamStatus,
+    recordClicks,
+    addMapEvent,
+  };
 }

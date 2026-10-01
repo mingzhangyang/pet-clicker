@@ -93,8 +93,8 @@ export default function useLiveStream({
           // A socket echo with the same id as an optimistic local pulse is an
           // independent server acknowledgement. Upgrade that event in place
           // instead of dropping it, so a lost HTTP response cannot lose an
-          // accepted city click. Unrelated remote events start contributing
-          // only after the first map snapshot has established a baseline.
+          // accepted city click. Every accepted city event carries a sequence;
+          // map snapshots use their watermark to retire it exactly once.
           setMapEvents((current) => {
             let next = current;
             let changed = false;

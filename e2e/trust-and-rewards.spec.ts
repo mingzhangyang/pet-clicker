@@ -277,7 +277,12 @@ test('accepted local click survives an in-flight initial map snapshot', async ({
   });
   await page.route('**/api/click', (route) =>
     route.fulfill({
-      json: {success: true, globalClicks: 1, petClicks: 84},
+      json: {
+        success: true,
+        globalClicks: 1,
+        petClicks: 84,
+        mapSequence: 1,
+      },
     }),
   );
 

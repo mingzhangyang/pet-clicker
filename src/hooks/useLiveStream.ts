@@ -3,16 +3,26 @@ import type {MapEvent} from '../types';
 import {isStreamData} from '../lib/stream-guards';
 import {reconnectDelay} from '../lib/reconnect';
 
+interface LiveStreamOptions {
+  onPetPublished?: (petId: string) => void;
+  /** The share page has no map, so it skips per-click pulse bookkeeping. */
+  trackMapEvents?: boolean;
+}
+
 /**
  * The single WebSocket connection behind the live affection counter, the
  * presence gauge, and the map's click pulses. One socket for the page's
- * life, reconnecting with backoff on every close.
+ * life, reconnecting with backoff on every close. Both the home page and the
+ * share page use it, so reconnect fixes land in one place.
  *
  * `onPetPublished` is read through a ref that's refreshed every render, not
  * captured once -- the socket effect stays mounted for the page's life and
  * so cannot close over a callback that changes with the owner's state.
  */
-export default function useLiveStream(onPetPublished: (petId: string) => void) {
+export default function useLiveStream({
+  onPetPublished,
+  trackMapEvents = true,
+}: LiveStreamOptions = {}) {
   const [globalClicks, setGlobalClicks] = useState<number | null>(null);
   // A live gauge, not a monotonic counter like `globalClicks` -- the latest
   // frame simply replaces it, no ratcheting.
@@ -64,19 +74,16 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
         }
         setStreamStatus('live');
         if (parsed.type === 'pet-published') {
-          onPetPublishedRef.current(parsed.petId);
+          onPetPublishedRef.current?.(parsed.petId);
           return;
         }
         recordClicks(parsed.globalClicks);
         // Tolerates a server that hasn't rolled out the field yet (or an
         // older cached client) instead of clobbering the last known count.
-        if (
-          typeof parsed.presence === 'number' &&
-          Number.isFinite(parsed.presence)
-        ) {
+        if (typeof parsed.presence === 'number' && Number.isFinite(parsed.presence)) {
           setPresence(parsed.presence);
         }
-        if (parsed.type === 'clicks') {
+        if (parsed.type === 'clicks' && trackMapEvents) {
           // One frame now carries a window of clicks rather than a single one.
           // The existing id de-duplication still applies, so a click this browser
           // already drew locally does not get a second ping.
@@ -101,10 +108,7 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
       socket.addEventListener('close', () => {
         if (!disposed) {
           setStreamStatus('reconnecting');
-          retryTimer = window.setTimeout(
-            connect,
-            reconnectDelay(retryAttempt++),
-          );
+          retryTimer = window.setTimeout(connect, reconnectDelay(retryAttempt++));
         }
       });
       socket.addEventListener('error', () => connection.close());
@@ -117,7 +121,7 @@ export default function useLiveStream(onPetPublished: (petId: string) => void) {
       }
       socket?.close();
     };
-  }, []);
+  }, [trackMapEvents]);
 
   // Only runs while there is something to expire, and hands back the array it
   // was given when nothing aged out. `filter` always allocates, so sweeping

@@ -93,10 +93,7 @@ export default function GameProgress({
                     {unlockedFactCards}/{totalFactCards}
                   </span>
                 </span>
-                <span
-                  className="fact-collection-mini-progress"
-                  aria-hidden="true"
-                >
+                <span className="fact-collection-mini-progress" aria-hidden="true">
                   <span
                     style={{
                       width: `${(unlockedFactCards / totalFactCards) * 100}%`,

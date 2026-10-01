@@ -208,6 +208,12 @@ test('earned return rewards remain earned and locked cards explain both paths', 
       name: /Undiscovered card.*Reach Level 45 or 14 visit-streak days/,
     }),
   ).toBeVisible();
+  // An earned card states when it was earned, not a requirement still to meet.
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Unlocked at Level 40')).toBeVisible();
+  await expect(
+    dialog.getByText('Reach Level 40 or 7 visit-streak days'),
+  ).toHaveCount(0);
 });
 
 test('milestone sharing uses a confirmed total and preserves its text on copy fallback', async ({
@@ -262,6 +268,82 @@ test('milestone sharing uses a confirmed total and preserves its text on copy fa
   await expect(
     page.getByRole('button', {name: 'Share this milestone'}),
   ).toHaveCount(0);
+  // Dismissal survives a reload, and the milestone is counted as viewed once.
+  await page.reload();
+  // Re-sent until the reloaded page's live socket (not a stale one) has it.
+  await expect(async () => {
+    socket!.send(
+      JSON.stringify({type: 'clicks', globalClicks: 1001, clicks: []}),
+    );
+    await expect(page.getByText(/: 1,001$/)).toBeAttached({timeout: 500});
+  }).toPass();
+  await expect(
+    page.getByRole('button', {name: 'Share this milestone'}),
+  ).toHaveCount(0);
+  expect(
+    metrics.filter((event) => event === 'global_milestone_viewed').length,
+  ).toBe(1);
+  // The next milestone is new, so it shows again.
+  await expect(async () => {
+    socket!.send(
+      JSON.stringify({type: 'clicks', globalClicks: 10_000, clicks: []}),
+    );
+    await expect(
+      page.getByRole('button', {name: 'Share this milestone'}),
+    ).toBeVisible({timeout: 500});
+  }).toPass();
+});
+
+test('a failed milestone copy offers the message, labelled as a message', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', {value: undefined});
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async () => {
+          throw new DOMException('Denied', 'NotAllowedError');
+        },
+      },
+    });
+  });
+  await page.routeWebSocket(/\/api\/stream/, (route) =>
+    route.send(JSON.stringify({type: 'init', globalClicks: 1_000, presence: 1})),
+  );
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Share this milestone'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Copy share message'});
+  await expect(dialog.getByRole('textbox', {name: 'Share message'})).toHaveValue(
+    /1,000 shared pet interactions.*http/,
+  );
+});
+
+test('reduced motion still shows a visible map pulse', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  let socket: WebSocketRoute;
+  await page.routeWebSocket(/\/api\/stream/, (route) => {
+    socket = route;
+    route.send(JSON.stringify({type: 'init', globalClicks: 10, presence: 1}));
+  });
+  await page.goto('/');
+  await openMap(page);
+  await expect(
+    page.getByText(
+      'Markers show public city-level locations, never exact addresses.',
+    ),
+  ).toBeVisible();
+  socket!.send(
+    JSON.stringify({
+      type: 'clicks',
+      globalClicks: 11,
+      clicks: [{eventId: 'remote-1', lat: 35.7, lng: 139.7}],
+    }),
+  );
+  const pulse = page.locator('.map-click-pulse.fill-amber-300');
+  await expect(pulse).toBeAttached();
+  expect(
+    await pulse.evaluate((el) => Number(getComputedStyle(el).opacity)),
+  ).toBeGreaterThan(0);
 });
 
 test('permission denial explains recovery and skipping ignores a late location callback', async ({
@@ -311,4 +393,35 @@ test('permission denial explains recovery and skipping ignores a late location c
     dialog.getByRole('button', {name: 'Add approximate location'}),
   ).toBeVisible();
   expect(resolutions).toBe(0);
+});
+
+test('blocked storage still records a milestone view once per page', async ({
+  page,
+}) => {
+  let socket: WebSocketRoute;
+  const metrics: string[] = [];
+  await page.route('**/api/metrics', async (route) => {
+    metrics.push(route.request().postDataJSON().event);
+    await route.fulfill({status: 204});
+  });
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Blocked', 'SecurityError');
+    };
+  });
+  await page.routeWebSocket(/\/api\/stream/, (route) => {
+    socket = route;
+    route.send(JSON.stringify({type: 'init', globalClicks: 1_000, presence: 1}));
+  });
+  await page.goto('/');
+  await expect(
+    page.getByRole('button', {name: 'Share this milestone'}),
+  ).toBeVisible();
+  for (const globalClicks of [1_001, 1_002, 1_003]) {
+    socket!.send(JSON.stringify({type: 'clicks', globalClicks, clicks: []}));
+    await expect(page.getByText(`: 1,00${globalClicks % 10}`)).toBeAttached();
+  }
+  expect(
+    metrics.filter((event) => event === 'global_milestone_viewed').length,
+  ).toBe(1);
 });

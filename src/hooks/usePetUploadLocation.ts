@@ -107,12 +107,16 @@ export function usePetUploadLocation({
             signal: controller.signal,
           });
           if (!current()) return;
-          if (response.status === 429) {
-            finish('upload.error.locationRateLimited');
-            return;
-          }
           if (!response.ok) {
-            finish('upload.error.locationUnavailable');
+            finish(
+              response.status === 429
+                ? 'upload.error.locationRateLimited'
+                : response.status === 404
+                  ? 'upload.error.locationUnavailable'
+                  : response.status === 503
+                    ? 'upload.error.locationDisabled'
+                    : 'upload.error.locationFailed',
+            );
             return;
           }
           const data: unknown = await response.json();

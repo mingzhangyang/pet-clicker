@@ -21,8 +21,6 @@ import type {
   ClickResponse,
   CommunityConfig,
   PetSummary,
-  ClickBatchEvent,
-  InitialStateEvent,
 } from '../shared/types';
 import AffectionCounter from './components/AffectionCounter';
 import Brand from './components/Brand';
@@ -36,6 +34,7 @@ import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import SiteFooter from './components/SiteFooter';
 import useComboStreak from './hooks/useComboStreak';
+import useLiveStream from './hooks/useLiveStream';
 import useGameProgress from './hooks/useGameProgress';
 import useStreak from './hooks/useStreak';
 import usePetSound from './hooks/usePetSound';
@@ -52,7 +51,6 @@ import {recordProductMetric} from './lib/product-metrics';
 import {LocaleProvider, useI18n} from './lib/i18n';
 import {petFeedbackOrigin} from './lib/pet-feedback';
 import {pickFeedbackTextKey} from './lib/pet-tricks';
-import {reconnectDelay} from './lib/reconnect';
 import {browserVisitorId} from './lib/visitor';
 import './index.css';
 
@@ -83,21 +81,6 @@ function isClickResponse(value: unknown): value is ClickResponse {
   );
 }
 
-/**
- * The share page only tracks the global counter, so this deliberately narrows
- * to the counter-bearing events and ignores the rest of the stream.
- */
-function isCounterEvent(
-  value: unknown,
-): value is ClickBatchEvent | InitialStateEvent {
-  return (
-    isRecord(value) &&
-    typeof value.globalClicks === 'number' &&
-    Number.isFinite(value.globalClicks) &&
-    (value.type === 'init' || value.type === 'clicks')
-  );
-}
-
 function PetPage() {
   const {t, formatNumber, locale} = useI18n();
   const tRef = useRef(t);
@@ -117,8 +100,9 @@ function PetPage() {
   } = useStreak();
   const {trick, rollTrick} = usePetTrick();
   const {registerClick, milestone: comboMilestone} = useComboStreak();
-  const [globalClicks, setGlobalClicks] = useState<number | null>(null);
-  const [presence, setPresence] = useState<number | null>(null);
+  const {globalClicks, presence, recordClicks} = useLiveStream({
+    trackMapEvents: false,
+  });
   const [reportOpen, setReportOpen] = useState(false);
   const [floating, setFloating] = useState<FeedbackItem[]>([]);
 
@@ -193,50 +177,6 @@ function PetPage() {
       document.title = `${pet.nickname} — Pet Clicker`;
     }
   }, [locale, pet]);
-
-  useEffect(() => {
-    let socket: WebSocket | null = null;
-    let retryTimer: number | undefined;
-    let retryAttempt = 0;
-    let disposed = false;
-    const connect = () => {
-      const streamUrl = new URL('/api/stream', window.location.href);
-      streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket = new WebSocket(streamUrl);
-      socket.addEventListener('open', () => {
-        retryAttempt = 0;
-      });
-      socket.addEventListener('message', (event) => {
-        try {
-          const data: unknown = JSON.parse(String(event.data));
-          if (isCounterEvent(data)) {
-            setGlobalClicks((current) =>
-          current === null
-            ? data.globalClicks
-            : Math.max(current, data.globalClicks),
-        );
-            if (typeof data.presence === 'number' && Number.isFinite(data.presence)) {
-              setPresence(data.presence);
-            }
-          }
-        } catch {
-          // Ignore malformed broadcast messages.
-        }
-      });
-      socket.addEventListener('close', () => {
-        if (!disposed) {
-          retryTimer = window.setTimeout(connect, reconnectDelay(retryAttempt++));
-        }
-      });
-      socket.addEventListener('error', () => socket?.close());
-    };
-    connect();
-    return () => {
-      disposed = true;
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
-      socket?.close();
-    };
-  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -351,11 +291,7 @@ function PetPage() {
             current ? {...current, petCount: data.petClicks!} : current,
           );
         }
-        setGlobalClicks((current) =>
-          current === null
-            ? data.globalClicks
-            : Math.max(current, data.globalClicks),
-        );
+        recordClicks(data.globalClicks);
       })
       .catch((error) => {
         setMessage(

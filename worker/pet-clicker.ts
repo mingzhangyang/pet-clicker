@@ -22,6 +22,8 @@ const CLICK_CACHE_TTL_MS = 30_000;
 const FLUSH_INTERVAL_MS = 10_000;
 // Bounded so one alarm stays well inside the per-invocation D1 query limit.
 const FLUSH_BATCH = 200;
+const UNSEQUENCED_FLUSH_BATCH = 50;
+const MAP_EVENT_FLUSH_BATCH = FLUSH_BATCH - UNSEQUENCED_FLUSH_BATCH;
 // How long clicks accumulate before going out as one frame. Short enough that the
 // shared counter still feels live, long enough to decouple broadcast cost from
 // click rate.
@@ -49,8 +51,13 @@ interface CountedPetClick {
   mapSequence?: number;
 }
 
-interface FlushPetClickRow extends PetClickRow {
-  max_map_sequence: number | null;
+interface UnsequencedPetClickRow extends PetClickRow {
+  sequenced_pending: number;
+}
+
+interface MapEventRow extends Record<string, SqlStorageValue> {
+  sequence: number;
+  pet_id: string;
 }
 
 /**
@@ -416,81 +423,141 @@ export class PetClicker extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     await this.ctx.blockConcurrencyWhile(async () => {
-      const rows = this.ctx.storage.sql
-        .exec<FlushPetClickRow>(
-          `SELECT pc.*,
-             (SELECT MAX(me.sequence)
-              FROM map_events me
-              WHERE me.pet_id = pc.pet_id) AS max_map_sequence
-           FROM pet_clicks pc
-           WHERE pc.pending > 0
-           ORDER BY pc.pet_id
+      // Pending counts created before map sequencing existed (and current
+      // unlocated clicks) have no map event. Flush only that unsequenced
+      // portion first; sequenced clicks stay untouched for the strict-prefix
+      // pass below.
+      const unsequencedRows = this.ctx.storage.sql
+        .exec<UnsequencedPetClickRow>(
+          `SELECT *
+           FROM (
+             SELECT pc.*,
+               (SELECT COUNT(*) FROM map_events me
+                WHERE me.pet_id = pc.pet_id) AS sequenced_pending
+             FROM pet_clicks pc
+             WHERE pc.pending > 0
+           )
+           WHERE pending > sequenced_pending
+           ORDER BY pet_id
            LIMIT ?`,
-          FLUSH_BATCH,
+          UNSEQUENCED_FLUSH_BATCH,
         )
         .toArray();
 
-    if (rows.length > 0) {
-      let counts: Map<string, number>;
-      try {
-        counts = await applyPetCountDeltas(
-          this.env,
-          rows.map((row) => ({petId: row.pet_id, delta: row.pending})),
-        );
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            level: 'error',
-            message: 'pet_click_flush_failed',
-            pets: rows.length,
-            error: error instanceof Error ? error.message : String(error),
-          }),
-        );
-        // The buffered counts stay in durable storage and retry on the next alarm.
-        await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
-        return;
-      }
-
-      for (const row of rows) {
-        const authoritative = counts.get(row.pet_id);
-        if (authoritative === undefined) {
-          // No longer approved, so the buffered clicks are dropped with it.
-          this.invalidatePet(row.pet_id);
-          continue;
+      if (unsequencedRows.length > 0) {
+        let counts: Map<string, number>;
+        try {
+          counts = await applyPetCountDeltas(
+            this.env,
+            unsequencedRows.map((row) => ({
+              petId: row.pet_id,
+              delta: row.pending - row.sequenced_pending,
+            })),
+          );
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              level: 'error',
+              message: 'pet_click_unsequenced_flush_failed',
+              pets: unsequencedRows.length,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+          await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
+          return;
         }
-        // Subtract only what was flushed; clicks may have arrived meanwhile.
-        this.ctx.storage.sql.exec(
-          `UPDATE pet_clicks SET base_count = ?, pending = pending - ?
-           WHERE pet_id = ?`,
-          authoritative,
-          row.pending,
-          row.pet_id,
-        );
-        if (row.max_map_sequence !== null) {
+
+        for (const row of unsequencedRows) {
+          const delta = row.pending - row.sequenced_pending;
+          const authoritative = counts.get(row.pet_id);
+          if (authoritative === undefined) {
+            this.invalidatePet(row.pet_id);
+            continue;
+          }
           this.ctx.storage.sql.exec(
-            `DELETE FROM map_events
-             WHERE pet_id = ? AND sequence <= ?`,
+            `UPDATE pet_clicks SET base_count = ?, pending = pending - ?
+             WHERE pet_id = ?`,
+            authoritative,
+            delta,
             row.pet_id,
-            row.max_map_sequence,
           );
         }
       }
-      this.advanceMapWatermark();
-    }
 
-    this.ctx.storage.sql.exec(
-      'DELETE FROM pet_clicks WHERE pending = 0 AND refreshed_at <= ?',
-      Date.now() - CLICK_CACHE_TTL_MS,
-    );
+      // Persist a contiguous prefix of map events. Aggregating this selected
+      // prefix by pet keeps D1 writes bounded without writing a later sequence
+      // before an earlier one, which is what makes the watermark exact.
+      const mapEvents = this.ctx.storage.sql
+        .exec<MapEventRow>(
+          `SELECT sequence, pet_id
+           FROM map_events
+           ORDER BY sequence
+           LIMIT ?`,
+          MAP_EVENT_FLUSH_BATCH,
+        )
+        .toArray();
 
-    const remaining = this.ctx.storage.sql
-      .exec<{count: number}>(
-        'SELECT COUNT(*) AS count FROM pet_clicks WHERE pending > 0',
-      )
-      .one().count;
-    if (remaining > 0) {
-      await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
-    }
+      if (mapEvents.length > 0) {
+        const deltas = new Map<string, number>();
+        for (const event of mapEvents) {
+          deltas.set(event.pet_id, (deltas.get(event.pet_id) ?? 0) + 1);
+        }
+
+        let counts: Map<string, number>;
+        try {
+          counts = await applyPetCountDeltas(
+            this.env,
+            [...deltas].map(([petId, delta]) => ({petId, delta})),
+          );
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              level: 'error',
+              message: 'pet_click_map_flush_failed',
+              events: mapEvents.length,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+          await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
+          return;
+        }
+
+        for (const [petId, delta] of deltas) {
+          const authoritative = counts.get(petId);
+          if (authoritative === undefined) {
+            this.invalidatePet(petId);
+            continue;
+          }
+          this.ctx.storage.sql.exec(
+            `UPDATE pet_clicks SET base_count = ?, pending = pending - ?
+             WHERE pet_id = ?`,
+            authoritative,
+            delta,
+            petId,
+          );
+        }
+
+        const flushedThrough = mapEvents[mapEvents.length - 1].sequence;
+        this.ctx.storage.sql.exec(
+          'DELETE FROM map_events WHERE sequence <= ?',
+          flushedThrough,
+        );
+        this.advanceMapWatermark();
+      }
+
+      this.ctx.storage.sql.exec(
+        'DELETE FROM pet_clicks WHERE pending = 0 AND refreshed_at <= ?',
+        Date.now() - CLICK_CACHE_TTL_MS,
+      );
+
+      const remaining = this.ctx.storage.sql
+        .exec<{count: number}>(
+          'SELECT COUNT(*) AS count FROM pet_clicks WHERE pending > 0',
+        )
+        .one().count;
+      if (remaining > 0) {
+        await this.ctx.storage.setAlarm(Date.now() + FLUSH_INTERVAL_MS);
+      }
     });
   }
 

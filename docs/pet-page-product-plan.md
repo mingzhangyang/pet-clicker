@@ -1,0 +1,472 @@
+# PetClicker 宠物专属页：传播、信任与转化实施计划
+
+> 状态：Implementation plan v1.0  
+> 更新：2026-10-06  
+> 取代：2026-10-05《PetClicker 宠物专属页优化需求清单》v0.9  
+> 基线：以当前 `main` 的真实实现为准，不把讨论稿中的假设当作既成事实。
+
+## 1. 目标
+
+把已经可分享的 `/pet/{uuid}/` 从“单次查看页”升级为一条可测量、可回访、可安全转化的产品链路：
+
+**发现宠物 → 打开专属页 → 分享 → 外部落地 → 互动 → 在受控身份和审核边界内发生后续联系。**
+
+本计划坚持两个顺序：
+
+1. 先把传播链路、身份边界和审核底座做正确，再开放陌生人联系。
+2. 先让每个阶段可观测、可验收，再叠加留存和增长实验。
+
+## 2. 当前仓库基线
+
+以下不是待开发需求，而是当前 `main` 已有能力；后续实现必须复用并保持兼容。
+
+- `/pet/:id/` 已由 Worker 服务端解析，并在返回 HTML 时写入逐宠 Open Graph / Twitter metadata；抓取方不需要执行 JavaScript。
+- `GET /api/pets/:id/share-image` 已生成 1200×630 JPEG 分享图，并在 Cache API 中缓存 5 分钟。
+- 公开宠物页当前统一 `noindex,follow`；被移除或不存在的宠物返回不可用页并 `noindex,nofollow`。
+- 专属页已有互动、分享、举报、语言/主题/声音和基础游戏进度。
+- 分享指标已有 `pet_page_viewed`、`pet_share_started`、`pet_share_completed`；产品指标进入 Workers Analytics Engine，不保存 visitor / owner 标识。
+- 匿名 Owner 已使用 capability secret：浏览器保存 256-bit 随机密钥，D1 只保存 SHA-256 摘要，请求通过 Bearer token 校验。
+- `pets.pet_count` 是服务端“成功互动次数”，每次被接受的点击 **+1**；浏览器本地游戏进度中的 affection 每次互动 **+5**。这两个数值含义不同，任何文案、OG、统计都不得混用。
+- 当前地图的城市宠物数/互动数是约一分钟的聚合快照；实时流负责全局计数和点击脉冲。后续不能为了“看起来实时”再次把两套口径混在一起。
+
+### 2.1 对 v0.9 的直接修正
+
+因此，原方案中的“从零建设逐宠 OG”“Owner key 只是一段 localStorage 状态”“一次摸一摸让宠物计数 +5”等描述不再成立。v1.0 统一以现有实现为基础：
+
+- R-01 从“有没有逐宠 OG”改成“逐宠 OG 的内容质量、版本和刷新契约”。
+- Owner secret 明确视为认证凭据，而不是普通前端状态。
+- 服务端宠物互动计数 +1；本地 affection +5，仅用于本机游戏进度。
+
+## 3. 核心原则
+
+### 原则 A：不公开原始联系方式
+
+手机号、邮箱、微信号等原始联系方式不得进入公开 HTML、公开 API、Analytics、日志或分享卡片。
+
+领养联系默认走站内 relay。机构在申请人明确同意之前只看到脱敏联系方式；只有申请人主动勾选“同意向该机构公开联系方式”后，授权的机构成员才可查看原文。
+
+### 原则 B：机构与个人分开
+
+- “领养咨询”只对已验证机构的宠物开放。
+- 个人发布者默认不承担平台领养中介角色。
+- 个人场景保留 Owner 管理、举报，以及后续可选的走失认领。
+
+### 原则 C：不建立面向所有访客的通用账号体系
+
+这里不是“不需要任何身份系统”，而是**不为普通浏览/互动强制注册**。
+
+系统明确分成三种身份域：
+
+1. **Anonymous visitor**：浏览、互动、分享、举报，不登录。
+2. **Owner capability**：沿用现有随机 secret，管理自己发布的宠物。
+3. **Organization member**：仅机构工作台使用邮箱 magic link / 一次性验证码登录，建立短期安全会话。
+
+内部审核人员是第四个运维域，优先使用 Cloudflare Access 或现有一次性审核链接，不复用 Owner / Organization 身份。
+
+### 原则 D：Owner secret 是 credential
+
+必须继续满足：
+
+- 高熵随机值；
+- 原文只在客户端保存；
+- 服务端只持有摘要；
+- 不出现在 URL、日志、Analytics、错误上报和 HTML；
+- 所有 Owner mutation 都在服务端重新验证；
+- 新的管理能力不得以“知道 pet UUID”作为权限判断。
+
+如果后续增加邮箱找回，应绑定到 Owner 身份或 capability 轮换，不得把原 secret 明文恢复出来。
+
+### 原则 E：先有审核和权限，再有陌生人联系
+
+任何会把陌生人连接到 Owner / 机构的能力，开放顺序必须是：
+
+**身份与权限 → 审核/举报 → 限流 → 灰度 → 联系入口。**
+
+Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身份。
+
+### 原则 F：URL 必须代表真实页面状态
+
+不能只用 `history.pushState` 把首页地图的地址栏伪装成 `/pet/:id/`，却仍渲染首页地图。
+
+允许的模式只有两种：
+
+- 地图保持首页 URL，详情里提供明确的“打开专属页”；或
+- 真正进入 route-backed pet detail，地址、刷新和后退都与所见页面一致。
+
+### 原则 G：先测量再放大
+
+分享能力上线时同时具备最小观测闭环。不能等到做完渠道增长后才补埋点。
+
+## 4. 身份与权限模型
+
+| 身份 | 凭据 | 可做什么 | 不可做什么 |
+| --- | --- | --- | --- |
+| Anonymous visitor | 无 | 浏览、互动、分享、举报、提交领养咨询 | 管理宠物、查看原始联系方式、处理机构队列 |
+| Owner | 现有 256-bit capability secret | 查看自己的状态、删除/替换；后续扩展同宠物编辑 | 管理机构、查看其他人的咨询 |
+| Organization member | 邮箱 magic link / OTP + HttpOnly 会话 | 管理本机构宠物、处理本机构咨询 | 访问其他机构、绕过验证状态 |
+| Internal moderator | Cloudflare Access / 一次性审核会话 | 审核机构、宠物、举报和高风险事项 | 作为普通机构成员回复咨询 |
+
+机构会话建议使用 Secure + HttpOnly + SameSite cookie；不要把长期机构凭据放进 localStorage。
+
+## 5. 需求总览
+
+| 编号 | 需求 | 优先级 | 说明 |
+| --- | --- | --- | --- |
+| R-01 | 逐宠 OG 内容质量与版本契约 | P0 | 复用现有 SSR metadata / share-image，不再从零建设 |
+| R-05a | 首页/地图显式“打开专属页”入口 | P0 | 先补传播入口，不和地图 history 重构绑在一起 |
+| R-08a | 最小分享测量闭环 | P0 | 复用现有 share/page events，补受控 landing attribution |
+| R-07 | 举报与审核底座 | P0 | 现有宠物举报继续复用，并为机构/咨询扩展状态模型 |
+| R-03 | 机构身份、成员认证与验证 | P1 | 机构验证和 org member 权限先于领养咨询 |
+| R-04b | Owner 管理扩展 | P1 | 在现有 capability 模型上扩展，不能重造弱认证 |
+| R-02 | 领养咨询 relay | P1 | 只对已验证机构开放；默认不暴露原始联系方式 |
+| R-06 | 专属页活跃动态 | P1 | 宠物实时感、最近互动、里程碑；失败时静态降级 |
+| R-05b | 地图/历史一致性 | P1 | URL 变化时必须真的对应 route-backed detail |
+| R-04a | 走失认领 | P2 | 高核验成本，待领养链路稳定后再开 |
+| R-08b | 渠道级来源实验 | P2 | 只保存固定白名单渠道，不建立用户画像 |
+
+## 6. 需求明细
+
+### R-01 · 逐宠 OG 内容质量与版本契约 · P0
+
+当前已经有逐宠 SSR metadata 和 1200×630 share image。P0 的工作是把它变成稳定、可版本化、可验收的传播契约。
+
+**metadata**
+
+- `og:title` / `twitter:title`：宠物名 + Pet Clicker；若城市公开且文案长度允许，可带城市。
+- `og:description`：简介摘要 + 清晰的互动 CTA。
+- 不把精确实时 `pet_count` 写进必须强一致的文案。
+- 如需要社会证明，只用里程碑档位，例如 `100+`、`500+`、`1,000+`。
+- canonical 始终指向真正的 `/pet/{uuid}/`。
+
+**share image**
+
+- 继续复用现有 `/api/pets/:id/share-image` 管线。
+- P0 至少保证不同宠物的图片不同、尺寸正确、无鉴权参数、抓取方可匿名访问。
+- 品牌边框/文字叠加可作为增强，但不得为了文字渲染额外引入高维护的截图服务；若现有 Cloudflare 图片管线不能低复杂度完成，metadata 先承载名字/城市。
+
+**版本与刷新**
+
+- 不承诺“微信/X/Telegram 10 分钟内一定刷新”，第三方缓存不在 PetClicker 控制范围内。
+- 验收对象是 PetClicker 自己返回的新 metadata / 新 image URL。
+- 如果未来允许同一 pet ID 原地编辑，新增 `content_revision`，让 `og:image` 带版本参数，例如 `?v=7`；里程碑参与卡片时再加入 milestone bucket。
+- 不建议把 `og_image_url` 作为业务字段落库；它是可推导资源。
+
+**SEO**
+
+- OG 与是否被搜索引擎收录是两件事。
+- P0 保持当前个人宠物 `noindex` 默认值，不让 SEO 决策阻塞分享。
+- 后续可只对已验证机构且内容质量合格的宠物开放 index。
+
+### R-05a · 显式打开专属页 · P0
+
+首页宠物卡和地图详情增加明确的“打开专属页”次级动作。
+
+- 照片仍负责“摸一摸”，不把同一点击热区同时用于导航。
+- 专属页入口需要可识别文本或图标 + accessible label。
+- 地图第一阶段不要求 marker 每切一次就修改地址栏。
+
+目标是先打通：**发现 → 专属页 → 分享**。
+
+### R-08a · 最小分享测量闭环 · P0
+
+复用现有：
+
+- `pet_page_viewed`
+- `pet_share_started`
+- `pet_share_completed`
+
+增加一个受控 landing source，而不是保存任意 Referrer / URL。
+
+推荐分享 URL 使用固定白名单参数，例如：
+
+- `?ref=share`
+- 后续 P2 再细分 `share_wechat` / `share_x` / `share_telegram` 等。
+
+落地页只记录白名单 source + public petId，不记录 visitor ID、owner ID、完整 URL 或任意 ref 值。
+
+P0 需要能回答：
+
+1. 有多少专属页访问？
+2. 有多少分享开始/完成？
+3. 有多少分享链接产生回流？
+
+不把 `share_completed` 解释成“收件人已收到/已打开”。
+
+### R-07 · 举报与审核底座 · P0
+
+现有宠物举报已经存在，不重写。P0 先把后续联系类内容的审核状态模型设计好。
+
+后续可举报目标至少包括：
+
+- pet；
+- organization；
+- inquiry / claim（开放后）。
+
+统一审核状态建议：
+
+`open → investigating → actioned / dismissed`
+
+每次状态变化保留 operator、时间和动作类型。高风险诈骗/冒领优先级高于普通垃圾信息。
+
+内部审核界面优先放在受保护的运维域，不暴露成普通站点路由。
+
+### R-03 · 机构身份与验证 · P1
+
+新增 Organization 边界，而不是把机构也伪装成一个 Owner key。
+
+最小模型：
+
+- `organizations`：name、city、verification_status、verified_at、suspended_at；
+- `organization_members`：organization_id、email identity、role、status；
+- `pets.organization_id`：nullable；个人宠物为空。
+
+机构验证状态：
+
+`unsubmitted → pending → verified → suspended/revoked`
+
+只有 `verified` 才能打开 adoption 能力；这个约束必须在服务端写接口校验，不能只靠前端隐藏按钮。
+
+验证材料放私有存储，不出现在公开 API；“已验证”只表示机构身份验证，不对单只宠物健康状况背书。
+
+### R-04b · Owner 管理扩展 · P1
+
+沿用现有 capability 模型，不新增弱密码或 UUID-based ownership。
+
+Owner 管理需要明确区分两类操作：
+
+1. **编辑同一只宠物**：名字、简介、城市、照片等；目标是保留稳定 pet ID。
+2. **替换成另一只宠物**：继续沿用当前 replacement 语义，可以生成新的 pet ID。
+
+为了让“编辑同一只宠物”保持 URL 稳定，建议引入 staged revision：
+
+- Owner 提交 revision；
+- 需要审核的字段先进入待审版本；
+- 原公开版本继续服务；
+- 审核通过后原子切换当前内容并增加 `content_revision`；
+- 分享页 URL 不变，OG image 通过 revision 参数换 URL。
+
+这样不会为了改一张照片让已分享出去的 `/pet/{uuid}/` 失效。
+
+邮箱绑定是可选恢复能力，不改变普通访客匿名体验。恢复后应轮换 capability，而不是把旧 secret 发回邮箱。
+
+### R-02 · 领养咨询 relay · P1
+
+只在以下条件同时满足时展示：
+
+- 宠物属于 verified organization；
+- 机构 adoption 开关开启；
+- 举报/审核和机构成员认证已上线。
+
+**流程**
+
+1. 访客填写称呼、联系方式、城市、300 字以内说明。
+2. Turnstile + network 限流 + contact dedupe。
+3. 机构工作台看到咨询和脱敏联系方式。
+4. 双方通过站内消息 relay 首次沟通。
+5. 访客若主动同意，可把原始联系方式提供给该机构。
+6. 机构标记 `contacted / adopted / not_suitable / archived`。
+
+**联系方式存储**
+
+- 原文：使用 AES-GCM 等 authenticated encryption 加密，带 key version。
+- 去重：不要对手机号/邮箱做裸 SHA；使用 keyed HMAC，降低可枚举联系方式被反查的风险。
+- 列表和日志永远不解密。
+- 只有具备权限的机构成员，且满足 reveal consent，才能请求解密后的原文。
+
+### R-06 · 页面活跃动态 · P1
+
+“活跃感”分三层，逐层上线，不需要 WebSocket-first。
+
+#### 1. 宠物互动数
+
+- 自己点击：继续使用 `/api/click` 返回的 `petClicks` 即时更新。
+- 别人点击：页面停留期间每 20–30 秒轻量拉一次该宠物当前 `pet_count`，或新增只读轻接口。
+- 服务端 `pet_count` 每次被接受点击 +1。
+- 本地 affection 每次 +5，只影响本机等级进度，不显示成“被摸次数”。
+
+#### 2. 最近互动
+
+只展示匿名事件，例如：
+
+- “刚刚有人摸了它”
+- “2 分钟前又收到一次互动”
+
+不显示 visitor、IP、城市或设备。无真实数据时整块隐藏，不生成假动态。
+
+#### 3. 里程碑
+
+例如 100 / 500 / 1,000 次。
+
+- 页面可展示 milestone badge。
+- OG 只使用 bucket，不追求精确实时数。
+- 未来可给 Owner / organization 一条站内通知，作为回访钩子。
+
+接口失败时必须渐进降级到当前静态页面；不能出现空白卡或持续错误条。
+
+### R-05b · 地图与 history 一致性 · P1
+
+不要机械实现“marker 一切换就 push `/pet/:id/`”。先保持 route semantics 正确。
+
+推荐默认方案：
+
+- marker 只改变地图选中状态；
+- 详情面板提供“打开专属页”；
+- 用户真正进入 `/pet/:id/` 后才改变 pathname。
+
+如果未来把地图详情升级为 route-backed detail，则必须一起满足：
+
+- 地址栏宠物 = 当前可见宠物；
+- 刷新能还原当前详情；
+- 后退能回到上一状态；
+- 服务端直接访问该 URL 返回同一语义页面。
+
+### R-04a · 走失认领 · P2
+
+在领养 relay、审核人力和机构身份跑稳之前不做。
+
+未来至少需要：
+
+- 特征问答；
+- 额外照片；
+- 走失时间/地点；
+- 人工比对；
+- 线下见面安全提示；
+- 全程不公开双方联系方式。
+
+### R-08b · 渠道级来源实验 · P2
+
+在 R-08a 基础上扩展固定白名单 source。
+
+只做聚合渠道比较，不建立个人分享链路，不保存 recipient，也不生成跨会话 visitor profile。
+
+## 7. 建议数据模型
+
+以下是目标边界，不要求一次 migration 全部创建。
+
+| 对象 | 建议 |
+| --- | --- |
+| `pets` | 保留现有 owner 关系；新增 nullable `organization_id`、adoption 状态、`content_revision` |
+| `organizations` | 机构公开信息 + verification 状态 |
+| `organization_members` | 机构成员身份、角色与状态 |
+| `pet_revisions` | 同一 pet 的待审编辑，审核通过后原子发布 |
+| `inquiries` | pet/org、状态、正文、contact_hmac、contact_cipher、consent/reveal 状态 |
+| `inquiry_messages` | relay 消息线程，不公开联系方式 |
+| `reports` | 现有 pet report 继续保留；扩展时不要破坏现有审核和 FK 性能约束 |
+
+### 不建议新增
+
+- `og_image_url`：可从 pet ID + revision 推导。
+- 可逆 owner secret。
+- 公开手机号/邮箱字段。
+- 为了“最近互动”长期存 visitor/IP/城市。
+
+新增外键时继续遵守仓库现有约定：给外键子键补普通非 partial index；涉及 R2 的删除继续保持“先删对象，再删唯一指针行”。
+
+## 8. 实施路线
+
+### Phase 1 · Share Foundation · P0
+
+包含：
+
+- R-01 OG 内容质量与版本契约；
+- R-05a 打开专属页入口；
+- R-08a 最小分享测量；
+- R-07 审核/举报数据边界；
+- 明确 SEO 默认继续 noindex。
+
+**退出条件**
+
+从首页或地图能明确打开专属页；服务端 HTML 的 OG metadata 对不同宠物不同；分享落地可被现有 Analytics 观察；移除宠物后分享页立即不可用；不引入新的隐私标识。
+
+### Phase 2 · Identity & Trust · P1
+
+包含：
+
+- R-03 Organization + Member auth + verification；
+- R-04b Owner 管理扩展；
+- 内部审核工作台/状态机。
+
+**退出条件**
+
+未验证机构即使直接调用 API 也无法打开 adoption；Owner 不能越权修改其他宠物；同宠物编辑能保留稳定 URL；机构成员只能访问自己的机构。
+
+### Phase 3 · Conversion & Activity · P1
+
+包含：
+
+- R-02 领养 relay；
+- R-06 页面活跃动态；
+- R-05b history / route 一致性。
+
+**退出条件**
+
+至少一家试点机构可以完整处理一条咨询；公开源码/API 不泄露联系方式；未 consent 前机构只看到脱敏值；A 设备能在 30 秒量级看到 B 对同一宠物产生的计数变化；接口故障时专属页仍可用。
+
+### Phase 4 · Growth Extensions · P2
+
+包含：
+
+- R-04a 走失认领；
+- R-08b 渠道归因；
+- 留言墙或其他增长实验。
+
+只有在审核容量和前面三期指标证明价值后再进入。
+
+## 9. 验收标准
+
+| 项 | 验收动作 | 通过标准 |
+| --- | --- | --- |
+| R-01 | 取 3 只宠物直接请求 HTML / share image | 无 JS 也能拿到正确且互不相同的 metadata；图片匿名可访问；第三方缓存不作为 10 分钟 SLA |
+| R-05a | 从首页卡片和地图详情进入 | “摸一摸”和“打开专属页”热区分离；键盘/屏幕阅读器可访问 |
+| R-08a | 分享并用带白名单 ref 的链接回流 | 可看到 page/share/landing 聚合漏斗；无 visitor/owner 标识 |
+| R-07 | 提交举报并处理 | 状态留痕、权限正确；现有 pet report 无回退 |
+| R-03 | 未验证机构直接构造 adoption 写请求 | 服务端拒绝；不能靠改前端状态绕过 |
+| R-04b | Owner 编辑同一宠物，再从旧链接访问 | pet ID 稳定；审核通过后内容更新；无 secret 泄漏 |
+| R-02 | 已验证机构收到一条咨询 | 未 consent 时只能看脱敏联系方式；公开 HTML/API 无原文 |
+| R-06 | A 停留页面，B 连续互动 | A 在约 30 秒内看到 `pet_count` 增长；一次服务端互动 +1；本地 affection +5 不混入该计数 |
+| R-05b | 刷新/后退 | 只要 pathname 变化，就必须与实际 route 和刷新结果一致 |
+| 回归 | 重跑现有 trust/retention 与 pet page e2e | 地图快照、定位、声音、分享、举报、Owner capability 等无回退 |
+
+## 10. 决策门槛，不再“一次拍完 8 个”
+
+每个决策只阻塞真正依赖它的阶段。
+
+| 决策 | 最晚何时确定 | 默认建议 |
+| --- | --- | --- |
+| 个人宠物是否 index | R-01 上线前 | 继续 noindex；以后仅 verified org opt-in |
+| 机构验证由谁审、SLA | R-03 灰度前 | 指定 operator；无审核人力就不开 |
+| 机构会话认证 | R-03 开发前 | email magic link / OTP + HttpOnly cookie |
+| 咨询是否可查看原始联系 | R-02 开发前 | relay-first；申请人显式 consent 后才 reveal |
+| Owner 丢 key 如何恢复 | R-04b 开发前 | 可选邮箱绑定；恢复时 rotate capability |
+| 同宠物编辑是否保留 URL | R-04b 开发前 | 保留 pet ID，使用 staged revision |
+| 走失认领是否做 | Phase 4 前 | 延后 |
+| 渠道 attribution 粒度 | R-08b 前 | 只允许固定白名单 source |
+
+## 11. 明确不做
+
+本计划不包含：
+
+- 普通访客注册/密码账号；
+- 公开电话、微信、邮箱；
+- 无审核的个人送养中介；
+- WebSocket-only 的宠物实时计数架构；
+- 精确到每次点击的 OG 图重生成；
+- 对第三方社交平台缓存刷新时间做无法控制的 SLA；
+- 用 visitor ID 做跨会话用户画像；
+- 把分享完成率解释成实际送达率；
+- 在身份/审核未完成前开放陌生人联系。
+
+## 12. 实施原则
+
+这轮后续开发优先保持 PetClicker 已经形成的架构习惯：
+
+- 服务端维护权限和业务不变量，前端隐藏不是安全边界；
+- 派生数据尽量不落库；
+- 公开读取可缓存，私有读取和 mutation 默认 no-store；
+- 失败路径渐进降级，不把网络故障伪装成“没有数据”；
+- 每个 Phase 先补可重复验证，再开始下一个 Phase；
+- 一次 PR 以完整职责边界为单位，避免靠连续小补丁修同一根问题。
+
+---
+
+**下一步建议**：先把 Phase 1 拆成一个实现 PR，范围严格控制在传播入口、OG 契约和最小测量；Organization / adoption 数据表不要提前混入这个 PR。

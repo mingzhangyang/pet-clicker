@@ -66,7 +66,7 @@ events cannot produce user-level D1/D7 retention.
 | --- | --- | --- |
 | Do visitors start playing? | `first_pet_interaction / app_loaded` | Page-load activation, not unique-user activation |
 | Do they discover cards? | Card unlocks and collection opens | Upgrade depth and discovery, not retention |
-| Does sharing work? | Pet and global milestone share starts/completions; pet-page visits | Completion is a browser outcome, not delivery; visits cannot be attributed to an individual share |
+| Does sharing work? | Pet and global milestone share starts/completions; pet-page visits; share-tagged pet landings | Completion is a browser outcome, not delivery; aggregate `ref=share` landings can be separated from other visits but cannot be attributed to an individual share or recipient |
 | Can people publish pets? | Form start → submit → accepted upload → publication, with failure categories | Cohort conversion cannot be reconstructed without identifiers |
 
 New global milestone events count views (once per reached threshold per page),

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   ChevronDown,
+  ExternalLink,
   Flag,
   ImagePlus,
   Map as MapIcon,
@@ -62,6 +63,7 @@ import {
   type FactCardId,
 } from './lib/fact-card-catalog';
 import {recordProductMetric} from './lib/product-metrics';
+import {petPageHref} from './lib/pet-links';
 import {pickFeedbackTextKey} from './lib/pet-tricks';
 import {useI18n} from './lib/i18n';
 import {
@@ -865,6 +867,12 @@ export default function App() {
               >
                 {showOwnedPet ? t('game.showCommunity') : t('game.viewMine')}
               </button>
+            )}
+            {clickablePetId && (
+              <a href={petPageHref(clickablePetId)} className="button-secondary">
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                {t('game.openPetPage')}
+              </a>
             )}
             {visiblePet && clickablePetId && (
               <PetShareButton pet={visiblePet} source="home" />

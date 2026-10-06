@@ -1,6 +1,7 @@
 import type {PetSummary} from '../../shared/types';
 import type {PetShareSource} from '../../shared/product-analytics';
 import {recordProductMetric} from '../lib/product-metrics';
+import {petShareUrl} from '../lib/pet-links';
 import {useI18n} from '../lib/i18n';
 import ShareLinkButton from './ShareLinkButton';
 
@@ -16,10 +17,7 @@ export default function PetShareButton({
   const {t} = useI18n();
   return (
     <ShareLinkButton
-      url={new URL(
-        `/pet/${encodeURIComponent(pet.id)}/`,
-        window.location.origin,
-      ).toString()}
+      url={petShareUrl(window.location.origin, pet.id)}
       title={t('share.petTitle', {name: pet.nickname})}
       text={t('share.petText', {name: pet.nickname})}
       label={t('game.share')}

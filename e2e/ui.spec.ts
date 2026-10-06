@@ -62,6 +62,38 @@ async function mockCommunityPet(page: Page, nickname: string, bio = '') {
   );
 }
 
+
+async function mockDedicatedPet(page: Page) {
+  const petId = '11111111-2222-4333-8444-555555555555';
+  await page.route(`**/api/pets/${petId}`, (route) =>
+    route.fulfill({
+      json: {
+        pet: {
+          id: petId,
+          nickname: 'Cocoa',
+          bio: 'Professional blanket inspector and champion afternoon napper.',
+          imageUrl: `/api/pets/${petId}/image`,
+          petCount: 127,
+          expiresAt: null,
+          location: {
+            id: 'shanghai',
+            label: 'Shanghai, China',
+            city: 'Shanghai',
+            region: null,
+            countryCode: 'CN',
+            lat: 31.2,
+            lng: 121.5,
+          },
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/pets/${petId}/image`, (route) =>
+    route.fulfill({contentType: 'image/png', body: PIXEL_PNG}),
+  );
+  return petId;
+}
+
 test.beforeEach(async ({page}) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('pet-clicker-test-cleaned')) {
@@ -106,6 +138,87 @@ test('empty state prioritizes publishing and supports bilingual UI', async ({
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+});
+
+test('a public pet exposes a dedicated-page link separate from petting', async ({
+  page,
+}) => {
+  await mockCommunityPet(page, 'Cocoa');
+  await page.goto('/');
+
+  const petButton = page.getByRole('button', {name: 'Pet Cocoa'});
+  const petPageLink = page.getByRole('link', {name: 'Open pet page'});
+  await expect(petButton).toBeVisible();
+  await expect(petPageLink).toBeVisible();
+  await expect(petPageLink).toHaveAttribute(
+    'href',
+    '/pet/11111111-2222-4333-8444-555555555555/',
+  );
+});
+
+test('dedicated pet page is an identity-first profile on mobile and desktop', async ({
+  page,
+}) => {
+  const petId = await mockDedicatedPet(page);
+  await page.goto(`/pet/${petId}/`);
+
+  const profile = page.getByTestId('pet-profile');
+  await expect(profile).toBeVisible();
+  await expect(page.getByRole('heading', {level: 1, name: 'Cocoa'})).toBeVisible();
+  await expect(
+    page.getByText("This is Cocoa's own little corner of Pet Clicker."),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Professional blanket inspector and champion afternoon napper.'),
+  ).toBeVisible();
+  await expect(page.getByText('Shanghai, China', {exact: true})).toBeVisible();
+  await expect(page.getByText('127 times petted', {exact: true})).toBeVisible();
+  await expect(
+    page.getByRole('heading', {level: 2, name: 'A little time with Cocoa'}),
+  ).toBeVisible();
+
+  const portrait = page.getByTestId('pet-profile-portrait');
+  const identity = page.getByTestId('pet-profile-identity');
+  const story = page.getByTestId('pet-profile-story');
+  await expect(portrait).toBeVisible();
+  await expect(identity).toBeVisible();
+  await expect(story).toBeVisible();
+
+  const [portraitBox, identityBox, storyBox] = await Promise.all([
+    portrait.boundingBox(),
+    identity.boundingBox(),
+    story.boundingBox(),
+  ]);
+  expect(portraitBox).not.toBeNull();
+  expect(identityBox).not.toBeNull();
+  expect(storyBox).not.toBeNull();
+
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    expect(portraitBox?.width).toBeGreaterThan(300);
+    expect(identityBox?.y).toBeLessThan(portraitBox?.y ?? 0);
+    expect(storyBox?.y).toBeGreaterThan(
+      (portraitBox?.y ?? 0) + (portraitBox?.height ?? 0),
+    );
+  } else {
+    expect(portraitBox?.width).toBeGreaterThan(420);
+    expect(portraitBox?.x).toBeLessThan(identityBox?.x ?? 0);
+    expect(storyBox?.x).toBeGreaterThan(portraitBox?.x ?? 0);
+  }
+
+  await expect(page.getByRole('button', {name: 'Share this pet'})).toBeVisible();
+  await portrait.click({force: true});
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5');
+
+  const accessibility = await new AxeBuilder({page})
+    .include('[data-testid="pet-profile"]')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(
+    accessibility.violations.filter(
+      (violation) =>
+        violation.impact === 'serious' || violation.impact === 'critical',
+    ),
+  ).toEqual([]);
 });
 
 test('mobile keeps the map secondary until it is requested', async ({page}) => {

@@ -14,8 +14,9 @@ describe('Pet page', () => {
       location: null,
     });
     expect(publicMetadata).toEqual({
-      title: 'Meet Mochi <script>" on Pet Clicker',
-      description: 'Send Mochi <script>" a little affection on Pet Clicker.',
+      title: 'Mochi <script>" | Pet Clicker',
+      description:
+        'A pet. Send Mochi <script>" a little affection on Pet Clicker.',
       robots: 'noindex,follow',
       canonicalUrl:
         'https://example.com/pet/659407d6-a2d6-44b6-bf86-86d86b8c8161/',
@@ -40,15 +41,40 @@ describe('Pet page', () => {
       publicMetadata,
     );
     const html = await rewritten.text();
-    expect(html).toContain('Meet Mochi &lt;script&gt;" on Pet Clicker');
+    expect(html).toContain('Mochi &lt;script&gt;" | Pet Clicker');
     expect(html).toContain(
-      'content="Meet Mochi <script>&quot; on Pet Clicker"',
+      'content="Mochi <script>&quot; | Pet Clicker"',
     );
     expect(html).not.toContain(
-      'content="Meet Mochi <script>" on Pet Clicker"><script>',
+      'content="Mochi <script>" | Pet Clicker"><script>',
     );
   });
 
+  it('uses the public city and a bounded bio excerpt without live counts', () => {
+    const metadata = petPageMetadata('https://example.com', {
+      id: '659407d6-a2d6-44b6-bf86-86d86b8c8161',
+      nickname: 'Mochi',
+      bio: `  ${'fluffy '.repeat(20)}  `,
+      imageUrl:
+        '/api/pets/659407d6-a2d6-44b6-bf86-86d86b8c8161/image',
+      petCount: 987_654,
+      expiresAt: '2026-08-30T00:00:00.000Z',
+      location: {
+        id: 'loc',
+        label: 'Shanghai, China',
+        city: 'Shanghai',
+        region: null,
+        countryCode: 'CN',
+        lat: 31.2,
+        lng: 121.5,
+      },
+    });
 
+    expect(metadata.title).toBe('Mochi · Shanghai | Pet Clicker');
+    expect(metadata.description).toMatch(
+      /^fluffy .*… Send Mochi a little affection on Pet Clicker\.$/u,
+    );
+    expect(metadata.description).not.toContain('987');
+  });
 });
 

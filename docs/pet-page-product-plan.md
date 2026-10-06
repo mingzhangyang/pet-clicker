@@ -109,7 +109,7 @@ Turnstile 只能作为 anti-bot 层，不能替代 authentication / authorizatio
 
 ## 4. Phase 1：Share Foundation
 
-Phase 1 是当前下一步。范围必须严格收敛到已有 pet page 的传播入口与测量，不引入 Organization、Inquiry 或 authority-transfer 数据模型。
+Phase 1 是当前下一步。范围必须严格收敛到**把已有 pet page 做成精良、身份优先的宠物专属页，并补齐传播入口与测量**，不引入 Organization、Inquiry 或 authority-transfer 数据模型。
 
 ### 4.1 OG / share contract
 
@@ -137,18 +137,28 @@ Phase 1 明确接受这一现实边界：
 
 如果未来产品要求所有 first-party 图片全局即时撤销，必须另行设计 visibility-before-cache 或 zone-level purge；不在 Phase 1 隐式承诺。
 
-### 4.3 显式“打开专属页”
+### 4.3 专属页成品化与显式“打开专属页”
 
-首页宠物卡和地图详情提供清晰的“打开专属页”动作：
+Phase 1 的产品主体是宠物本身，不是分享按钮或埋点。已有 `/pet/:id/` 必须从“独立 URL 上的游戏界面”提升为真正值得打开、停留和分享的宠物主页：
+
+- 宠物照片、名字和简介是第一视觉层级，不能被全局游戏信息抢走；
+- 页面使用宠物自己的公开照片形成个体化视觉氛围，不制造不存在的性格、故事或实时数据；
+- 城市与互动次数只作为真实公开事实出现，口径继续遵守第 2 节既有语义；
+- 手机端优先保证名字、故事和大幅照片清晰成立；桌面端形成完整的身份信息 + 肖像双栏构图；
+- “摸一摸”仍是页面核心互动；分享、举报、更多宠物属于围绕主页的次级动作；
+- 游戏进度、连续访问与全球里程碑保留，但放在宠物身份内容之后，避免把专属页重新变成通用游戏面板；
+- 深浅主题、中英文、键盘焦点、reduced-motion 与 WCAG 严重/关键项继续通过现有可访问性边界。
+
+首页宠物卡和地图详情同时提供清晰的“打开专属页”动作：
 
 - “摸一摸”和导航热区分离；
 - 文本或图标必须有 accessible label；
 - marker 切换本身不要求改 pathname；
 - 用户真正进入 pet page 时才进入 `/pet/:id/`。
 
-目标只解决：
+目标是完整闭合：
 
-**发现 → 专属页 → 分享。**
+**发现 → 认识这只宠物 → 互动 → 分享。**
 
 ### 4.4 最小分享测量
 
@@ -193,6 +203,8 @@ Phase 1 不重构现有 pet moderation schema。
 Phase 1 完成时必须同时满足：
 
 - 首页和地图都能显式打开 pet page；
+- 专属页在 390px 手机与桌面宽度下都以宠物身份/照片为主视觉，并通过自动化可访问性检查；
+- 名字、简介、公开城市和互动次数只展示真实 pet 数据；无数据时不伪造占位故事；
 - 不执行 JS 也能得到逐宠正确 OG metadata；
 - 至少 3 只不同宠物的 metadata/share image 可验证；
 - share landing attribution 能进入现有 Analytics，且 schema 明确接受白名单 source；
@@ -354,6 +366,6 @@ ADR 不是把实现代码换成文字，而是要明确：
 
 PR #4 合并后直接进入 **PR #5 · Phase 1 Share Foundation**。
 
-PR #5 只实现本章第 4 节：传播入口、OG/share contract、受控 landing attribution 和现有举报兼容。
+PR #5 只实现本章第 4 节：专属页成品化、传播入口、OG/share contract、受控 landing attribution 和现有举报兼容。
 
 **Organization、pet authority transfer、adoption inquiry 及其数据表不得提前混入 PR #5。**

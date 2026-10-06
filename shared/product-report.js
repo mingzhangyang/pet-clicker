@@ -22,7 +22,8 @@ const EVENT_LABELS = {
   publish_form_submit_attempted: 'Publish submit attempts',
   publish_form_failed: 'Publish form failures',
   pet_impression: 'Pet impressions',
-  pet_page_viewed: 'Shared pet page views',
+  pet_page_viewed: 'Pet page views',
+  pet_share_landing: 'Share-tagged pet landings',
   pet_share_started: 'Pet share starts',
   pet_share_completed: 'Pet share completions',
   pet_click_accepted: 'Accepted pet clicks',
@@ -316,6 +317,10 @@ export function buildProductReport({
       current.pet_share_completed ?? 0,
       current.pet_share_started ?? 0,
     ),
+    shareLandingPerCompletion: rate(
+      current.pet_share_landing ?? 0,
+      current.pet_share_completed ?? 0,
+    ),
     globalMilestoneShareCompletion: rate(
       current.global_milestone_share_completed ?? 0,
       current.global_milestone_share_started ?? 0,
@@ -371,6 +376,9 @@ export function buildProductReport({
     `Publish submit attempts / form starts: ${percent(rates.formSubmit)}`,
     `Accepted uploads / submit attempts: ${percent(rates.uploadCompletion)}`,
     `Completed pet shares / share starts: ${percent(rates.shareCompletion)}`,
+    `Share-tagged landings / completed shares (non-unique): ${percent(
+      rates.shareLandingPerCompletion,
+    )}`,
     `Completed global milestone shares / share starts: ${percent(rates.globalMilestoneShareCompletion)}`,
     `Published pets / accepted uploads: ${percent(rates.publication)}`,
     `Top 10 pet share of impressions: ${percent(rates.topTenShare)}`,
@@ -402,6 +410,7 @@ export function buildProductReport({
     `Initial: ${integer(sources.initial ?? 0)}`,
     `Meet another: ${integer(sources.meet_another ?? 0)}`,
     `Map location: ${integer(sources.map_location ?? 0)}`,
+    `Pet page: ${integer(sources.pet_page ?? 0)}`,
     `Shared link: ${integer(sources.shared_link ?? 0)}`,
     '',
     'Campaign landing sources',
@@ -423,6 +432,7 @@ export function buildProductReport({
     '- Counts are weighted by Analytics Engine _sample_interval.',
     '- Events are not deduplicated users or owners.',
     '- A pet impression is recorded after a public pet image loads.',
+    '- Share-tagged landings are aggregate, non-unique arrivals from the fixed ref=share link; they do not identify a recipient or an individual share.',
   ];
 
   const activityRows = eventNames
@@ -493,6 +503,9 @@ export function buildProductReport({
     `<li>Completed pet shares / share starts: ${escapeHtml(
       percent(rates.shareCompletion),
     )}</li>` +
+    `<li>Share-tagged landings / completed shares (non-unique): ${escapeHtml(
+      percent(rates.shareLandingPerCompletion),
+    )}</li>` +
     `<li>Completed global milestone shares / share starts: ${escapeHtml(
       percent(rates.globalMilestoneShareCompletion),
     )}</li>` +
@@ -539,6 +552,9 @@ export function buildProductReport({
     `<li>Map location: ${escapeHtml(
       integer(sources.map_location ?? 0),
     )}</li>` +
+    `<li>Pet page: ${escapeHtml(
+      integer(sources.pet_page ?? 0),
+    )}</li>` +
     `<li>Shared link: ${escapeHtml(
       integer(sources.shared_link ?? 0),
     )}</li></ul>` +
@@ -554,7 +570,7 @@ export function buildProductReport({
     '</ul>' +
     '<h2>Top pets by impressions</h2><table><thead><tr><th>Pet ID</th><th>Impressions</th><th>Clicks</th></tr></thead>' +
     `<tbody>${petRows}</tbody></table>` +
-    '<p><small>Counts use Analytics Engine sampling weights. Events are not deduplicated users or owners.</small></p>';
+    '<p><small>Counts use Analytics Engine sampling weights. Events are not deduplicated users or owners. Share-tagged landings are aggregate arrivals, not one-to-one recipient attribution.</small></p>';
 
   return {
     subject,

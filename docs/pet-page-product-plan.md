@@ -39,11 +39,13 @@
 
 ## 3. 核心原则
 
-### 原则 A：不公开原始联系方式
+### 原则 A：机构永远不拿到申请人的原始联系方式
 
-手机号、邮箱、微信号等原始联系方式不得进入公开 HTML、公开 API、Analytics、日志或分享卡片。
+手机号、邮箱、微信号等原始联系方式不得进入公开 HTML、公开 API、Analytics、日志、分享卡片，**也不得返回给 organization member**。
 
-领养联系默认走站内 relay。机构在申请人明确同意之前只看到脱敏联系方式；只有申请人主动勾选“同意向该机构公开联系方式”后，授权的机构成员才可查看原文。
+Phase 3 的领养联系固定为 relay-only：申请人提供并验证一个私有通知邮箱，PetClicker 只用它发送“有新回复”等通知；机构只通过站内 relay 与申请人沟通。MVP 不提供“同意后 reveal 原始联系方式”的例外。
+
+咨询正文和 relay 消息同样不得充当绕过通道。客户端给出明确提示，服务端在写入前对常见邮箱、电话号码、URL、社交账号/长数字串做 contact guard；高置信命中时拒绝该消息并要求使用站内 relay。这个 guard 是防误填和降低旁路风险的产品边界，不宣称能识别所有刻意混淆文本。
 
 ### 原则 B：机构与个人分开
 
@@ -58,9 +60,9 @@
 系统明确分成四种产品身份域：
 
 1. **Anonymous visitor**：浏览、互动、分享、举报，不登录；可提交领养咨询，但提交前没有可用于后续授权的身份。
-2. **Inquiry participant capability**：每条咨询独立生成高熵随机 secret，用于该申请人后续读取/发送 relay 消息和修改 reveal consent；它不是通用账号，也不能访问其他咨询。
+2. **Inquiry participant capability**：每条咨询由申请人客户端预先生成独立高熵 secret，用于该申请人后续读取/发送 relay 消息、查看状态和请求删除；它不是通用账号，也不能访问其他咨询。
 3. **Owner capability**：沿用现有随机 secret，管理自己发布的宠物。
-4. **Organization member**：仅机构工作台使用邮箱 magic link / 一次性验证码登录，建立短期安全会话。
+4. **Organization member**：仅机构工作台使用**高熵一次性 email magic link** 登录，建立短期安全会话；MVP 不使用短数字 OTP。
 
 内部审核人员是第五个运维域。**新的 organization / inquiry moderation mutation 必须使用能提供稳定 operator identity 的命名认证**（优先 Cloudflare Access 或等价的内部会话），不复用 Inquiry / Owner / Organization 身份。现有一次性 pet review link 只保留给 legacy pet moderation 流程；它证明 case token 的持有，不代表某个具名 moderator，不能用于写入要求 `operator` 的新审核状态。
 
@@ -103,9 +105,9 @@ Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身�
 | 身份 | 凭据 | 可做什么 | 不可做什么 |
 | --- | --- | --- | --- |
 | Anonymous visitor | 无 | 浏览、互动、分享、举报、提交领养咨询 | 读取既有咨询线程、改变 consent、管理宠物或机构 |
-| Inquiry participant | 每条咨询独立的 256-bit capability secret | 读取/发送该咨询的 relay 消息、修改该咨询的 reveal consent、请求删除该咨询 | 访问其他咨询、机构队列或 Owner 能力 |
+| Inquiry participant | 每条咨询独立的 256-bit capability secret | 读取/发送该咨询的 relay 消息、查看状态、请求删除 | 访问其他咨询、机构队列或 Owner 能力 |
 | Owner | 现有 256-bit capability secret | 查看自己的状态、删除/替换；后续扩展同宠物编辑 | 管理机构、查看其他人的咨询 |
-| Organization member | 邮箱 magic link / OTP + HttpOnly 会话 | 管理本机构宠物、处理本机构咨询 | 访问其他机构、绕过验证状态或冒充申请人 consent |
+| Organization member | 高熵 email magic link + HttpOnly 会话 | 管理本机构宠物、处理本机构咨询 | 访问其他机构、绕过验证状态或读取申请人原始联系方式 |
 | Internal moderator | 新审核流：Cloudflare Access / 可追溯内部会话；legacy pet review：现有一次性 case token | 具名 moderator 可审核机构、咨询和新审核对象；legacy token 仅处理现有 pet moderation case | 用匿名 legacy token 修改要求具名 operator 的新审核状态，或作为普通机构成员回复咨询 |
 
 机构会话建议使用 Secure + HttpOnly + SameSite cookie；不要把长期机构凭据放进 localStorage。Inquiry capability 与 Owner capability 一样视为真正 credential：原文只保存在申请人客户端，服务端只保存摘要，不得放进 URL、日志、Analytics、错误上报或公开 HTML。
@@ -153,8 +155,10 @@ Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身�
 - 如果未来允许同一 pet ID 原地编辑，新增 `content_revision`，让 `og:image` 带版本参数，例如 `?v=7`；里程碑参与卡片时再加入 milestone bucket。
 - **版本 URL 上线前必须先收紧 share-image 的 cache-key 契约**。当前 handler 以完整 request URL 作为 Cache API key；因此不能直接接受任意 `?v=`。
 - `v` 只能是服务端从当前 `content_revision` 生成并验证的规范整数；未知 query 参数不得形成新的 transform cache entry。缓存键由统一 helper 从 `petId + validated content_revision (+ validated milestone bucket)` 构造，而不是直接使用原始 URL。
-- 编辑/替换可变内容时，mutation 必须拿到旧 revision 并通过同一 helper 失效对应 share-image cache；删除/下架时也必须失效当前规范 key。只有这些不变量具备后，metadata 才开始发出版本化 `og:image` URL。
-- 同一 revision 的不同等价请求必须命中同一 transform cache；伪造 `v=999999` 或追加任意 query 不能制造新的付费图片变换或绕过删除/下架后的失效逻辑。
+- 编辑通过增加 `content_revision` 生成新的规范 image URL；旧 revision 可以自然过期，不要求跨 PoP 主动删除。只有 cache-key 规范化和 revision 校验具备后，metadata 才开始发出版本化 `og:image` URL。
+- **删除/下架不把 `caches.default.delete` 当成全局 purge。** Workers Cache API 的删除只作用于执行请求的 PoP，因此 Phase 1 明确接受 PetClicker 自己的 share-image Cache API 最多继续命中当前 5 分钟 TTL；pet detail HTML/API 本身仍应立即不可用，TTL 到期后 share-image 必须重新检查 D1 并返回不可用。
+- 如果未来产品要求 first-party share image 在所有 PoP 立即撤销，再单独引入 Cloudflare zone-level purge-by-URL/tag（受保护的 purge credential），或把 D1 可见性检查放到 cache hit 之前；不要在当前 PR 假装本地 Cache API delete 能提供全局保证。
+- 同一 revision 的不同等价请求必须命中同一 transform cache；伪造 `v=999999` 或追加任意 query 不能制造新的付费图片变换。
 - 不建议把 `og_image_url` 作为业务字段落库；它是可推导资源。
 
 **SEO**
@@ -214,7 +218,7 @@ P0 需要能回答：
 
 - legacy pet report 保持现有 schema、状态和一次性 review-link 行为，不在 Phase 1 做破坏性迁移。
 - 新增 organization / inquiry / claim 审核对象时，使用新的 moderation case/target 边界，状态为 `open → investigating → actioned / dismissed`。
-- 如果内部工作台需要统一展示，可在 read model 做兼容映射：legacy `pending → open`、`reviewed → investigating`、`dismissed/actioned` 原样映射；**这是展示层映射，不回写 legacy `reports.status`**。
+- 如果内部工作台需要统一展示，可在 read model 做兼容映射：legacy `pending → open`；`reviewed` 是已经写入 `resolved_at` 的**终态 processed**，不能映射成 `investigating`；`dismissed/actioned` 保持各自终态。若 UI 还要展示“相关宠物是否仍在人工审核”，必须另外读取关联 `moderation_cases.status` / pet moderation state，不能从 `reports.status = reviewed` 推断。**这些都只是展示层映射，不回写 legacy `reports.status`**。
 - legacy pet review token 没有 moderator identity，只允许继续完成当前 pet moderation case；不能借它修改新 moderation target。
 - 新 moderation case 的每个 mutation 必须由具名 moderator 会话完成，并记录稳定 `operator_id`、时间、动作类型和目标；后台 job/自动策略则记录明确的 system actor，而不能伪装成人工 operator。
 
@@ -247,7 +251,8 @@ P0 需要能回答：
 **Phase 2 个人数据生命周期**
 
 - organization member email identity 仅为登录、授权和安全审计使用，不进入公开 API/Analytics。membership active 时保留；成员移除后立即撤销 session/登录能力，email identity 默认在 90 天内删除或去标识化，除非存在有期限的安全/法律 hold。
-- magic-link / OTP secret 只保存不可逆摘要并使用短 TTL；过期或使用后立即失效，不作为长期身份记录。
+- MVP 只使用高熵 email magic-link token：至少 128-bit 随机值，服务端只保存安全摘要，短 TTL、单次使用，成功交换会话后立即失效。邮件 URL 优先把 token 放在 fragment，由前端再 POST 交换，避免进入服务端访问日志/Referrer。
+- **不使用 6 位等短数字 OTP。** 如果未来另行引入低熵 OTP，不能只保存普通 hash；必须使用服务端 keyed verifier（HMAC/pepper）、很短 TTL，并同时做 per-identity + per-network 的严格尝试次数限制和锁定。
 - verification materials 放私有存储，不出现在公开 API；审核完成后默认最多保留 30 天用于申诉/纠错，随后删除原始材料，只保留 verification outcome、时间和最小具名审核审计。需要重新验证时重新收集，而不是永久保存旧证件/证明。
 - suspended/revoked 机构不因为状态变化自动延长原始验证材料寿命；如因欺诈调查需要保留，必须建立有原因、有到期时间的 moderation/legal hold。
 
@@ -282,50 +287,65 @@ Owner 管理需要明确区分两类操作：
 - 机构 adoption 开关开启；
 - 举报/审核和机构成员认证已上线。
 
-**流程**
+MVP 固定为 **relay-only**：机构永远看不到申请人的原始通知邮箱，不做 reveal consent，不做“下载联系方式”，也不把自由文本当成联系方式通道。
 
-1. 访客填写称呼、联系方式、城市、300 字以内说明。
-2. Turnstile + network 限流 + contact dedupe。
-3. 服务端创建 inquiry，并为这条 inquiry 生成独立的 256-bit capability secret；响应只把原 secret 返回一次，浏览器保存原文，D1 只保存摘要。
-4. 机构工作台看到咨询和脱敏联系方式。
-5. 双方通过站内消息 relay 首次沟通；申请人读取线程、发消息、改变 reveal consent 都必须重新验证该 inquiry capability。
-6. 访客若主动同意，可允许该机构请求一次或多次原始联系方式；机构成员身份不能替代申请人 capability，也不能代申请人改变 consent。
-7. **consent 与 disclosure 分开建模**：consent 只控制未来是否允许解密；第一次真正把 plaintext 返回给机构成员时，服务端原子记录 `first_revealed_at` / `first_revealed_by`，后续 reveal 更新 `last_revealed_at` / `reveal_count`。
-8. 机构标记 `contacted / adopted / not_suitable / archived`。
+**创建与验证流程**
 
-**申请人 capability**
+1. 浏览器在发起网络请求**之前**生成并持久化：
+   - 256-bit `inquiry capability secret`；
+   - 独立的 `client_request_id`（随机 UUID/128-bit+）。
+2. 访客填写称呼、私有通知邮箱、城市、300 字以内说明。说明字段明确禁止手机号、邮箱、URL、社交账号等联系方式。
+3. POST 创建请求使用 `client_request_id` 做幂等键，并通过 Authorization header 携带 capability；Turnstile + network 限流 + contact dedupe 都在服务端执行。
+4. 服务端先按 `client_request_id` 查幂等结果：
+   - 已存在且 capability digest 相同：返回同一 inquiry ID/状态；
+   - 已存在但 digest 不同：409；
+   - 不存在：再执行 contact dedupe 和创建。
+   这样即使数据库已 commit、HTTP 响应丢失，申请人仍持有原 capability，可以安全重试，不会产生一个自己无法访问/删除的孤儿 inquiry。
+5. 新 inquiry 初始为 `pending_verification`，机构不可见。服务端给该邮箱发送高熵一次性 verification magic link；token 使用短 TTL、单次消费，服务端只存摘要。
+6. 申请人完成邮箱验证后，记录 `contact_verified_at` 并把 inquiry 转为 `open`，此时才进入机构队列。这一步证明申请人至少控制所提供的通知邮箱，避免拿第三方邮箱发起咨询。
+7. 机构成员通过站内 relay 回复；申请人用 inquiry capability 读取/回复，PetClicker 可向已验证邮箱发送“有新回复”通知，但邮件正文不包含机构可借此获得的原始申请资料。
+8. 机构标记 `contacted / adopted / not_suitable / archived`。原始邮箱始终不返回给机构。
 
-- 每条 inquiry 使用独立随机 secret，不复用 visitor UUID、Owner key 或其他咨询的 token。
-- 原 secret 只在创建成功时交付给申请人客户端，服务端只保存安全摘要；后续私有请求使用 Authorization header 等不会进入 URL 的通道。
-- secret 不得进入 query string、分享链接、日志、Analytics、错误上报或公开 HTML。
-- capability 只授权单条 inquiry；服务端每次读取消息、发送消息、修改 consent、请求删除时都重新验证，不能把“前端已经打开线程”当授权。
-- 允许持有当前 capability 的申请人主动轮换；轮换后旧 secret 立即失效。MVP 不提供服务端“找回原 secret”，避免把 credential 明文发回。
-- 浏览器丢失 capability 时，不能用可伪造的 visitor UUID 恢复线程。未来如增加恢复，应使用独立的一次性邮箱/SMS magic link 流程，并在上线前补同等强度的限流、过期和隐私约束。
+**申请人 capability 与幂等性**
 
-**联系方式与消息存储**
+- capability 必须由客户端在创建前生成；不要由服务器在 commit 后第一次返回 secret。
+- 原 secret 只保存在申请人客户端，服务端只存摘要；后续私有请求使用 Authorization header，不进入 query string、分享链接、Analytics 或公开 HTML。
+- `client_request_id` 与 capability digest 的绑定在数据库中唯一；相同 request id + 相同 capability 是安全重试，相同 request id + 不同 capability 是冲突。
+- contact dedupe 不能先于幂等重放判断，否则“第一次已成功但响应丢失”的重试会被误判成重复联系人。
+- capability 只授权单条 inquiry；服务端每次读取消息、发送消息、查看状态、请求删除时都重新验证。
+- 浏览器丢失 capability 时，不能用 visitor UUID 恢复。未来若用已验证邮箱提供恢复，必须使用新的高熵一次性 magic link 并轮换 capability，不得把旧 secret 发回。
 
-- 原始联系方式：使用 AES-GCM 等 authenticated encryption 加密，并记录 key version；密钥材料不得与 ciphertext 同表明文存放。
-- 去重：不要对手机号/邮箱做裸 SHA；使用 keyed HMAC，降低可枚举联系方式被反查的风险。
-- 列表、日志和 Analytics 永远不解密，也不记录 `contact_hmac`。
-- 只有在**当前请求**重新验证 organization 仍为 verified/未 suspended、member 仍 active/属于该 organization/role 足够，且 inquiry 的 reveal consent 当前为真时，服务端才可在单次授权请求中解密原文；禁止批量导出。stale session 本身不构成授权。
-- **首次 disclosure 前必须有不可逆提示**：明确告诉申请人“一旦机构成员看到原始联系方式，对方可能复制或保存；之后撤回 consent 只能阻止 PetClicker 再次解密，不能撤回已经披露的副本”。申请人必须在看到这条提示后主动确认。
-- consent 从 true 改回 false 时，服务端立即阻止未来 decrypt/reveal，但不得把 `first_revealed_at` 清零或把 UI 文案写成“联系方式已恢复私密”。若曾发生 disclosure，申请人界面应显示“此前已于某时向该机构披露；撤回仅阻止后续访问”。
-- reveal audit 只记录最小事实（inquiry、机构成员标识、时间、动作结果），不得再次保存 plaintext；审计记录遵守该 inquiry 的保留/删除策略或合法的 moderation hold。
-- `inquiry_messages`、咨询正文和联系方式都按个人数据处理，不因为“已归档”就永久保留。
+**消息中的联系方式旁路**
 
-**保留、删除与密钥生命周期**
+- 初始说明和每条 `inquiry_messages` 在写入前都走同一个 server-side contact guard。
+- 至少拦截常见 email、电话号码、URL、明显社交账号/handle、连续长数字串；高置信命中直接拒绝，不先存原文再“脱敏”。
+- 客户端在输入区持续提示“不要填写电话、邮箱、微信/社交账号；请使用站内 relay”。
+- 机构工作台只读取通过 guard 的正文。guard 失败属于 validation error，不把原始命中内容写进日志/Analytics。
+- 对刻意混淆文本不宣称绝对识别；举报/审核仍是第二层控制。
 
-默认生命周期在实现前固化为可测试策略，而不是依赖人工清理：
+**通知邮箱存储与加密**
 
-- `open / contacted`：从创建起最多保留 90 天；如业务需要延长，必须在上线前重新评估并更新隐私政策，不能无上限续期。
-- `adopted / not_suitable / archived`：进入终态后保留最多 30 天用于完成交接、处理误操作或安全举报，随后清除咨询正文、`inquiry_messages`、`contact_cipher`、`contact_hmac`、capability 摘要和 consent 明细。
-- 申请人持有效 capability 请求删除，或经核验的隐私删除请求：立即禁止继续读取/reveal，并进入优先清理队列；运营数据在下一清理周期删除，目标不超过 24 小时。
-- 安全/滥用调查需要延长保留时，必须使用显式 moderation hold，记录原因和到期时间；hold 到期后恢复正常清理，不能用 `archived` 充当无限期保留。
-- 清理后只允许留下不含消息、联系方式、capability、自由文本的最小聚合/审计事实，例如终态计数和时间桶；不得保留可重新识别申请人的隐藏副本。
-- encryption key 使用 `active → decrypt-only → retired` 生命周期。退休某个 key version 前，仍需保留的 ciphertext 必须迁移到当前 key；已进入删除范围的数据不为了迁移而延长寿命。
-- 数据删除不能只依赖“以后轮换主密钥”。实现若采用 per-inquiry data key，则删除 wrapped data key 可作为额外 crypto-erasure；无论是否采用该方案，都必须同时删除 operational store 中的 ciphertext、HMAC、消息和 capability 摘要。
+- 通知邮箱必须先验证才能让 inquiry 进入机构队列；未验证记录使用短 TTL（例如 24 小时）自动清理。
+- 去重使用 keyed HMAC，不使用裸 SHA。
+- 原始邮箱使用 AES-256-GCM 等 AEAD 加密：
+  - **每次加密生成新的 96-bit 随机 nonce**；同一 key 下绝不复用 nonce，更新邮箱也必须重新生成；
+  - 数据库存储 `ciphertext + nonce + key_version`；
+  - AAD 使用稳定、可重建的上下文，例如 `petclicker:inquiry-contact:v1 | inquiry_id | organization_id | field_name | key_version`，解密时必须完全一致，防止把一个 inquiry 的 ciphertext 搬到另一个 inquiry；
+  - key material 不与 ciphertext 同表保存；key rotation 使用 `active → decrypt-only → retired`。
+- 列表、日志和 Analytics 不记录明文邮箱、`contact_hmac`、nonce 或 capability secret。
+- organization-side API 永远没有 decrypt 原始邮箱的能力；解密只允许受限的通知发送路径，以及经核验的隐私/删除运维路径。
 
-R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途、访问者、通知/恢复方式（若有）、上述保留周期和删除请求路径。
+**保留与删除**
+
+- `pending_verification`：短 TTL（默认 24 小时），过期后删除正文、cipher/HMAC、capability digest 和 verification token。
+- `open / contacted`：从验证通过起最多保留 90 天。
+- `adopted / not_suitable / archived`：进入终态后最多保留 30 天，随后清除正文、messages、contact cipher/HMAC、capability digest 和 verification 状态。
+- 申请人持有效 capability 请求删除，或经核验的隐私删除请求：立即停止机构读取/回复和通知发送，并进入优先清理队列，目标不超过 24 小时。
+- 安全/滥用调查需要延长保留时，必须使用显式 moderation hold，记录原因和到期时间；不能用 `archived` 充当无限期保留。
+- 清理后只允许留下不含消息、邮箱、capability、自由文本的最小聚合/审计事实。
+- key retirement 不能替代数据删除；已进入删除范围的数据直接删除 operational ciphertext/HMAC/messages/capability digest。
+
+R-02 上线前必须同步更新中英文隐私政策，明确通知邮箱验证、relay-only 边界、消息 contact guard、通知用途、保留周期和删除请求路径。
 
 ### R-06 · 页面活跃动态 · P1
 
@@ -406,8 +426,8 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 | `organization_members` | 机构成员 email identity、角色、状态、created/disabled/purge 时间；每次私有请求按当前状态授权 |
 | `organization_verification` | verification outcome + 私有材料引用 + review/hold/purge 时间；原始材料默认 decision 后 30 天删除 |
 | `pet_revisions` | 同一 pet 的待审编辑，审核通过后原子发布 |
-| `inquiries` | pet/org、状态、正文、contact_hmac、contact_cipher、inquiry capability 摘要、当前 reveal consent、first/last_revealed_at、first_revealed_by、reveal_count、last_activity_at、terminal_at、purge_after |
-| `inquiry_messages` | capability-protected relay 消息线程；随 inquiry 生命周期清理，不公开联系方式 |
+| `inquiries` | pet/org、client_request_id、状态、正文、contact_hmac、contact_cipher、contact_nonce、contact_key_version、contact_verified_at、inquiry capability 摘要、last_activity_at、terminal_at、purge_after |
+| `inquiry_messages` | capability-protected relay 消息线程；写入前统一 contact guard，随 inquiry 生命周期清理 |
 | `reports` | 现有 pet report 继续保留；扩展时不要破坏现有审核和 FK 性能约束 |
 
 ### 不建议新增
@@ -433,7 +453,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 
 **退出条件**
 
-从首页或地图能明确打开专属页；服务端 HTML 的 OG metadata 对不同宠物不同；分享落地可被现有 Analytics 观察；移除宠物后分享页立即不可用；不引入新的隐私标识。
+从首页或地图能明确打开专属页；服务端 HTML 的 OG metadata 对不同宠物不同；分享落地可被现有 Analytics 观察；移除宠物后 pet page/API 立即不可用；PetClicker 自己的 share-image edge cache 只承诺最多现有 5 分钟 TTL，不宣称跨 PoP 即时 purge；不引入新的隐私标识。
 
 ### Phase 2 · Identity & Trust · P1
 
@@ -457,7 +477,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 
 **退出条件**
 
-至少一家试点机构可以完整处理一条咨询；申请人后续读写线程和修改 consent 必须通过单条 inquiry capability；伪造 visitor UUID 或知道 inquiry ID 均不能越权；公开源码/API 不泄露联系方式；未 consent 前机构只看到脱敏值；首次 reveal 有不可逆披露确认和最小审计，撤回 consent 只阻止未来 decrypt 且 UI 不声称能撤回既有副本；终态/删除请求能按 `purge_after` 清理敏感数据且过期 capability 失效；R-02 上线前隐私政策已同步；A 设备能在 30 秒量级看到 B 对同一宠物产生的计数变化，且任何 D1 poll 都不能把刚由 `/api/click` 得到的较新计数覆盖成更小值；接口故障时专属页仍可用。
+至少一家试点机构可以完整处理一条 relay-only 咨询；申请人后续读写线程必须通过单条 inquiry capability；创建请求丢响应后可用相同 client_request_id + capability 安全重试；伪造 visitor UUID 或知道 inquiry ID 均不能越权；通知邮箱未验证前咨询不会进入机构队列；organization-side API 永远拿不到原始邮箱；初始说明和 relay 消息不能用常见联系方式绕过 relay；终态/删除请求能按 `purge_after` 清理敏感数据且过期 capability 失效；R-02 上线前隐私政策已同步；A 设备能在 30 秒量级看到 B 对同一宠物产生的计数变化，且任何 D1 poll 都不能把刚由 `/api/click` 得到的较新计数覆盖成更小值；接口故障时专属页仍可用。
 
 ### Phase 4 · Growth Extensions · P2
 
@@ -473,16 +493,18 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 
 | 项 | 验收动作 | 通过标准 |
 | --- | --- | --- |
-| R-01 | 取 3 只宠物直接请求 HTML / share image，并对版本 URL 构造错误/任意 query | 无 JS 也能拿到正确且互不相同的 metadata；图片匿名可访问；只有验证后的 revision 参与规范 cache key，等价/伪造 query 不产生重复 transform；编辑/删除能失效对应规范 key；第三方缓存不作为 10 分钟 SLA |
+| R-01 | 取 3 只宠物直接请求 HTML / share image，并对版本 URL 构造错误/任意 query；再删除一只宠物 | 无 JS 也能拿到正确且互不相同的 metadata；只有验证后的 revision 参与规范 cache key，等价/伪造 query 不产生重复 transform；pet page/API 删除后立即不可用；PetClicker 自己的 share-image Cache API 允许最多 5 分钟 first-party edge stale window，TTL 后必须回源检查并不可用；不把本地 Cache API delete 或第三方缓存当全局即时撤销 |
 | R-05a | 从首页卡片和地图详情进入 | “摸一摸”和“打开专属页”热区分离；键盘/屏幕阅读器可访问 |
 | R-08a | 分享并用带白名单 ref 的链接回流 | 可看到 page/share/landing-visit 聚合漏斗；明确指标是 share-attributed landing visits，不声称能识别不同分享链接；无 visitor/owner 标识 |
-| R-07 compatibility | 用现有 pet report + legacy review link 跑完整流程，再创建新 moderation target | legacy `reports.status` 仍只写既有枚举；统一 UI 只做 read-model 映射；legacy token 不能 mutation 新 target；新 target 的 mutation 有具名 `operator_id` 或明确 system actor |
+| R-07 compatibility | 用现有 pet report + legacy review link 跑完整流程，再创建新 moderation target | legacy `reports.status` 仍只写既有枚举；`reviewed + resolved_at` 在统一 UI 中是终态 processed，不显示成 investigating；需要显示仍在人工审核时另读 moderation case；legacy token 不能 mutation 新 target；新 target 的 mutation 有具名 `operator_id` 或明确 system actor |
 | R-03 authorization | 机构成员登录后，分别把 member disable/remove、organization suspend/revoke，再复用原 session 读取/回复 inquiry 或 reveal contact | 每种状态变化后的下一次请求都被服务端拒绝；无 stale-session 授权窗口；不能靠前端状态绕过 |
 | R-03 privacy | 创建成员身份与验证材料，模拟审核结束、成员移除和 cleanup | 隐私政策先于生产收集上线；member email 在移除后按策略 purge/去标识；原始 verification material 在 decision 后默认 30 天 purge；hold 必须有原因和到期时间 |
 | R-04b | Owner 编辑同一宠物，再从旧链接访问 | pet ID 稳定；审核通过后内容更新；无 secret 泄漏 |
-| R-02 auth | 创建咨询后分别用正确 capability、错误 capability、visitor UUID 读写线程并修改 consent | 只有正确的单条 inquiry capability 可成功；知道 inquiry ID、visitor UUID 或机构会话都不能冒充申请人 consent；secret 不出现在 URL/日志/Analytics |
-| R-02 disclosure | consent 后执行首次 reveal，再撤回 consent 并尝试再次 reveal | 首次 reveal 前出现不可逆披露确认；首次 plaintext 返回与 `first_revealed_at/by` 原子记录；撤回后未来 decrypt 被拒绝，但历史披露标记不消失且 UI 明确不能撤回对方已复制的数据 |
-| R-02 privacy | 把咨询置为终态、触发申请人删除、模拟过期 cleanup | 终态按 30 天、活跃态按最多 90 天计算 `purge_after`；删除请求立即停止读取/reveal，并在清理周期移除正文、消息、cipher、HMAC、capability 摘要；moderation hold 必须有显式到期时间 |
+| R-02 creation | 客户端生成 capability + client_request_id，模拟“DB commit 后响应丢失”再重试 | 第二次请求返回同一 inquiry；不会创建孤儿记录；contact dedupe 不阻塞合法幂等重试；不同 capability 复用同一 request id 返回冲突 |
+| R-02 auth | 分别用正确 capability、错误 capability、visitor UUID 读写线程/删除 | 只有正确的单条 inquiry capability 可成功；知道 inquiry ID、visitor UUID 或机构会话不能冒充申请人；secret 不出现在 URL/日志/Analytics |
+| R-02 contact | 使用未验证邮箱、已验证邮箱、受害者邮箱和包含邮箱/电话/URL/handle 的正文/消息 | 未完成邮箱 magic-link 验证的 inquiry 不进入机构队列；验证只证明当前邮箱控制；organization-side API 永远没有原始邮箱字段；常见联系方式命中 contact guard 时在写入前拒绝 |
+| R-02 crypto | 对同一 inquiry 多次加密通知邮箱，并把 ciphertext/nonce 搬到另一 inquiry 尝试解密 | 每次 nonce 都不同；AAD 绑定 inquiry/org/field/key version，跨 inquiry 搬移或篡改解密失败；数据库只存 ciphertext + nonce + key version，密钥材料独立 |
+| R-02 privacy | 模拟 pending verification 过期、终态、申请人删除和 cleanup | 未验证默认 24h purge；终态按 30 天、活跃态按最多 90 天；删除请求立即停止机构读取/通知并在清理周期移除正文、消息、cipher、HMAC、capability 摘要；moderation hold 必须有显式到期时间 |
 | R-06 | A 刚点击得到较新 `petClicks`，在 DO flush 前触发一次 D1-backed poll；同时让 B 连续互动 | A 的显示值从不下降，并在约 30 秒量级看到其他人的增长；一次服务端互动 +1；本地 affection +5 不混入该计数 |
 | R-05b | 刷新/后退 | 只要 pathname 变化，就必须与实际 route 和刷新结果一致 |
 | 回归 | 重跑现有 trust/retention 与 pet page e2e | 地图快照、定位、声音、分享、举报、Owner capability 等无回退 |
@@ -495,10 +517,10 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 | --- | --- | --- |
 | 个人宠物是否 index | R-01 上线前 | 继续 noindex；以后仅 verified org opt-in |
 | 机构验证由谁审、SLA | R-03 灰度前 | 指定具名 operator；无审核人力就不开；legacy pet token 不可充当新审核 operator |
-| 机构会话认证 | R-03 开发前 | email magic link / OTP + HttpOnly cookie；每个私有请求重新校验 current member/org authorization |
+| 机构会话认证 | R-03 开发前 | 高熵 email magic link + HttpOnly cookie；MVP 不用短数字 OTP；每个私有请求重新校验 current member/org authorization |
 | 机构身份与验证材料保留 | R-03 生产收集前 | member removal 后 email 默认 90 天内 purge/去标识；原始 verification material decision 后默认 30 天 purge；先更新双语隐私政策 |
-| 咨询是否可查看原始联系 | R-02 开发前 | relay-first；申请人显式 consent 后才 reveal；首次 disclosure 前明确不可逆，撤回只阻止未来访问 |
-| 咨询申请人如何授权后续操作 | R-02 开发前 | 每条 inquiry 独立 capability；服务端只存摘要；不使用 visitor UUID |
+| 机构是否可查看申请人原始联系 | R-02 开发前 | **否**；MVP relay-only，邮箱只用于申请人通知，organization API 永不 decrypt |
+| 咨询申请人如何授权后续操作 | R-02 开发前 | 客户端创建前生成每条 inquiry 独立 capability + client_request_id；服务端只存摘要；不使用 visitor UUID |
 | 咨询敏感数据保留多久 | R-02 开发前 | active 最多 90 天；终态 +30 天；删除请求优先清理；显式 moderation hold 才可延长 |
 | Owner 丢 key 如何恢复 | R-04b 开发前 | 可选邮箱绑定；恢复时 rotate capability |
 | 同宠物编辑是否保留 URL | R-04b 开发前 | 保留 pet ID，使用 staged revision |
@@ -524,7 +546,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 这轮后续开发优先保持 PetClicker 已经形成的架构习惯：
 
 - 服务端维护权限和业务不变量，前端隐藏不是安全边界；身份认证成功不等于授权永久有效，任何可撤销 role/status 必须在敏感请求时重新检查当前状态；
-- capability 必须按资源最小授权：Owner secret 只管 Owner 资源，Inquiry secret 只管单条咨询，不能借 visitor UUID 或可猜 ID 跨域授权；
+- capability 必须按资源最小授权：Owner secret 只管 Owner 资源，Inquiry secret 只管单条咨询，不能借 visitor UUID 或可猜 ID 跨域授权；需要“创建后继续访问”的 capability 必须由客户端在 commit 前持有，并配合幂等键避免响应丢失造成孤儿资源；
 - 涉及个人数据的新表在 schema 设计时就必须有 retention owner、`purge_after` 和可重复 cleanup 验证，不能把删除生命周期留到功能上线后补；
 - 派生数据尽量不落库；
 - 公开读取可缓存，私有读取和 mutation 默认 no-store；

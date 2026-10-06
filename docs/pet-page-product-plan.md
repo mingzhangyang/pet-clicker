@@ -43,7 +43,7 @@
 
 手机号、邮箱、微信号等原始联系方式不得进入公开 HTML、公开 API、Analytics、日志、分享卡片，**也不得返回给 organization member**。
 
-Phase 3 的领养联系固定为 relay-only：申请人提供并验证一个私有通知邮箱，PetClicker 只用它发送“有新回复”等通知；机构只通过站内 relay 与申请人沟通。MVP 不提供“同意后 reveal 原始联系方式”的例外。
+Phase 3 的领养联系固定为 relay-only：申请人提供并验证一个私有通知邮箱，PetClicker 只用它发送“有新回复”等通知；机构只通过站内 relay 与申请人沟通。MVP 不向机构披露原始联系方式。
 
 咨询正文和 relay 消息同样不得充当绕过通道。客户端给出明确提示，服务端在写入前对常见邮箱、电话号码、URL、社交账号/长数字串做 contact guard；高置信命中时拒绝该消息并要求使用站内 relay。这个 guard 是防误填和降低旁路风险的产品边界，不宣称能识别所有刻意混淆文本。
 
@@ -104,7 +104,7 @@ Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身�
 
 | 身份 | 凭据 | 可做什么 | 不可做什么 |
 | --- | --- | --- | --- |
-| Anonymous visitor | 无 | 浏览、互动、分享、举报、提交领养咨询 | 读取既有咨询线程、改变 consent、管理宠物或机构 |
+| Anonymous visitor | 无 | 浏览、互动、分享、举报、提交领养咨询 | 读取既有咨询线程、管理宠物或机构 |
 | Inquiry participant | 每条咨询独立的 256-bit capability secret | 读取/发送该咨询的 relay 消息、查看状态、请求删除 | 访问其他咨询、机构队列或 Owner 能力 |
 | Owner | 现有 256-bit capability secret | 查看自己的状态、删除/替换；后续扩展同宠物编辑 | 管理机构、查看其他人的咨询 |
 | Organization member | 高熵 email magic link + HttpOnly 会话 | 管理本机构宠物、处理本机构咨询 | 访问其他机构、绕过验证状态或读取申请人原始联系方式 |
@@ -122,7 +122,7 @@ Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身�
 | R-07 | 举报与审核底座 | P0 | 现有宠物举报继续复用，并为机构/咨询扩展状态模型 |
 | R-03 | 机构身份、成员认证与验证 | P1 | 机构验证和 org member 权限先于领养咨询 |
 | R-04b | Owner 管理扩展 | P1 | 在现有 capability 模型上扩展，不能重造弱认证 |
-| R-02 | 领养咨询 relay | P1 | 只对已验证机构开放；默认不暴露原始联系方式 |
+| R-02 | 领养咨询 relay | P1 | 只对已验证机构开放；relay-only，机构永远拿不到申请人原始联系方式 |
 | R-06 | 专属页活跃动态 | P1 | 宠物实时感、最近互动、里程碑；失败时静态降级 |
 | R-05b | 地图/历史一致性 | P1 | URL 变化时必须真的对应 route-backed detail |
 | R-04a | 走失认领 | P2 | 高核验成本，待领养链路稳定后再开 |
@@ -240,7 +240,7 @@ P0 需要能回答：
 
 只有 `verified` 才能打开 adoption 能力；这个约束必须在服务端写接口校验，不能只靠前端隐藏按钮。
 
-**机构会话只做 authentication，不缓存长期 authorization。** 每一次 organization-side 私有请求——包括机构资料 mutation、咨询列表/详情读取、回复消息、改变咨询状态和联系方式 reveal——都必须在服务端重新检查当前：
+**机构会话只做 authentication，不缓存长期 authorization。** 每一次 organization-side 私有请求——包括机构资料 mutation、咨询列表/详情读取、回复消息和改变咨询状态——都必须在服务端重新检查当前：
 
 1. member 仍属于目标 organization 且 `status = active`；
 2. organization 当前仍为 `verified`，且没有 `suspended_at` / revoked 状态；
@@ -287,7 +287,7 @@ Owner 管理需要明确区分两类操作：
 - 机构 adoption 开关开启；
 - 举报/审核和机构成员认证已上线。
 
-MVP 固定为 **relay-only**：机构永远看不到申请人的原始通知邮箱，不做 reveal consent，不做“下载联系方式”，也不把自由文本当成联系方式通道。
+MVP 固定为 **relay-only**：机构永远看不到申请人的原始通知邮箱，不提供查看或下载申请人联系方式的能力，也不把自由文本当成联系方式通道。
 
 **创建与验证流程**
 
@@ -497,7 +497,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确通知邮箱验证
 | R-05a | 从首页卡片和地图详情进入 | “摸一摸”和“打开专属页”热区分离；键盘/屏幕阅读器可访问 |
 | R-08a | 分享并用带白名单 ref 的链接回流 | 可看到 page/share/landing-visit 聚合漏斗；明确指标是 share-attributed landing visits，不声称能识别不同分享链接；无 visitor/owner 标识 |
 | R-07 compatibility | 用现有 pet report + legacy review link 跑完整流程，再创建新 moderation target | legacy `reports.status` 仍只写既有枚举；`reviewed + resolved_at` 在统一 UI 中是终态 processed，不显示成 investigating；需要显示仍在人工审核时另读 moderation case；legacy token 不能 mutation 新 target；新 target 的 mutation 有具名 `operator_id` 或明确 system actor |
-| R-03 authorization | 机构成员登录后，分别把 member disable/remove、organization suspend/revoke，再复用原 session 读取/回复 inquiry 或 reveal contact | 每种状态变化后的下一次请求都被服务端拒绝；无 stale-session 授权窗口；不能靠前端状态绕过 |
+| R-03 authorization | 机构成员登录后，分别把 member disable/remove、organization suspend/revoke，再复用原 session 读取/回复 inquiry 或执行其他机构私有操作 | 每种状态变化后的下一次请求都被服务端拒绝；无 stale-session 授权窗口；不能靠前端状态绕过 |
 | R-03 privacy | 创建成员身份与验证材料，模拟审核结束、成员移除和 cleanup | 隐私政策先于生产收集上线；member email 在移除后按策略 purge/去标识；原始 verification material 在 decision 后默认 30 天 purge；hold 必须有原因和到期时间 |
 | R-04b | Owner 编辑同一宠物，再从旧链接访问 | pet ID 稳定；审核通过后内容更新；无 secret 泄漏 |
 | R-02 creation | 客户端生成 capability + client_request_id，模拟“DB commit 后响应丢失”再重试 | 第二次请求返回同一 inquiry；不会创建孤儿记录；contact dedupe 不阻塞合法幂等重试；不同 capability 复用同一 request id 返回冲突 |

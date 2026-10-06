@@ -151,6 +151,10 @@ Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身�
 - 不承诺“微信/X/Telegram 10 分钟内一定刷新”，第三方缓存不在 PetClicker 控制范围内。
 - 验收对象是 PetClicker 自己返回的新 metadata / 新 image URL。
 - 如果未来允许同一 pet ID 原地编辑，新增 `content_revision`，让 `og:image` 带版本参数，例如 `?v=7`；里程碑参与卡片时再加入 milestone bucket。
+- **版本 URL 上线前必须先收紧 share-image 的 cache-key 契约**。当前 handler 以完整 request URL 作为 Cache API key；因此不能直接接受任意 `?v=`。
+- `v` 只能是服务端从当前 `content_revision` 生成并验证的规范整数；未知 query 参数不得形成新的 transform cache entry。缓存键由统一 helper 从 `petId + validated content_revision (+ validated milestone bucket)` 构造，而不是直接使用原始 URL。
+- 编辑/替换可变内容时，mutation 必须拿到旧 revision 并通过同一 helper 失效对应 share-image cache；删除/下架时也必须失效当前规范 key。只有这些不变量具备后，metadata 才开始发出版本化 `og:image` URL。
+- 同一 revision 的不同等价请求必须命中同一 transform cache；伪造 `v=999999` 或追加任意 query 不能制造新的付费图片变换或绕过删除/下架后的失效逻辑。
 - 不建议把 `og_image_url` 作为业务字段落库；它是可推导资源。
 
 **SEO**
@@ -266,8 +270,9 @@ Owner 管理需要明确区分两类操作：
 3. 服务端创建 inquiry，并为这条 inquiry 生成独立的 256-bit capability secret；响应只把原 secret 返回一次，浏览器保存原文，D1 只保存摘要。
 4. 机构工作台看到咨询和脱敏联系方式。
 5. 双方通过站内消息 relay 首次沟通；申请人读取线程、发消息、改变 reveal consent 都必须重新验证该 inquiry capability。
-6. 访客若主动同意，可把原始联系方式提供给该机构；机构成员身份不能替代申请人 capability，也不能代申请人改变 consent。
-7. 机构标记 `contacted / adopted / not_suitable / archived`。
+6. 访客若主动同意，可允许该机构请求一次或多次原始联系方式；机构成员身份不能替代申请人 capability，也不能代申请人改变 consent。
+7. **consent 与 disclosure 分开建模**：consent 只控制未来是否允许解密；第一次真正把 plaintext 返回给机构成员时，服务端原子记录 `first_revealed_at` / `first_revealed_by`，后续 reveal 更新 `last_revealed_at` / `reveal_count`。
+8. 机构标记 `contacted / adopted / not_suitable / archived`。
 
 **申请人 capability**
 
@@ -284,6 +289,9 @@ Owner 管理需要明确区分两类操作：
 - 去重：不要对手机号/邮箱做裸 SHA；使用 keyed HMAC，降低可枚举联系方式被反查的风险。
 - 列表、日志和 Analytics 永远不解密，也不记录 `contact_hmac`。
 - 只有具备权限的机构成员、且 inquiry 的 reveal consent 当前为真时，服务端才可在单次授权请求中解密原文；禁止批量导出。
+- **首次 disclosure 前必须有不可逆提示**：明确告诉申请人“一旦机构成员看到原始联系方式，对方可能复制或保存；之后撤回 consent 只能阻止 PetClicker 再次解密，不能撤回已经披露的副本”。申请人必须在看到这条提示后主动确认。
+- consent 从 true 改回 false 时，服务端立即阻止未来 decrypt/reveal，但不得把 `first_revealed_at` 清零或把 UI 文案写成“联系方式已恢复私密”。若曾发生 disclosure，申请人界面应显示“此前已于某时向该机构披露；撤回仅阻止后续访问”。
+- reveal audit 只记录最小事实（inquiry、机构成员标识、时间、动作结果），不得再次保存 plaintext；审计记录遵守该 inquiry 的保留/删除策略或合法的 moderation hold。
 - `inquiry_messages`、咨询正文和联系方式都按个人数据处理，不因为“已归档”就永久保留。
 
 **保留、删除与密钥生命周期**
@@ -306,8 +314,10 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 
 #### 1. 宠物互动数
 
-- 自己点击：继续使用 `/api/click` 返回的 `petClicks` 即时更新。
-- 别人点击：页面停留期间每 20–30 秒轻量拉一次该宠物当前 `pet_count`，或新增只读轻接口。
+- 自己点击：继续使用 `/api/click` 返回的 `petClicks` 即时更新；这个值包含 Durable Object 中尚未 flush 到 D1 的 pending delta。
+- 别人点击：页面停留期间每 20–30 秒轻量拉一次该宠物计数。**轮询结果不得直接覆盖屏幕上的较新值**，因为 D1 在 Durable Object 的 10 秒 flush 窗口内可能暂时落后。
+- P1 的最低不变量是单调合并：对仍然有效的同一只宠物，`displayedPetCount = max(displayedPetCount, polledPetCount)`；任何 poll 都不能让 UI 计数倒退。
+- 如果后续需要更低延迟或跨客户端更强一致性，再增加从同一 Durable Object authoritative state（`base_count + pending`）读取的轻量 endpoint；不要同时维护第二套可漂移的实时计数源。
 - 服务端 `pet_count` 每次被接受点击 +1。
 - 本地 affection 每次 +5，只影响本机等级进度，不显示成“被摸次数”。
 
@@ -376,7 +386,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 | `organizations` | 机构公开信息 + verification 状态 |
 | `organization_members` | 机构成员身份、角色与状态 |
 | `pet_revisions` | 同一 pet 的待审编辑，审核通过后原子发布 |
-| `inquiries` | pet/org、状态、正文、contact_hmac、contact_cipher、inquiry capability 摘要、consent/reveal 状态、last_activity_at、terminal_at、purge_after |
+| `inquiries` | pet/org、状态、正文、contact_hmac、contact_cipher、inquiry capability 摘要、当前 reveal consent、first/last_revealed_at、first_revealed_by、reveal_count、last_activity_at、terminal_at、purge_after |
 | `inquiry_messages` | capability-protected relay 消息线程；随 inquiry 生命周期清理，不公开联系方式 |
 | `reports` | 现有 pet report 继续保留；扩展时不要破坏现有审核和 FK 性能约束 |
 
@@ -427,7 +437,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 
 **退出条件**
 
-至少一家试点机构可以完整处理一条咨询；申请人后续读写线程和修改 consent 必须通过单条 inquiry capability；伪造 visitor UUID 或知道 inquiry ID 均不能越权；公开源码/API 不泄露联系方式；未 consent 前机构只看到脱敏值；终态/删除请求能按 `purge_after` 清理敏感数据且过期 capability 失效；R-02 上线前隐私政策已同步；A 设备能在 30 秒量级看到 B 对同一宠物产生的计数变化；接口故障时专属页仍可用。
+至少一家试点机构可以完整处理一条咨询；申请人后续读写线程和修改 consent 必须通过单条 inquiry capability；伪造 visitor UUID 或知道 inquiry ID 均不能越权；公开源码/API 不泄露联系方式；未 consent 前机构只看到脱敏值；首次 reveal 有不可逆披露确认和最小审计，撤回 consent 只阻止未来 decrypt 且 UI 不声称能撤回既有副本；终态/删除请求能按 `purge_after` 清理敏感数据且过期 capability 失效；R-02 上线前隐私政策已同步；A 设备能在 30 秒量级看到 B 对同一宠物产生的计数变化，且任何 D1 poll 都不能把刚由 `/api/click` 得到的较新计数覆盖成更小值；接口故障时专属页仍可用。
 
 ### Phase 4 · Growth Extensions · P2
 
@@ -443,15 +453,16 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 
 | 项 | 验收动作 | 通过标准 |
 | --- | --- | --- |
-| R-01 | 取 3 只宠物直接请求 HTML / share image | 无 JS 也能拿到正确且互不相同的 metadata；图片匿名可访问；第三方缓存不作为 10 分钟 SLA |
+| R-01 | 取 3 只宠物直接请求 HTML / share image，并对版本 URL 构造错误/任意 query | 无 JS 也能拿到正确且互不相同的 metadata；图片匿名可访问；只有验证后的 revision 参与规范 cache key，等价/伪造 query 不产生重复 transform；编辑/删除能失效对应规范 key；第三方缓存不作为 10 分钟 SLA |
 | R-05a | 从首页卡片和地图详情进入 | “摸一摸”和“打开专属页”热区分离；键盘/屏幕阅读器可访问 |
 | R-08a | 分享并用带白名单 ref 的链接回流 | 可看到 page/share/landing 聚合漏斗；无 visitor/owner 标识 |
 | R-07 | 提交举报并处理 | 状态留痕、权限正确；现有 pet report 无回退 |
 | R-03 | 未验证机构直接构造 adoption 写请求 | 服务端拒绝；不能靠改前端状态绕过 |
 | R-04b | Owner 编辑同一宠物，再从旧链接访问 | pet ID 稳定；审核通过后内容更新；无 secret 泄漏 |
 | R-02 auth | 创建咨询后分别用正确 capability、错误 capability、visitor UUID 读写线程并修改 consent | 只有正确的单条 inquiry capability 可成功；知道 inquiry ID、visitor UUID 或机构会话都不能冒充申请人 consent；secret 不出现在 URL/日志/Analytics |
+| R-02 disclosure | consent 后执行首次 reveal，再撤回 consent 并尝试再次 reveal | 首次 reveal 前出现不可逆披露确认；首次 plaintext 返回与 `first_revealed_at/by` 原子记录；撤回后未来 decrypt 被拒绝，但历史披露标记不消失且 UI 明确不能撤回对方已复制的数据 |
 | R-02 privacy | 把咨询置为终态、触发申请人删除、模拟过期 cleanup | 终态按 30 天、活跃态按最多 90 天计算 `purge_after`；删除请求立即停止读取/reveal，并在清理周期移除正文、消息、cipher、HMAC、capability 摘要；moderation hold 必须有显式到期时间 |
-| R-06 | A 停留页面，B 连续互动 | A 在约 30 秒内看到 `pet_count` 增长；一次服务端互动 +1；本地 affection +5 不混入该计数 |
+| R-06 | A 刚点击得到较新 `petClicks`，在 DO flush 前触发一次 D1-backed poll；同时让 B 连续互动 | A 的显示值从不下降，并在约 30 秒量级看到其他人的增长；一次服务端互动 +1；本地 affection +5 不混入该计数 |
 | R-05b | 刷新/后退 | 只要 pathname 变化，就必须与实际 route 和刷新结果一致 |
 | 回归 | 重跑现有 trust/retention 与 pet page e2e | 地图快照、定位、声音、分享、举报、Owner capability 等无回退 |
 
@@ -464,7 +475,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 | 个人宠物是否 index | R-01 上线前 | 继续 noindex；以后仅 verified org opt-in |
 | 机构验证由谁审、SLA | R-03 灰度前 | 指定 operator；无审核人力就不开 |
 | 机构会话认证 | R-03 开发前 | email magic link / OTP + HttpOnly cookie |
-| 咨询是否可查看原始联系 | R-02 开发前 | relay-first；申请人显式 consent 后才 reveal |
+| 咨询是否可查看原始联系 | R-02 开发前 | relay-first；申请人显式 consent 后才 reveal；首次 disclosure 前明确不可逆，撤回只阻止未来访问 |
 | 咨询申请人如何授权后续操作 | R-02 开发前 | 每条 inquiry 独立 capability；服务端只存摘要；不使用 visitor UUID |
 | 咨询敏感数据保留多久 | R-02 开发前 | active 最多 90 天；终态 +30 天；删除请求优先清理；显式 moderation hold 才可延长 |
 | Owner 丢 key 如何恢复 | R-04b 开发前 | 可选邮箱绑定；恢复时 rotate capability |

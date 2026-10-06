@@ -62,7 +62,7 @@
 3. **Owner capability**：沿用现有随机 secret，管理自己发布的宠物。
 4. **Organization member**：仅机构工作台使用邮箱 magic link / 一次性验证码登录，建立短期安全会话。
 
-内部审核人员是第五个运维域，优先使用 Cloudflare Access 或现有一次性审核链接，不复用 Inquiry / Owner / Organization 身份。
+内部审核人员是第五个运维域。**新的 organization / inquiry moderation mutation 必须使用能提供稳定 operator identity 的命名认证**（优先 Cloudflare Access 或等价的内部会话），不复用 Inquiry / Owner / Organization 身份。现有一次性 pet review link 只保留给 legacy pet moderation 流程；它证明 case token 的持有，不代表某个具名 moderator，不能用于写入要求 `operator` 的新审核状态。
 
 ### 原则 D：Owner secret 是 credential
 
@@ -106,7 +106,7 @@ Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身�
 | Inquiry participant | 每条咨询独立的 256-bit capability secret | 读取/发送该咨询的 relay 消息、修改该咨询的 reveal consent、请求删除该咨询 | 访问其他咨询、机构队列或 Owner 能力 |
 | Owner | 现有 256-bit capability secret | 查看自己的状态、删除/替换；后续扩展同宠物编辑 | 管理机构、查看其他人的咨询 |
 | Organization member | 邮箱 magic link / OTP + HttpOnly 会话 | 管理本机构宠物、处理本机构咨询 | 访问其他机构、绕过验证状态或冒充申请人 consent |
-| Internal moderator | Cloudflare Access / 一次性审核会话 | 审核机构、宠物、举报和高风险事项 | 作为普通机构成员回复咨询 |
+| Internal moderator | 新审核流：Cloudflare Access / 可追溯内部会话；legacy pet review：现有一次性 case token | 具名 moderator 可审核机构、咨询和新审核对象；legacy token 仅处理现有 pet moderation case | 用匿名 legacy token 修改要求具名 operator 的新审核状态，或作为普通机构成员回复咨询 |
 
 机构会话建议使用 Secure + HttpOnly + SameSite cookie；不要把长期机构凭据放进 localStorage。Inquiry capability 与 Owner capability 一样视为真正 credential：原文只保存在申请人客户端，服务端只保存摘要，不得放进 URL、日志、Analytics、错误上报或公开 HTML。
 
@@ -188,19 +188,19 @@ Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身�
 - `?ref=share`
 - 后续 P2 再细分 `share_wechat` / `share_x` / `share_telegram` 等。
 
-落地页只记录白名单 source + public petId，不记录 visitor ID、owner ID、完整 URL 或任意 ref 值。
+落地页只记录白名单 source + public petId，不记录 visitor ID、owner ID、完整 URL 或任意 ref 值。由于没有 per-link identifier，P0 **只能统计 share-attributed landing visits，不能统计“多少条不同分享链接产生了回流”**；后者不属于当前隐私模型下可测量的指标。
 
 P0 需要能回答：
 
 1. 有多少专属页访问？
 2. 有多少分享开始/完成？
-3. 有多少分享链接产生回流？
+3. 带 `ref=share` 的分享落地访问有多少？
 
 不把 `share_completed` 解释成“收件人已收到/已打开”。
 
 ### R-07 · 举报与审核底座 · P0
 
-现有宠物举报已经存在，不重写。P0 先把后续联系类内容的审核状态模型设计好。
+现有宠物举报已经存在，不重写。P0 先把后续联系类内容的审核状态模型设计好，并明确 legacy compatibility。
 
 后续可举报目标至少包括：
 
@@ -208,13 +208,17 @@ P0 需要能回答：
 - organization；
 - inquiry / claim（开放后）。
 
-统一审核状态建议：
+**状态兼容边界**
 
-`open → investigating → actioned / dismissed`
+当前 `reports.status` 的既有约束是 `pending / reviewed / dismissed / actioned`，Worker 也会写入 `reviewed`。因此不能直接把现有表“统一”成另一套枚举。
 
-每次状态变化保留 operator、时间和动作类型。高风险诈骗/冒领优先级高于普通垃圾信息。
+- legacy pet report 保持现有 schema、状态和一次性 review-link 行为，不在 Phase 1 做破坏性迁移。
+- 新增 organization / inquiry / claim 审核对象时，使用新的 moderation case/target 边界，状态为 `open → investigating → actioned / dismissed`。
+- 如果内部工作台需要统一展示，可在 read model 做兼容映射：legacy `pending → open`、`reviewed → investigating`、`dismissed/actioned` 原样映射；**这是展示层映射，不回写 legacy `reports.status`**。
+- legacy pet review token 没有 moderator identity，只允许继续完成当前 pet moderation case；不能借它修改新 moderation target。
+- 新 moderation case 的每个 mutation 必须由具名 moderator 会话完成，并记录稳定 `operator_id`、时间、动作类型和目标；后台 job/自动策略则记录明确的 system actor，而不能伪装成人工 operator。
 
-内部审核界面优先放在受保护的运维域，不暴露成普通站点路由。
+高风险诈骗/冒领优先级高于普通垃圾信息。内部审核界面放在受保护的运维域，不暴露成普通站点路由。
 
 ### R-03 · 机构身份与验证 · P1
 
@@ -232,7 +236,22 @@ P0 需要能回答：
 
 只有 `verified` 才能打开 adoption 能力；这个约束必须在服务端写接口校验，不能只靠前端隐藏按钮。
 
-验证材料放私有存储，不出现在公开 API；“已验证”只表示机构身份验证，不对单只宠物健康状况背书。
+**机构会话只做 authentication，不缓存长期 authorization。** 每一次 organization-side 私有请求——包括机构资料 mutation、咨询列表/详情读取、回复消息、改变咨询状态和联系方式 reveal——都必须在服务端重新检查当前：
+
+1. member 仍属于目标 organization 且 `status = active`；
+2. organization 当前仍为 `verified`，且没有 `suspended_at` / revoked 状态；
+3. 请求所需 role 仍然满足。
+
+成员被 disable/remove，或机构被 suspended/revoked 后，已有 HttpOnly session 也必须在下一次请求立即失去相应授权；不能等 session 自然过期。对现有 inquiry，机构侧访问同样被阻断；申请人 capability 的数据删除/隐私权路径不因此失效。
+
+**Phase 2 个人数据生命周期**
+
+- organization member email identity 仅为登录、授权和安全审计使用，不进入公开 API/Analytics。membership active 时保留；成员移除后立即撤销 session/登录能力，email identity 默认在 90 天内删除或去标识化，除非存在有期限的安全/法律 hold。
+- magic-link / OTP secret 只保存不可逆摘要并使用短 TTL；过期或使用后立即失效，不作为长期身份记录。
+- verification materials 放私有存储，不出现在公开 API；审核完成后默认最多保留 30 天用于申诉/纠错，随后删除原始材料，只保留 verification outcome、时间和最小具名审核审计。需要重新验证时重新收集，而不是永久保存旧证件/证明。
+- suspended/revoked 机构不因为状态变化自动延长原始验证材料寿命；如因欺诈调查需要保留，必须建立有原因、有到期时间的 moderation/legal hold。
+
+“已验证”只表示机构身份验证，不对单只宠物健康状况背书。**在 R-03 首次生产收集 member email 或 verification material 之前，必须先同步更新中英文隐私政策**，说明这些数据的用途、访问者、保留/删除周期和权利请求路径。
 
 ### R-04b · Owner 管理扩展 · P1
 
@@ -288,7 +307,7 @@ Owner 管理需要明确区分两类操作：
 - 原始联系方式：使用 AES-GCM 等 authenticated encryption 加密，并记录 key version；密钥材料不得与 ciphertext 同表明文存放。
 - 去重：不要对手机号/邮箱做裸 SHA；使用 keyed HMAC，降低可枚举联系方式被反查的风险。
 - 列表、日志和 Analytics 永远不解密，也不记录 `contact_hmac`。
-- 只有具备权限的机构成员、且 inquiry 的 reveal consent 当前为真时，服务端才可在单次授权请求中解密原文；禁止批量导出。
+- 只有在**当前请求**重新验证 organization 仍为 verified/未 suspended、member 仍 active/属于该 organization/role 足够，且 inquiry 的 reveal consent 当前为真时，服务端才可在单次授权请求中解密原文；禁止批量导出。stale session 本身不构成授权。
 - **首次 disclosure 前必须有不可逆提示**：明确告诉申请人“一旦机构成员看到原始联系方式，对方可能复制或保存；之后撤回 consent 只能阻止 PetClicker 再次解密，不能撤回已经披露的副本”。申请人必须在看到这条提示后主动确认。
 - consent 从 true 改回 false 时，服务端立即阻止未来 decrypt/reveal，但不得把 `first_revealed_at` 清零或把 UI 文案写成“联系方式已恢复私密”。若曾发生 disclosure，申请人界面应显示“此前已于某时向该机构披露；撤回仅阻止后续访问”。
 - reveal audit 只记录最小事实（inquiry、机构成员标识、时间、动作结果），不得再次保存 plaintext；审计记录遵守该 inquiry 的保留/删除策略或合法的 moderation hold。
@@ -384,7 +403,8 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 | --- | --- |
 | `pets` | 保留现有 owner 关系；新增 nullable `organization_id`、adoption 状态、`content_revision` |
 | `organizations` | 机构公开信息 + verification 状态 |
-| `organization_members` | 机构成员身份、角色与状态 |
+| `organization_members` | 机构成员 email identity、角色、状态、created/disabled/purge 时间；每次私有请求按当前状态授权 |
+| `organization_verification` | verification outcome + 私有材料引用 + review/hold/purge 时间；原始材料默认 decision 后 30 天删除 |
 | `pet_revisions` | 同一 pet 的待审编辑，审核通过后原子发布 |
 | `inquiries` | pet/org、状态、正文、contact_hmac、contact_cipher、inquiry capability 摘要、当前 reveal consent、first/last_revealed_at、first_revealed_by、reveal_count、last_activity_at、terminal_at、purge_after |
 | `inquiry_messages` | capability-protected relay 消息线程；随 inquiry 生命周期清理，不公开联系方式 |
@@ -425,7 +445,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 
 **退出条件**
 
-未验证机构即使直接调用 API 也无法打开 adoption；Owner 不能越权修改其他宠物；同宠物编辑能保留稳定 URL；机构成员只能访问自己的机构。
+未验证机构即使直接调用 API 也无法打开 adoption；机构一旦 suspended/revoked、或成员一旦 disabled/removed，即使持有尚未过期的旧 session，下一次任何机构私有请求也立即被拒绝；Owner 不能越权修改其他宠物；同宠物编辑能保留稳定 URL；机构成员只能访问自己的机构；R-03 生产收集 email/verification material 前中英文隐私政策已上线，并有可测试的 member/verification retention cleanup。
 
 ### Phase 3 · Conversion & Activity · P1
 
@@ -455,9 +475,10 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 | --- | --- | --- |
 | R-01 | 取 3 只宠物直接请求 HTML / share image，并对版本 URL 构造错误/任意 query | 无 JS 也能拿到正确且互不相同的 metadata；图片匿名可访问；只有验证后的 revision 参与规范 cache key，等价/伪造 query 不产生重复 transform；编辑/删除能失效对应规范 key；第三方缓存不作为 10 分钟 SLA |
 | R-05a | 从首页卡片和地图详情进入 | “摸一摸”和“打开专属页”热区分离；键盘/屏幕阅读器可访问 |
-| R-08a | 分享并用带白名单 ref 的链接回流 | 可看到 page/share/landing 聚合漏斗；无 visitor/owner 标识 |
-| R-07 | 提交举报并处理 | 状态留痕、权限正确；现有 pet report 无回退 |
-| R-03 | 未验证机构直接构造 adoption 写请求 | 服务端拒绝；不能靠改前端状态绕过 |
+| R-08a | 分享并用带白名单 ref 的链接回流 | 可看到 page/share/landing-visit 聚合漏斗；明确指标是 share-attributed landing visits，不声称能识别不同分享链接；无 visitor/owner 标识 |
+| R-07 compatibility | 用现有 pet report + legacy review link 跑完整流程，再创建新 moderation target | legacy `reports.status` 仍只写既有枚举；统一 UI 只做 read-model 映射；legacy token 不能 mutation 新 target；新 target 的 mutation 有具名 `operator_id` 或明确 system actor |
+| R-03 authorization | 机构成员登录后，分别把 member disable/remove、organization suspend/revoke，再复用原 session 读取/回复 inquiry 或 reveal contact | 每种状态变化后的下一次请求都被服务端拒绝；无 stale-session 授权窗口；不能靠前端状态绕过 |
+| R-03 privacy | 创建成员身份与验证材料，模拟审核结束、成员移除和 cleanup | 隐私政策先于生产收集上线；member email 在移除后按策略 purge/去标识；原始 verification material 在 decision 后默认 30 天 purge；hold 必须有原因和到期时间 |
 | R-04b | Owner 编辑同一宠物，再从旧链接访问 | pet ID 稳定；审核通过后内容更新；无 secret 泄漏 |
 | R-02 auth | 创建咨询后分别用正确 capability、错误 capability、visitor UUID 读写线程并修改 consent | 只有正确的单条 inquiry capability 可成功；知道 inquiry ID、visitor UUID 或机构会话都不能冒充申请人 consent；secret 不出现在 URL/日志/Analytics |
 | R-02 disclosure | consent 后执行首次 reveal，再撤回 consent 并尝试再次 reveal | 首次 reveal 前出现不可逆披露确认；首次 plaintext 返回与 `first_revealed_at/by` 原子记录；撤回后未来 decrypt 被拒绝，但历史披露标记不消失且 UI 明确不能撤回对方已复制的数据 |
@@ -473,8 +494,9 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 | 决策 | 最晚何时确定 | 默认建议 |
 | --- | --- | --- |
 | 个人宠物是否 index | R-01 上线前 | 继续 noindex；以后仅 verified org opt-in |
-| 机构验证由谁审、SLA | R-03 灰度前 | 指定 operator；无审核人力就不开 |
-| 机构会话认证 | R-03 开发前 | email magic link / OTP + HttpOnly cookie |
+| 机构验证由谁审、SLA | R-03 灰度前 | 指定具名 operator；无审核人力就不开；legacy pet token 不可充当新审核 operator |
+| 机构会话认证 | R-03 开发前 | email magic link / OTP + HttpOnly cookie；每个私有请求重新校验 current member/org authorization |
+| 机构身份与验证材料保留 | R-03 生产收集前 | member removal 后 email 默认 90 天内 purge/去标识；原始 verification material decision 后默认 30 天 purge；先更新双语隐私政策 |
 | 咨询是否可查看原始联系 | R-02 开发前 | relay-first；申请人显式 consent 后才 reveal；首次 disclosure 前明确不可逆，撤回只阻止未来访问 |
 | 咨询申请人如何授权后续操作 | R-02 开发前 | 每条 inquiry 独立 capability；服务端只存摘要；不使用 visitor UUID |
 | 咨询敏感数据保留多久 | R-02 开发前 | active 最多 90 天；终态 +30 天；删除请求优先清理；显式 moderation hold 才可延长 |
@@ -501,7 +523,7 @@ R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途
 
 这轮后续开发优先保持 PetClicker 已经形成的架构习惯：
 
-- 服务端维护权限和业务不变量，前端隐藏不是安全边界；
+- 服务端维护权限和业务不变量，前端隐藏不是安全边界；身份认证成功不等于授权永久有效，任何可撤销 role/status 必须在敏感请求时重新检查当前状态；
 - capability 必须按资源最小授权：Owner secret 只管 Owner 资源，Inquiry secret 只管单条咨询，不能借 visitor UUID 或可猜 ID 跨域授权；
 - 涉及个人数据的新表在 schema 设计时就必须有 retention owner、`purge_after` 和可重复 cleanup 验证，不能把删除生命周期留到功能上线后补；
 - 派生数据尽量不落库；

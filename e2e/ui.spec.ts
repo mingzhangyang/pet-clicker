@@ -178,13 +178,31 @@ test('dedicated pet page is an identity-first profile on mobile and desktop', as
   ).toBeVisible();
 
   const portrait = page.getByTestId('pet-profile-portrait');
+  const identity = page.getByTestId('pet-profile-identity');
+  const story = page.getByTestId('pet-profile-story');
   await expect(portrait).toBeVisible();
-  const portraitBox = await portrait.boundingBox();
+  await expect(identity).toBeVisible();
+  await expect(story).toBeVisible();
+
+  const [portraitBox, identityBox, storyBox] = await Promise.all([
+    portrait.boundingBox(),
+    identity.boundingBox(),
+    story.boundingBox(),
+  ]);
   expect(portraitBox).not.toBeNull();
+  expect(identityBox).not.toBeNull();
+  expect(storyBox).not.toBeNull();
+
   if ((page.viewportSize()?.width ?? 0) < 640) {
     expect(portraitBox?.width).toBeGreaterThan(300);
+    expect(identityBox?.y).toBeLessThan(portraitBox?.y ?? 0);
+    expect(storyBox?.y).toBeGreaterThan(
+      (portraitBox?.y ?? 0) + (portraitBox?.height ?? 0),
+    );
   } else {
     expect(portraitBox?.width).toBeGreaterThan(420);
+    expect(portraitBox?.x).toBeLessThan(identityBox?.x ?? 0);
+    expect(storyBox?.x).toBeGreaterThan(portraitBox?.x ?? 0);
   }
 
   await expect(page.getByRole('button', {name: 'Share this pet'})).toBeVisible();

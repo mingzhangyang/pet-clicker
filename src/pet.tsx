@@ -426,7 +426,10 @@ function PetPage() {
                   </div>
                 </section>
 
-                <section className="order-1 lg:order-2 lg:pt-4">
+                <section
+                  data-testid="pet-profile-identity"
+                  className="order-1 lg:order-2 lg:pt-4"
+                >
                   <p className="text-xs font-black uppercase tracking-[0.24em] text-info">
                     {t('petPage.eyebrow', {name: pet.nickname})}
                   </p>
@@ -452,8 +455,14 @@ function PetPage() {
                     </span>
                   </div>
 
+                </section>
+
+                <section className="order-3 lg:order-3">
                   {pet.bio && (
-                    <div className="mt-6 rounded-3xl border border-hairline bg-surface-translucent p-5 text-left shadow-lg backdrop-blur-sm sm:p-6">
+                    <div
+                      data-testid="pet-profile-story"
+                      className="mb-6 rounded-3xl border border-hairline bg-surface-translucent p-5 text-left shadow-lg backdrop-blur-sm sm:p-6"
+                    >
                       <p className="text-xs font-black uppercase tracking-[0.18em] text-ink-subtle">
                         {t('petPage.storyLabel', {name: pet.nickname})}
                       </p>
@@ -462,9 +471,7 @@ function PetPage() {
                       </p>
                     </div>
                   )}
-                </section>
 
-                <section className="order-3 lg:order-3">
                   <div
                     data-testid="pet-profile-actions"
                     className="flex flex-wrap items-center gap-3"

@@ -24,6 +24,7 @@ export const CLIENT_PRODUCT_EVENTS = [
   'campaign_landing',
   'pet_impression',
   'pet_page_viewed',
+  'pet_share_landing',
   'pet_share_started',
   'pet_share_completed',
   'publish_form_failed',
@@ -51,9 +52,13 @@ export const PET_IMPRESSION_SOURCES = [
   'initial',
   'meet_another',
   'map_location',
+  'pet_page',
   'shared_link',
 ] as const;
 
+export const PET_SHARE_LANDING_SOURCES = ['share'] as const;
+export const DEFAULT_PET_SHARE_LANDING_SOURCE =
+  PET_SHARE_LANDING_SOURCES[0];
 export const PET_SHARE_SOURCES = ['home', 'pet_page'] as const;
 export const PET_SHARE_OUTCOMES = ['native', 'clipboard'] as const;
 export const PUBLISH_FORM_FAILURE_OUTCOMES = [
@@ -68,6 +73,8 @@ export const PUBLISH_FORM_FAILURE_OUTCOMES = [
 export type ClientProductEvent = (typeof CLIENT_PRODUCT_EVENTS)[number];
 export type CampaignSource = (typeof CAMPAIGN_SOURCES)[number];
 export type PetImpressionSource = (typeof PET_IMPRESSION_SOURCES)[number];
+export type PetShareLandingSource =
+  (typeof PET_SHARE_LANDING_SOURCES)[number];
 export type PetShareSource = (typeof PET_SHARE_SOURCES)[number];
 export type PetShareOutcome = (typeof PET_SHARE_OUTCOMES)[number];
 export type PublishFormFailureOutcome =
@@ -103,6 +110,11 @@ export type ProductMetricSubmission =
       petId: string;
     }
   | {
+      event: 'pet_share_landing';
+      petId: string;
+      source: PetShareLandingSource;
+    }
+  | {
       event: 'pet_share_started';
       petId: string;
       source: PetShareSource;
@@ -122,6 +134,15 @@ export function campaignSourceFromSearch(search: string): CampaignSource | null 
   const source = new URLSearchParams(search).get('utm_source');
   return CAMPAIGN_SOURCES.includes(source as CampaignSource)
     ? (source as CampaignSource)
+    : null;
+}
+
+export function petShareLandingSourceFromSearch(
+  search: string,
+): PetShareLandingSource | null {
+  const source = new URLSearchParams(search).get('ref');
+  return PET_SHARE_LANDING_SOURCES.includes(source as PetShareLandingSource)
+    ? (source as PetShareLandingSource)
     : null;
 }
 

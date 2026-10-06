@@ -5,7 +5,9 @@ import {
 } from '../worker/product-analytics';
 import {
   CAMPAIGN_SOURCES,
+  PET_SHARE_LANDING_SOURCES,
   campaignSourceFromSearch,
+  petShareLandingSourceFromSearch,
   publishFailureOutcomeForStatus,
 } from '../shared/product-analytics';
 
@@ -35,6 +37,16 @@ describe('product analytics event schema', () => {
     ).toEqual({
       indexes: ['659407d6-a2d6-44b6-bf86-86d86b8c8161'],
       blobs: ['pet_impression', 'meet_another', '', 'v1'],
+      doubles: [1],
+    });
+    expect(
+      productDataPoint('pet_share_landing', {
+        petId: '659407d6-a2d6-44b6-bf86-86d86b8c8161',
+        source: 'share',
+      }),
+    ).toEqual({
+      indexes: ['659407d6-a2d6-44b6-bf86-86d86b8c8161'],
+      blobs: ['pet_share_landing', 'share', '', 'v1'],
       doubles: [1],
     });
     expect(
@@ -137,6 +149,17 @@ describe('product analytics event schema', () => {
     });
     expect(
       parseProductMetric({
+        event: 'pet_share_landing',
+        petId: '659407d6-a2d6-44b6-bf86-86d86b8c8161',
+        source: 'share',
+      }),
+    ).toEqual({
+      event: 'pet_share_landing',
+      petId: '659407d6-a2d6-44b6-bf86-86d86b8c8161',
+      source: 'share',
+    });
+    expect(
+      parseProductMetric({
         event: 'pet_share_started',
         petId: '659407d6-a2d6-44b6-bf86-86d86b8c8161',
         source: 'home',
@@ -203,6 +226,21 @@ describe('product analytics event schema', () => {
     ).toBeNull();
     expect(
       parseProductMetric({
+        event: 'pet_share_landing',
+        petId: crypto.randomUUID(),
+        source: 'newsletter',
+      }),
+    ).toBeNull();
+    expect(
+      parseProductMetric({
+        event: 'pet_share_landing',
+        petId: crypto.randomUUID(),
+        source: 'share',
+        referrer: 'https://example.com/private',
+      }),
+    ).toBeNull();
+    expect(
+      parseProductMetric({
         event: 'pet_share_completed',
         petId: crypto.randomUUID(),
         source: 'pet_page',
@@ -227,6 +265,16 @@ describe('product analytics event schema', () => {
     expect(campaignSourceFromSearch('?utm_source=newsletter')).toBeNull();
     expect(campaignSourceFromSearch('?utm_source=')).toBeNull();
     expect(CAMPAIGN_SOURCES).toHaveLength(8);
+  });
+
+  it('recognizes only the fixed pet-share landing ref', () => {
+    expect(petShareLandingSourceFromSearch('?ref=share')).toBe('share');
+    expect(
+      petShareLandingSourceFromSearch('?ref=share&utm_source=v2ex'),
+    ).toBe('share');
+    expect(petShareLandingSourceFromSearch('?ref=newsletter')).toBeNull();
+    expect(petShareLandingSourceFromSearch('?ref=')).toBeNull();
+    expect(PET_SHARE_LANDING_SOURCES).toEqual(['share']);
   });
 
   it('records the client-side image failure bucket separately', () => {

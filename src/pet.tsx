@@ -17,6 +17,10 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
+import {
+  petShareLandingSourceFromSearch,
+  type PetImpressionSource,
+} from '../shared/product-analytics';
 import type {
   ClickResponse,
   CommunityConfig,
@@ -120,6 +124,12 @@ function PetPage() {
   }));
   const impressionRecorded = useRef(false);
   const firstInteractionRecorded = useRef(false);
+  const shareLandingSource = petShareLandingSourceFromSearch(
+    window.location.search,
+  );
+  const petPageImpressionSource: PetImpressionSource = shareLandingSource
+    ? 'shared_link'
+    : 'pet_page';
   const triggerSound = usePetSound(soundEnabled);
 
   useEffect(() => {
@@ -151,6 +161,13 @@ function PetPage() {
             event: 'pet_page_viewed',
             petId: petData.pet.id,
           });
+          if (shareLandingSource) {
+            recordProductMetric({
+              event: 'pet_share_landing',
+              petId: petData.pet.id,
+              source: shareLandingSource,
+            });
+          }
         }
       })
       .catch((error) => {
@@ -226,7 +243,7 @@ function PetPage() {
     recordProductMetric({
       event: 'pet_impression',
       petId: pet.id,
-      source: 'shared_link',
+      source: petPageImpressionSource,
     });
   };
 
@@ -318,166 +335,222 @@ function PetPage() {
         </div>
       </header>
 
-      <main className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 sm:py-16">
-        <div className="absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-glow blur-[120px]" />
+      <main className="relative flex flex-1 overflow-hidden px-4 py-8 sm:px-6 sm:py-12 lg:py-16">
+        <div className="pointer-events-none absolute left-1/2 top-1/3 h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-glow blur-[150px]" />
         {floating.map((item) => (
-            <div
-              key={item.id}
-              className="pet-feedback text-lg font-black text-accent-ink"
-              style={{
-                '--feedback-x': `${item.x}px`,
-                '--feedback-y': `${item.y}px`,
-              } as CSSProperties}
-              aria-hidden="true"
-            >
-              {item.text}
-              {item.variant === 'combo' && <ComboSparks />}
-            </div>
-          ))}
-
-        {loading ? (
-          <div className="relative flex items-center gap-3 text-sm font-bold text-ink-muted">
-            <RefreshCw className="h-5 w-5 animate-spin text-info" />
-            {t('game.loadingPet')}
+          <div
+            key={item.id}
+            className="pet-feedback text-lg font-black text-accent-ink"
+            style={{
+              '--feedback-x': item.x + 'px',
+              '--feedback-y': item.y + 'px',
+            } as CSSProperties}
+            aria-hidden="true"
+          >
+            {item.text}
+            {item.variant === 'combo' && <ComboSparks />}
           </div>
-        ) : unavailable || (!pet && !message) ? (
-          <section className="relative max-w-lg text-center">
-            <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-full border border-hairline bg-surface text-6xl">
-              🐾
-            </div>
-            <h1 className="mt-7 text-3xl font-black text-ink">
-              {t('petPage.unavailableTitle')}
-            </h1>
-            <p className="mt-4 leading-7 text-ink-subtle">
-              {t('petPage.unavailableBody')}
-            </p>
-            <a
-              href="/"
-              className="mt-7 inline-flex items-center gap-2 rounded-full bg-info-fill px-5 py-3 font-black text-on-bright hover:bg-info-fill-hover"
-            >
-              {t('game.meetAnother')} <ArrowRight className="h-4 w-4" />
-            </a>
-          </section>
-        ) : pet ? (
-          <article className="relative w-full max-w-xl text-center">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-info">
-              {t('petPage.eyebrow')}
-            </p>
-            <button
-              type="button"
-              onClick={handlePet}
-              data-trick={trick ?? undefined}
-              className="pet-button mx-auto mt-6 block h-56 w-56 overflow-hidden rounded-full border-4 border-avatar-ring bg-surface shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-focus sm:h-72 sm:w-72"
-              aria-label={t('game.petNamed', {name: pet.nickname})}
-            >
-              <img
-                // Same reason as the game page: a cached photo is done before
-                // React attaches `onLoad`, and the impression would go
-                // unrecorded for exactly the visitors who came back a second
-                // time. `recordImpression` already fires at most once.
-                ref={(node) => {
-                  if (node?.complete) recordImpression();
-                }}
-                src={pet.imageUrl}
-                alt={t('game.imageAlt', {name: pet.nickname})}
-                onLoad={recordImpression}
-                className="h-full w-full object-cover"
-                draggable={false}
-                decoding="async"
-                fetchPriority="high"
-              />
-            </button>
+        ))}
 
-            <div className="mx-auto mt-6 max-w-md">
-              <GameProgress progress={progress} streakCount={streak.count} />
-              <ComboCelebration count={comboMilestone} />
-              <GlobalMilestone count={globalClicks} />
-              {streakMilestone !== null && (
-                <div className="mt-3">
-                  <Suspense fallback={null}>
-                    <StreakMilestoneReveal
-                      count={streakMilestone}
-                      longestCount={streak.longestCount}
-                      onDismiss={dismissStreakMilestone}
-                    />
-                  </Suspense>
-                </div>
-              )}
+        <div className="relative mx-auto flex w-full max-w-6xl items-center justify-center">
+          {loading ? (
+            <div className="flex items-center gap-3 text-sm font-bold text-ink-muted">
+              <RefreshCw className="h-5 w-5 animate-spin text-info" />
+              {t('game.loadingPet')}
             </div>
-
-            <div className="mt-5 rounded-3xl border border-hairline bg-surface-translucent p-6 shadow-xl">
-              <div className="flex items-center justify-center gap-2">
-                <PawPrint className="h-5 w-5 shrink-0 text-accent-icon" />
-                <h1 className="min-w-0 break-words text-3xl font-black text-ink">
-                  {pet.nickname}
-                </h1>
+          ) : unavailable || (!pet && !message) ? (
+            <section className="max-w-lg text-center">
+              <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-full border border-hairline bg-surface text-6xl">
+                🐾
               </div>
-              {pet.bio && (
-                <p className="mx-auto mt-3 max-w-md break-words leading-7 text-ink-muted">
-                  {pet.bio}
-                </p>
-              )}
-              {pet.location && (
-                <p className="mx-auto mt-4 flex w-fit items-center gap-1.5 rounded-full border border-info-line bg-info-surface px-3 py-1.5 text-xs font-bold text-info-ink">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {t('game.near', {location: pet.location.label})}
-                </p>
-              )}
-              <p className="mt-4 text-sm font-bold text-accent-ink">
-                {t('game.timesPetted', {count: formatNumber(pet.petCount)})}
+              <h1 className="mt-7 text-3xl font-black text-ink">
+                {t('petPage.unavailableTitle')}
+              </h1>
+              <p className="mt-4 leading-7 text-ink-subtle">
+                {t('petPage.unavailableBody')}
               </p>
-              <p className="mt-2 text-xs text-ink-muted">
-                {t('petPage.tapHint')}
-              </p>
-            </div>
-
-            <div className="mt-5 flex flex-wrap justify-center gap-3">
-              <PetShareButton
-                pet={pet}
-                source="pet_page"
-                className="flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-black text-on-accent transition hover:bg-accent-hover"
-              />
-              {config?.communityEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setReportOpen(true)}
-                  className="flex min-h-11 items-center gap-2 rounded-full border border-hairline px-4 py-2.5 text-sm font-bold text-ink-muted hover:bg-surface-hover hover:text-warn"
-                >
-                  <Flag className="h-4 w-4" />
-                  {t('game.report')}
-                </button>
-              )}
               <a
                 href="/"
-                className="flex min-h-11 items-center gap-2 rounded-full border border-hairline px-4 py-2.5 text-sm font-bold text-ink-muted hover:bg-surface-hover hover:text-info"
+                className="mt-7 inline-flex items-center gap-2 rounded-full bg-info-fill px-5 py-3 font-black text-on-bright hover:bg-info-fill-hover"
               >
-                {t('petPage.more')} <ArrowRight className="h-4 w-4" />
+                {t('game.meetAnother')} <ArrowRight className="h-4 w-4" />
               </a>
-            </div>
+            </section>
+          ) : pet ? (
+            <article data-testid="pet-profile" className="w-full">
+              <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)] lg:gap-12">
+                <section className="order-2 lg:order-1 lg:row-span-2">
+                  <div
+                    data-testid="pet-portrait-stage"
+                    className="relative mx-auto w-full max-w-[36rem]"
+                  >
+                    <div className="pointer-events-none absolute -inset-5 overflow-hidden rounded-[2.4rem] opacity-70 blur-3xl sm:-inset-8">
+                      <img
+                        src={pet.imageUrl}
+                        alt=""
+                        aria-hidden="true"
+                        className="h-full w-full scale-110 object-cover opacity-45"
+                        draggable={false}
+                      />
+                    </div>
+                    <div className="relative rounded-[2rem] border border-hairline bg-surface-translucent p-2.5 shadow-2xl backdrop-blur-xl sm:p-3">
+                      <button
+                        type="button"
+                        onClick={handlePet}
+                        data-trick={trick ?? undefined}
+                        data-testid="pet-profile-portrait"
+                        className="pet-button group relative block aspect-square w-full overflow-hidden rounded-[1.55rem] bg-surface-sunken shadow-inner focus:outline-none focus-visible:ring-4 focus-visible:ring-focus"
+                        aria-label={t('game.petNamed', {name: pet.nickname})}
+                      >
+                        <img
+                          ref={(node) => {
+                            if (node?.complete) recordImpression();
+                          }}
+                          src={pet.imageUrl}
+                          alt={t('game.imageAlt', {name: pet.nickname})}
+                          onLoad={recordImpression}
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.01] group-active:scale-[0.995]"
+                          draggable={false}
+                          decoding="async"
+                          fetchPriority="high"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-3 bottom-3 flex min-h-11 items-center justify-center gap-2 rounded-full border border-hairline bg-canvas-veil px-4 py-2 text-sm font-black text-ink shadow-lg backdrop-blur-md sm:inset-x-5 sm:bottom-5"
+                        >
+                          <PawPrint className="h-4 w-4 text-accent-icon" />
+                          {t('petPage.tapHint')}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </section>
 
-            <div className="mx-auto mt-7 flex max-w-md items-start gap-2 text-left text-xs leading-5 text-ink-muted">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-              {t('petPage.privacy')}
-            </div>
-            <p className="mt-4 min-h-5 text-sm font-semibold text-ink-muted" role="status">
-              {message}
-            </p>
-          </article>
-        ) : (
-          <section className="relative max-w-lg text-center">
-            <h1 className="text-3xl font-black text-ink">
-              {t('petPage.loadFailedTitle')}
-            </h1>
-            <p className="mt-4 text-ink-subtle">{message}</p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="mt-7 rounded-full bg-info-fill px-5 py-3 font-black text-on-bright hover:bg-info-fill-hover"
-            >
-              {t('petPage.tryAgain')}
-            </button>
-          </section>
-        )}
+                <section className="order-1 lg:order-2 lg:pt-4">
+                  <p className="text-xs font-black uppercase tracking-[0.24em] text-info">
+                    {t('petPage.eyebrow', {name: pet.nickname})}
+                  </p>
+                  <h1 className="mt-3 break-words text-4xl font-black leading-[0.95] tracking-[-0.04em] text-ink sm:text-5xl lg:text-6xl">
+                    {pet.nickname}
+                  </h1>
+                  <p className="mt-4 max-w-xl text-base leading-7 text-ink-subtle sm:text-lg">
+                    {t('petPage.intro', {name: pet.nickname})}
+                  </p>
+
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {pet.location && (
+                      <span className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-info-line bg-info-surface px-3.5 py-2 text-sm font-bold text-info-ink">
+                        <MapPin className="h-4 w-4" />
+                        {pet.location.label}
+                      </span>
+                    )}
+                    <span className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-accent-line bg-surface-translucent px-3.5 py-2 text-sm font-bold text-accent-ink">
+                      <PawPrint className="h-4 w-4" />
+                      {t('petPage.pettedCount', {
+                        count: formatNumber(pet.petCount),
+                      })}
+                    </span>
+                  </div>
+
+                  {pet.bio && (
+                    <div className="mt-6 rounded-3xl border border-hairline bg-surface-translucent p-5 text-left shadow-lg backdrop-blur-sm sm:p-6">
+                      <p className="text-xs font-black uppercase tracking-[0.18em] text-ink-subtle">
+                        {t('petPage.storyLabel', {name: pet.nickname})}
+                      </p>
+                      <p className="mt-3 break-words text-lg font-semibold leading-8 text-ink-body sm:text-xl">
+                        {pet.bio}
+                      </p>
+                    </div>
+                  )}
+                </section>
+
+                <section className="order-3 lg:order-3">
+                  <div
+                    data-testid="pet-profile-actions"
+                    className="flex flex-wrap items-center gap-3"
+                  >
+                    <PetShareButton
+                      pet={pet}
+                      source="pet_page"
+                      className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-black text-on-accent shadow-lg transition hover:bg-accent-hover"
+                    />
+                    <a
+                      href="/"
+                      className="flex min-h-12 items-center gap-2 rounded-full border border-hairline bg-surface-translucent px-5 py-3 text-sm font-black text-ink-muted transition hover:bg-surface-hover hover:text-info"
+                    >
+                      {t('petPage.more')} <ArrowRight className="h-4 w-4" />
+                    </a>
+                    {config?.communityEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => setReportOpen(true)}
+                        className="flex min-h-12 items-center gap-2 rounded-full px-3 py-3 text-sm font-bold text-ink-muted transition hover:bg-surface-hover hover:text-warn"
+                      >
+                        <Flag className="h-4 w-4" />
+                        {t('game.report')}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mt-5 flex max-w-xl items-start gap-2 rounded-2xl border border-hairline bg-surface-translucent p-4 text-left text-xs leading-5 text-ink-muted backdrop-blur-sm">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                    <span>{t('petPage.privacy')}</span>
+                  </div>
+                </section>
+              </div>
+
+              <section className="mx-auto mt-9 max-w-4xl rounded-3xl border border-hairline bg-surface-translucent p-5 shadow-xl backdrop-blur-sm sm:p-6 lg:mt-12">
+                <div className="mb-5 max-w-2xl">
+                  <p className="text-xs font-black uppercase tracking-[0.2em] text-accent-ink">
+                    {t('petPage.visitEyebrow')}
+                  </p>
+                  <h2 className="mt-2 text-2xl font-black tracking-[-0.02em] text-ink sm:text-3xl">
+                    {t('petPage.visitTitle', {name: pet.nickname})}
+                  </h2>
+                  <p className="mt-2 leading-7 text-ink-subtle">
+                    {t('petPage.visitBody')}
+                  </p>
+                </div>
+
+                <GameProgress progress={progress} streakCount={streak.count} />
+                <ComboCelebration count={comboMilestone} />
+                <GlobalMilestone count={globalClicks} />
+                {streakMilestone !== null && (
+                  <div className="mt-3">
+                    <Suspense fallback={null}>
+                      <StreakMilestoneReveal
+                        count={streakMilestone}
+                        longestCount={streak.longestCount}
+                        onDismiss={dismissStreakMilestone}
+                      />
+                    </Suspense>
+                  </div>
+                )}
+              </section>
+
+              <p
+                className="mx-auto mt-5 min-h-5 max-w-2xl text-center text-sm font-semibold text-ink-muted"
+                role="status"
+              >
+                {message}
+              </p>
+            </article>
+          ) : (
+            <section className="max-w-lg text-center">
+              <h1 className="text-3xl font-black text-ink">
+                {t('petPage.loadFailedTitle')}
+              </h1>
+              <p className="mt-4 text-ink-subtle">{message}</p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="mt-7 rounded-full bg-info-fill px-5 py-3 font-black text-on-bright hover:bg-info-fill-hover"
+              >
+                {t('petPage.tryAgain')}
+              </button>
+            </section>
+          )}
+        </div>
       </main>
 
       <PetReportDialog

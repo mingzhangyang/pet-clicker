@@ -31,7 +31,7 @@ Dataset：`pet_clicker_product_events`
 
 客户端事件：`app_loaded`、`map_viewed`、`meet_another_clicked`、
 `publish_dialog_opened`、`owned_pet_viewed`、`pet_impression`、
-`pet_page_viewed`、`pet_share_started`、`pet_share_completed`、
+`pet_page_viewed`、`pet_share_landing`、`pet_share_started`、`pet_share_completed`、
 `first_pet_interaction`、`level_completed`、`empty_state_viewed`、
 `empty_state_publish_clicked`、`publish_form_started`、
 `publish_form_submit_attempted`、`publish_form_failed`、`campaign_landing`、
@@ -47,12 +47,18 @@ Dataset：`pet_clicker_product_events`
 `pet_rejected`、`pet_sent_to_review`、`report_accepted`。
 
 `pet_impression` 仅在公开宠物图片加载完成后记录，来源为 `initial`、
-`meet_another`、`map_location` 或 `shared_link`。地图至少 50% 可见并持续一秒才记录
+`meet_another`、`map_location`、`pet_page` 或 `shared_link`。专属页若带固定
+`?ref=share` 则记为 `shared_link`，否则记为 `pet_page`。地图至少 50% 可见并持续一秒才记录
 `map_viewed`，每次页面加载最多一次。
 
 分享事件携带公开随机 `petId` 和来源 `home` 或 `pet_page`。
 `pet_share_completed` 的结果只能是 `native` 或 `clipboard`。用户取消系统分享以及手动
 复制链接不会记录为完成，指标不得解释为收件人实际打开了链接。
+
+宠物分享链接统一附带固定白名单参数 `?ref=share`。成功打开仍公开的宠物专属页时，
+额外记录 `pet_share_landing`，只保存公开 `petId` 和固定来源 `share`；任意其他
+`ref` 值、完整 URL、Referrer、visitor / owner 标识都不会进入指标。该事件用于区分
+“普通专属页访问”和“带分享标记的回流”，但不是对某一次分享或某个收件人的一对一归因。
 
 `first_pet_interaction` 每次页面加载最多记录一次；`level_completed` 每完成一级记录一次。
 `fact_card_unlocked` 只记录本次升级实际获得的新卡，不记录上线时按已有等级补发的卡；
@@ -97,7 +103,7 @@ SUM(_sample_interval * double1)
 - 收件人与发件人：`report@petclicker.app`。
 - 范围：过去 7 天，与此前 7 天比较。
 - 内容：活动量、推广渠道到达、首次互动、升级与知识卡参与度、空状态投稿、发布表单开始/提交/失败漏斗、地图到达、
-  宠物分享完成率、分享页访问、曝光来源、点击/曝光、审核结果、Top 10 宠物和曝光集中度。
+  宠物分享完成率、分享标记回流、专属页访问、曝光来源、点击/曝光、审核结果、Top 10 宠物和曝光集中度。
 - 指标为空时仍发送零数据报告，便于确认调度正常。
 - 任一 SQL 查询失败时不发送残缺报告，只记录结构化错误。
 

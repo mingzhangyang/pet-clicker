@@ -13,8 +13,30 @@ interface PetPageMetadata {
   imageType: 'image/jpeg' | 'image/png';
 }
 
+const PET_BIO_EXCERPT_LENGTH = 80;
+
 function canonicalPetUrl(baseUrl: string, petId: string): string {
   return new URL(`/pet/${encodeURIComponent(petId)}/`, baseUrl).toString();
+}
+
+function petBioExcerpt(bio: string): string {
+  const normalized = bio.replace(/\s+/gu, ' ').trim();
+  const characters = Array.from(normalized);
+  if (characters.length <= PET_BIO_EXCERPT_LENGTH) return normalized;
+  return `${characters.slice(0, PET_BIO_EXCERPT_LENGTH - 1).join('')}…`;
+}
+
+function publicPetTitle(pet: PetSummary): string {
+  const city = pet.location?.city.trim();
+  return city
+    ? `${pet.nickname} · ${city} | Pet Clicker`
+    : `${pet.nickname} | Pet Clicker`;
+}
+
+function publicPetDescription(pet: PetSummary): string {
+  const bio = petBioExcerpt(pet.bio);
+  const invitation = `Send ${pet.nickname} a little affection on Pet Clicker.`;
+  return bio ? `${bio} ${invitation}` : invitation;
 }
 
 export function petPageMetadata(
@@ -34,8 +56,8 @@ export function petPageMetadata(
   }
 
   return {
-    title: `Meet ${pet.nickname} on Pet Clicker`,
-    description: `Send ${pet.nickname} a little affection on Pet Clicker.`,
+    title: publicPetTitle(pet),
+    description: publicPetDescription(pet),
     robots: 'noindex,follow',
     canonicalUrl: canonicalPetUrl(baseUrl, pet.id),
     imageUrl: new URL(

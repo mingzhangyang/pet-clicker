@@ -180,6 +180,12 @@ describe('product analytics reports', () => {
           outcome: 'native',
           total: 4,
         },
+        {
+          event: 'pet_share_landing',
+          source: 'share',
+          outcome: '',
+          total: 3,
+        },
         {event: 'upload_accepted', source: '', outcome: '', total: 5},
       ],
       previousTotalsRows: [
@@ -206,6 +212,7 @@ describe('product analytics reports', () => {
     expect(report.data.rates.uploadCompletion).toBe(5 / 6);
     expect(report.data.rates.publishIntent).toBe(0.12);
     expect(report.data.rates.shareCompletion).toBe(0.5);
+    expect(report.data.rates.shareLandingPerCompletion).toBe(0.75);
     expect(report.data.rates.globalMilestoneShareCompletion).toBe(0.25);
     expect(report.data.rates.topTenShare).toBe(1);
     expect(report.data.topPets[0]).toEqual({
@@ -216,6 +223,10 @@ describe('product analytics reports', () => {
     expect(report.text).toContain('App loads: 100 · +25.0%');
     expect(report.text).toContain('Publish dialog opens: 12');
     expect(report.text).toContain('Completed pet shares / share starts: 50.0%');
+    expect(report.text).toContain(
+      'Share-tagged landings / completed shares (non-unique): 75.0%',
+    );
+    expect(report.text).toContain('Share-tagged pet landings: 3');
     expect(report.text).toContain('Global milestones viewed: 20');
     expect(report.text).toContain(
       'Completed global milestone shares / share starts: 25.0%',

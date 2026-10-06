@@ -55,13 +55,14 @@
 
 这里不是“不需要任何身份系统”，而是**不为普通浏览/互动强制注册**。
 
-系统明确分成三种身份域：
+系统明确分成四种产品身份域：
 
-1. **Anonymous visitor**：浏览、互动、分享、举报，不登录。
-2. **Owner capability**：沿用现有随机 secret，管理自己发布的宠物。
-3. **Organization member**：仅机构工作台使用邮箱 magic link / 一次性验证码登录，建立短期安全会话。
+1. **Anonymous visitor**：浏览、互动、分享、举报，不登录；可提交领养咨询，但提交前没有可用于后续授权的身份。
+2. **Inquiry participant capability**：每条咨询独立生成高熵随机 secret，用于该申请人后续读取/发送 relay 消息和修改 reveal consent；它不是通用账号，也不能访问其他咨询。
+3. **Owner capability**：沿用现有随机 secret，管理自己发布的宠物。
+4. **Organization member**：仅机构工作台使用邮箱 magic link / 一次性验证码登录，建立短期安全会话。
 
-内部审核人员是第四个运维域，优先使用 Cloudflare Access 或现有一次性审核链接，不复用 Owner / Organization 身份。
+内部审核人员是第五个运维域，优先使用 Cloudflare Access 或现有一次性审核链接，不复用 Inquiry / Owner / Organization 身份。
 
 ### 原则 D：Owner secret 是 credential
 
@@ -101,12 +102,13 @@ Turnstile 是 anti-bot，不是 authentication，也不能替代机构成员身�
 
 | 身份 | 凭据 | 可做什么 | 不可做什么 |
 | --- | --- | --- | --- |
-| Anonymous visitor | 无 | 浏览、互动、分享、举报、提交领养咨询 | 管理宠物、查看原始联系方式、处理机构队列 |
+| Anonymous visitor | 无 | 浏览、互动、分享、举报、提交领养咨询 | 读取既有咨询线程、改变 consent、管理宠物或机构 |
+| Inquiry participant | 每条咨询独立的 256-bit capability secret | 读取/发送该咨询的 relay 消息、修改该咨询的 reveal consent、请求删除该咨询 | 访问其他咨询、机构队列或 Owner 能力 |
 | Owner | 现有 256-bit capability secret | 查看自己的状态、删除/替换；后续扩展同宠物编辑 | 管理机构、查看其他人的咨询 |
-| Organization member | 邮箱 magic link / OTP + HttpOnly 会话 | 管理本机构宠物、处理本机构咨询 | 访问其他机构、绕过验证状态 |
+| Organization member | 邮箱 magic link / OTP + HttpOnly 会话 | 管理本机构宠物、处理本机构咨询 | 访问其他机构、绕过验证状态或冒充申请人 consent |
 | Internal moderator | Cloudflare Access / 一次性审核会话 | 审核机构、宠物、举报和高风险事项 | 作为普通机构成员回复咨询 |
 
-机构会话建议使用 Secure + HttpOnly + SameSite cookie；不要把长期机构凭据放进 localStorage。
+机构会话建议使用 Secure + HttpOnly + SameSite cookie；不要把长期机构凭据放进 localStorage。Inquiry capability 与 Owner capability 一样视为真正 credential：原文只保存在申请人客户端，服务端只保存摘要，不得放进 URL、日志、Analytics、错误上报或公开 HTML。
 
 ## 5. 需求总览
 
@@ -261,17 +263,42 @@ Owner 管理需要明确区分两类操作：
 
 1. 访客填写称呼、联系方式、城市、300 字以内说明。
 2. Turnstile + network 限流 + contact dedupe。
-3. 机构工作台看到咨询和脱敏联系方式。
-4. 双方通过站内消息 relay 首次沟通。
-5. 访客若主动同意，可把原始联系方式提供给该机构。
-6. 机构标记 `contacted / adopted / not_suitable / archived`。
+3. 服务端创建 inquiry，并为这条 inquiry 生成独立的 256-bit capability secret；响应只把原 secret 返回一次，浏览器保存原文，D1 只保存摘要。
+4. 机构工作台看到咨询和脱敏联系方式。
+5. 双方通过站内消息 relay 首次沟通；申请人读取线程、发消息、改变 reveal consent 都必须重新验证该 inquiry capability。
+6. 访客若主动同意，可把原始联系方式提供给该机构；机构成员身份不能替代申请人 capability，也不能代申请人改变 consent。
+7. 机构标记 `contacted / adopted / not_suitable / archived`。
 
-**联系方式存储**
+**申请人 capability**
 
-- 原文：使用 AES-GCM 等 authenticated encryption 加密，带 key version。
+- 每条 inquiry 使用独立随机 secret，不复用 visitor UUID、Owner key 或其他咨询的 token。
+- 原 secret 只在创建成功时交付给申请人客户端，服务端只保存安全摘要；后续私有请求使用 Authorization header 等不会进入 URL 的通道。
+- secret 不得进入 query string、分享链接、日志、Analytics、错误上报或公开 HTML。
+- capability 只授权单条 inquiry；服务端每次读取消息、发送消息、修改 consent、请求删除时都重新验证，不能把“前端已经打开线程”当授权。
+- 允许持有当前 capability 的申请人主动轮换；轮换后旧 secret 立即失效。MVP 不提供服务端“找回原 secret”，避免把 credential 明文发回。
+- 浏览器丢失 capability 时，不能用可伪造的 visitor UUID 恢复线程。未来如增加恢复，应使用独立的一次性邮箱/SMS magic link 流程，并在上线前补同等强度的限流、过期和隐私约束。
+
+**联系方式与消息存储**
+
+- 原始联系方式：使用 AES-GCM 等 authenticated encryption 加密，并记录 key version；密钥材料不得与 ciphertext 同表明文存放。
 - 去重：不要对手机号/邮箱做裸 SHA；使用 keyed HMAC，降低可枚举联系方式被反查的风险。
-- 列表和日志永远不解密。
-- 只有具备权限的机构成员，且满足 reveal consent，才能请求解密后的原文。
+- 列表、日志和 Analytics 永远不解密，也不记录 `contact_hmac`。
+- 只有具备权限的机构成员、且 inquiry 的 reveal consent 当前为真时，服务端才可在单次授权请求中解密原文；禁止批量导出。
+- `inquiry_messages`、咨询正文和联系方式都按个人数据处理，不因为“已归档”就永久保留。
+
+**保留、删除与密钥生命周期**
+
+默认生命周期在实现前固化为可测试策略，而不是依赖人工清理：
+
+- `open / contacted`：从创建起最多保留 90 天；如业务需要延长，必须在上线前重新评估并更新隐私政策，不能无上限续期。
+- `adopted / not_suitable / archived`：进入终态后保留最多 30 天用于完成交接、处理误操作或安全举报，随后清除咨询正文、`inquiry_messages`、`contact_cipher`、`contact_hmac`、capability 摘要和 consent 明细。
+- 申请人持有效 capability 请求删除，或经核验的隐私删除请求：立即禁止继续读取/reveal，并进入优先清理队列；运营数据在下一清理周期删除，目标不超过 24 小时。
+- 安全/滥用调查需要延长保留时，必须使用显式 moderation hold，记录原因和到期时间；hold 到期后恢复正常清理，不能用 `archived` 充当无限期保留。
+- 清理后只允许留下不含消息、联系方式、capability、自由文本的最小聚合/审计事实，例如终态计数和时间桶；不得保留可重新识别申请人的隐藏副本。
+- encryption key 使用 `active → decrypt-only → retired` 生命周期。退休某个 key version 前，仍需保留的 ciphertext 必须迁移到当前 key；已进入删除范围的数据不为了迁移而延长寿命。
+- 数据删除不能只依赖“以后轮换主密钥”。实现若采用 per-inquiry data key，则删除 wrapped data key 可作为额外 crypto-erasure；无论是否采用该方案，都必须同时删除 operational store 中的 ciphertext、HMAC、消息和 capability 摘要。
+
+R-02 上线前必须同步更新中英文隐私政策，明确咨询数据用途、访问者、通知/恢复方式（若有）、上述保留周期和删除请求路径。
 
 ### R-06 · 页面活跃动态 · P1
 
@@ -349,8 +376,8 @@ Owner 管理需要明确区分两类操作：
 | `organizations` | 机构公开信息 + verification 状态 |
 | `organization_members` | 机构成员身份、角色与状态 |
 | `pet_revisions` | 同一 pet 的待审编辑，审核通过后原子发布 |
-| `inquiries` | pet/org、状态、正文、contact_hmac、contact_cipher、consent/reveal 状态 |
-| `inquiry_messages` | relay 消息线程，不公开联系方式 |
+| `inquiries` | pet/org、状态、正文、contact_hmac、contact_cipher、inquiry capability 摘要、consent/reveal 状态、last_activity_at、terminal_at、purge_after |
+| `inquiry_messages` | capability-protected relay 消息线程；随 inquiry 生命周期清理，不公开联系方式 |
 | `reports` | 现有 pet report 继续保留；扩展时不要破坏现有审核和 FK 性能约束 |
 
 ### 不建议新增
@@ -400,7 +427,7 @@ Owner 管理需要明确区分两类操作：
 
 **退出条件**
 
-至少一家试点机构可以完整处理一条咨询；公开源码/API 不泄露联系方式；未 consent 前机构只看到脱敏值；A 设备能在 30 秒量级看到 B 对同一宠物产生的计数变化；接口故障时专属页仍可用。
+至少一家试点机构可以完整处理一条咨询；申请人后续读写线程和修改 consent 必须通过单条 inquiry capability；伪造 visitor UUID 或知道 inquiry ID 均不能越权；公开源码/API 不泄露联系方式；未 consent 前机构只看到脱敏值；终态/删除请求能按 `purge_after` 清理敏感数据且过期 capability 失效；R-02 上线前隐私政策已同步；A 设备能在 30 秒量级看到 B 对同一宠物产生的计数变化；接口故障时专属页仍可用。
 
 ### Phase 4 · Growth Extensions · P2
 
@@ -422,7 +449,8 @@ Owner 管理需要明确区分两类操作：
 | R-07 | 提交举报并处理 | 状态留痕、权限正确；现有 pet report 无回退 |
 | R-03 | 未验证机构直接构造 adoption 写请求 | 服务端拒绝；不能靠改前端状态绕过 |
 | R-04b | Owner 编辑同一宠物，再从旧链接访问 | pet ID 稳定；审核通过后内容更新；无 secret 泄漏 |
-| R-02 | 已验证机构收到一条咨询 | 未 consent 时只能看脱敏联系方式；公开 HTML/API 无原文 |
+| R-02 auth | 创建咨询后分别用正确 capability、错误 capability、visitor UUID 读写线程并修改 consent | 只有正确的单条 inquiry capability 可成功；知道 inquiry ID、visitor UUID 或机构会话都不能冒充申请人 consent；secret 不出现在 URL/日志/Analytics |
+| R-02 privacy | 把咨询置为终态、触发申请人删除、模拟过期 cleanup | 终态按 30 天、活跃态按最多 90 天计算 `purge_after`；删除请求立即停止读取/reveal，并在清理周期移除正文、消息、cipher、HMAC、capability 摘要；moderation hold 必须有显式到期时间 |
 | R-06 | A 停留页面，B 连续互动 | A 在约 30 秒内看到 `pet_count` 增长；一次服务端互动 +1；本地 affection +5 不混入该计数 |
 | R-05b | 刷新/后退 | 只要 pathname 变化，就必须与实际 route 和刷新结果一致 |
 | 回归 | 重跑现有 trust/retention 与 pet page e2e | 地图快照、定位、声音、分享、举报、Owner capability 等无回退 |
@@ -437,6 +465,8 @@ Owner 管理需要明确区分两类操作：
 | 机构验证由谁审、SLA | R-03 灰度前 | 指定 operator；无审核人力就不开 |
 | 机构会话认证 | R-03 开发前 | email magic link / OTP + HttpOnly cookie |
 | 咨询是否可查看原始联系 | R-02 开发前 | relay-first；申请人显式 consent 后才 reveal |
+| 咨询申请人如何授权后续操作 | R-02 开发前 | 每条 inquiry 独立 capability；服务端只存摘要；不使用 visitor UUID |
+| 咨询敏感数据保留多久 | R-02 开发前 | active 最多 90 天；终态 +30 天；删除请求优先清理；显式 moderation hold 才可延长 |
 | Owner 丢 key 如何恢复 | R-04b 开发前 | 可选邮箱绑定；恢复时 rotate capability |
 | 同宠物编辑是否保留 URL | R-04b 开发前 | 保留 pet ID，使用 staged revision |
 | 走失认领是否做 | Phase 4 前 | 延后 |
@@ -461,6 +491,8 @@ Owner 管理需要明确区分两类操作：
 这轮后续开发优先保持 PetClicker 已经形成的架构习惯：
 
 - 服务端维护权限和业务不变量，前端隐藏不是安全边界；
+- capability 必须按资源最小授权：Owner secret 只管 Owner 资源，Inquiry secret 只管单条咨询，不能借 visitor UUID 或可猜 ID 跨域授权；
+- 涉及个人数据的新表在 schema 设计时就必须有 retention owner、`purge_after` 和可重复 cleanup 验证，不能把删除生命周期留到功能上线后补；
 - 派生数据尽量不落库；
 - 公开读取可缓存，私有读取和 mutation 默认 no-store；
 - 失败路径渐进降级，不把网络故障伪装成“没有数据”；

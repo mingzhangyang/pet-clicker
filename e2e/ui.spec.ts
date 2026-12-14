@@ -285,6 +285,9 @@ test('a level unlocks a persistent, sourced fact card without blocking petting',
   const dialog = page.getByRole('dialog', {name: 'Your fact cards'});
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', {name: 'Slow-Blink Hello'})).toBeVisible();
+  await expect(dialog.getByRole('heading', {name: 'Your fact cards'})).toHaveCount(0);
+  await expect(dialog.getByText('Volume two')).toHaveCount(0);
+  await expect(dialog.getByText(/In two experiments/)).toBeInViewport({ratio: 1});
   await expect(dialog.getByText('Research source', {exact: true})).toBeVisible();
   const source = dialog.getByRole('link', {name: 'Read the study'});
   await expect(source).toHaveAttribute('target', '_blank');
@@ -321,7 +324,13 @@ test('existing levels backfill once and the collection follows the language', as
   await page.getByRole('button', {name: /Language:/}).click();
   await page.getByRole('button', {name: '知识卡 4/24'}).click();
   const dialog = page.getByRole('dialog', {name: '我的知识卡'});
-  await expect(dialog.getByRole('button', {name: '慢眨眼问候'})).toBeVisible();
+  const firstCard = dialog.getByRole('button', {name: '慢眨眼问候'});
+  await firstCard.click();
+  const back = dialog.getByRole('button', {name: '返回卡册'});
+  await expect(back).toBeFocused();
+  await expect(dialog.getByRole('heading', {name: '慢眨眼问候'})).toBeVisible();
+  await back.click();
+  await expect(firstCard).toBeFocused();
   await expect(
     dialog.getByRole('img', {name: '第一辑 待发现卡片 5'}),
   ).toBeVisible();

@@ -35,6 +35,7 @@ import ComboCelebration from './components/ComboCelebration';
 import GlobalMilestone from './components/GlobalMilestone';
 import Brand from './components/Brand';
 import ConfirmDialog from './components/ConfirmDialog';
+import PostcardScene from './components/PostcardScene';
 import GameProgress from './components/GameProgress';
 import ModerationBell from './components/ModerationBell';
 import ComboSparks from './components/ComboSparks';
@@ -646,26 +647,14 @@ export default function App() {
         </div>
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col items-center gap-7 px-6 py-8 sm:gap-9 sm:py-12">
-        {/* Wide enough for the title to hold one line in any of the fonts the
-            stack can land on -- Segoe UI needs about 680px where the Linux
-            fallback needs 644 -- rather than only in the one CI happens to
-            use. The middle size matters for the same reason: between sm and
-            lg no container width can fit 48px type. */}
-        <section className="mx-auto w-full max-w-4xl text-center" aria-labelledby="game-title">
-          <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-info">
+      <main className="relative z-10 flex flex-1 flex-col items-center gap-3 px-4 py-6 sm:py-8">
+        <section className="w-full max-w-4xl text-center" aria-labelledby="game-title">
+          <p className="mb-2 text-balance text-xs font-bold uppercase tracking-[0.08em] sm:tracking-[0.15em] text-info">
             {t('game.eyebrow')}
           </p>
-          <h1
-            id="game-title"
-            className="text-3xl font-black tracking-tight text-ink sm:text-4xl lg:text-5xl"
-          >
-            {t('game.title')}
+          <h1 id="game-title" className="postcard-title">
+            {visiblePet?.nickname || t('game.title')}
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-ink-muted sm:text-lg sm:leading-7">
-            {t('game.description')}{' '}
-            <span className="text-ink-body">{t('game.noAccount')}</span>
-          </p>
         </section>
 
         {floatingTexts.map((item) => (
@@ -684,12 +673,13 @@ export default function App() {
           ))}
 
         <section className="flex w-full max-w-xl flex-col items-center gap-5">
-          <div className="group relative">
+          <div className="postcard-stage" data-photo={visibleImage ? 'true' : undefined}>
+            <PostcardScene />
             <button
               type="button"
               onClick={handlePet}
               data-trick={trick ?? undefined}
-              className="pet-button relative z-10 flex h-52 w-52 cursor-pointer select-none items-center justify-center overflow-hidden rounded-full border-4 border-avatar-ring bg-surface-muted drop-shadow-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-focus sm:h-64 sm:w-64"
+              className="pet-button relative z-10 flex cursor-pointer select-none items-center justify-center overflow-hidden rounded-full focus-visible:ring-4 focus-visible:ring-focus"
               aria-label={
                 visiblePet
                   ? t('game.petNamed', {name: visiblePet.nickname})
@@ -739,18 +729,17 @@ export default function App() {
                   src={placeholderAvatar}
                   alt=""
                   aria-hidden="true"
-                  className="h-full w-full object-contain p-3"
+                  className="mascot h-full w-full object-contain"
                   draggable={false}
                   decoding="async"
                 />
               )}
             </button>
-            <div className="absolute inset-0 z-0 rounded-full bg-glow opacity-80 blur-[100px] transition-opacity duration-500 group-hover:opacity-100" />
           </div>
-          <p className="-mt-2 text-sm font-bold text-accent-ink">
+          <p className="pet-hint">
+            <PawPrint className="size-4" aria-hidden="true" />
             {t('game.tapHint')}
           </p>
-
 
           <GameProgress
             progress={progress}
@@ -762,7 +751,6 @@ export default function App() {
           />
 
           <ComboCelebration count={comboMilestone} />
-          <GlobalMilestone count={globalClicks} />
           {factCardPreviewId && (
             <Suspense fallback={null}>
               <FactCardPreview
@@ -785,12 +773,6 @@ export default function App() {
 
           {visiblePet && (
             <div className="w-full rounded-2xl border border-hairline bg-surface-translucent p-5 text-center">
-              <div className="flex items-center justify-center gap-2">
-                <PawPrint className="h-5 w-5 shrink-0 text-accent-icon" />
-                <h2 className="min-w-0 break-words text-2xl font-black">
-                  {visiblePet.nickname}
-                </h2>
-              </div>
               {visiblePet.bio && (
                 <p className="mt-2 break-words text-sm leading-6 text-ink-muted">
                   {visiblePet.bio}
@@ -908,10 +890,11 @@ export default function App() {
           >
             {communityMessage && communityMessageText(communityMessage, t)}
           </p>
+          <GlobalMilestone count={globalClicks} />
           <div className="flex max-w-lg items-start gap-2 text-left text-xs leading-5 text-ink-muted">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
             <span>
-              {t('game.trust')} {t('game.ownerKey')}
+              {t('game.noAccount')} {t('game.trust')} {t('game.ownerKey')}
             </span>
           </div>
           <p className="sr-only" role="status" aria-live="polite">

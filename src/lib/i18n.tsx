@@ -107,7 +107,7 @@ const en = {
   'game.description':
     'Tap a community pet, grow the shared counter, or publish your own companion after a safety review.',
   'game.noAccount': 'No account or location is required.',
-  'game.petDefault': 'Pet the cat',
+  'game.petDefault': 'Pet the animal',
   'game.petNamed': 'Pet {name}',
   'game.imageAlt': '{name}, a community pet',
   'game.yourAffection': 'Your affection',
@@ -419,7 +419,7 @@ const zh: Record<keyof typeof en, string> = {
   'game.title': '摸摸它，让今天更开心。',
   'game.description': '与社区宠物互动、一起增加全球计数，或在安全审核后发布自己的伙伴。',
   'game.noAccount': '无需注册，也无需提供位置。',
-  'game.petDefault': '摸摸小猫',
+  'game.petDefault': '摸摸小动物',
   'game.petNamed': '摸摸 {name}',
   'game.imageAlt': '{name}，一只社区宠物',
   'game.yourAffection': '你的爱意',

@@ -38,43 +38,43 @@
   /* Both keywords means the system preference wins until a choice is stored. */
   color-scheme: light dark;
 
-  --canvas: light-dark(#f8fafc, #020617);
-  --canvas-veil: light-dark(rgb(248 250 252 / 0.85), rgb(2 6 23 / 0.8));
-  --surface: light-dark(#ffffff, #0f172a);
-  --surface-translucent: light-dark(rgb(255 255 255 / 0.86), rgb(15 23 42 / 0.7));
-  --surface-sunken: light-dark(#f1f5f9, #020617);
-  --surface-muted: light-dark(#eef2f7, rgb(30 41 59 / 0.5));
-  --surface-hover: light-dark(#e2e8f0, #1e293b);
-  --surface-hover-strong: light-dark(#cbd5e1, #334155);
-  --track: light-dark(#e2e8f0, #334155);
-  --hairline: light-dark(rgb(15 23 42 / 0.12), rgb(255 255 255 / 0.1));
+  --canvas: light-dark(#fff8ee, #211e32);
+  --canvas-veil: light-dark(rgb(255 248 238 / 0.85), rgb(33 30 50 / 0.8));
+  --surface: light-dark(#fffdf8, #312b42);
+  --surface-translucent: light-dark(rgb(255 253 248 / 0.93), rgb(49 43 66 / 0.9));
+  --surface-sunken: light-dark(#f5ebdd, #211e32);
+  --surface-muted: light-dark(#f9efdf, rgb(55 48 74 / 0.5));
+  --surface-hover: light-dark(#f1e3d4, #423954);
+  --surface-hover-strong: light-dark(#e8d6c2, #50445e);
+  --track: light-dark(#efdece, #554764);
+  --hairline: light-dark(rgb(60 38 32 / 0.12), rgb(255 255 255 / 0.1));
   --avatar-ring: light-dark(rgb(203 213 225 / 0.9), rgb(51 65 85 / 0.6));
 
-  --ink: light-dark(#0f172a, #ffffff);
-  --ink-strong: light-dark(#1e293b, #f1f5f9);
-  --ink-body: light-dark(#334155, #e2e8f0);
-  --ink-muted: light-dark(#475569, #cbd5e1);
-  --ink-subtle: light-dark(#64748b, #94a3b8);
+  --ink: light-dark(#492d26, #ffffff);
+  --ink-strong: light-dark(#54362d, #f1f5f9);
+  --ink-body: light-dark(#624338, #e2e8f0);
+  --ink-muted: light-dark(#725447, #cbd5e1);
+  --ink-subtle: light-dark(#795f52, #c1b4cf);
   --on-accent: #ffffff;
-  --on-bright: light-dark(#0f172a, #020617);
+  --on-bright: light-dark(#331e13, #211e32);
 
-  --accent: #be185d;
-  --accent-hover: #9d174d;
-  --accent-ink: light-dark(#be185d, #f9a8d4);
-  --accent-ink-hover: light-dark(#9d174d, #fbcfe8);
-  --accent-icon: light-dark(#db2777, #f472b6);
+  --accent: #bd3152;
+  --accent-hover: #99213f;
+  --accent-ink: light-dark(#bd3152, #f9a8d4);
+  --accent-ink-hover: light-dark(#99213f, #fbcfe8);
+  --accent-icon: light-dark(#d53b5d, #f472b6);
   --accent-line: light-dark(rgb(219 39 119 / 0.35), rgb(244 114 182 / 0.3));
   --glow: light-dark(rgb(244 114 182 / 0.32), rgb(236 72 153 / 0.2));
 
-  /* sky-700 rather than sky-600: the 12px eyebrow needs 4.5:1 on the canvas. */
-  --info: light-dark(#0369a1, #38bdf8);
-  --info-ink: light-dark(#075985, #e0f2fe);
-  --info-surface: light-dark(rgb(14 165 233 / 0.12), rgb(56 189 248 / 0.1));
-  --info-line: light-dark(rgb(2 132 199 / 0.3), rgb(125 211 252 / 0.2));
+  /* Travel notes and global totals */
+  --info: light-dark(#286650, #38bdf8);
+  --info-ink: light-dark(#205844, #e0f2fe);
+  --info-surface: light-dark(rgb(85 144 102 / 0.12), rgb(56 189 248 / 0.1));
+  --info-line: light-dark(rgb(64 127 93 / 0.3), rgb(125 211 252 / 0.2));
   --info-fill: light-dark(#0ea5e9, #38bdf8);
-  --info-fill-hover: light-dark(#0284c7, #7dd3fc);
-  --counter-start: light-dark(#0284c7, #7dd3fc);
-  --counter-end: light-dark(#4f46e5, #a5b4fc);
+  --info-fill-hover: light-dark(#267056, #7dd3fc);
+  --counter-start: light-dark(#267056, #7dd3fc);
+  --counter-end: light-dark(#256575, #a5b4fc);
 
   --success: light-dark(#047857, #34d399);
   --success-fill: light-dark(#059669, #10b981);
@@ -96,20 +96,20 @@
   --map-land-hover: light-dark(#94a3b8, #475569);
   --map-stroke: light-dark(rgb(148 163 184 / 0.7), rgb(51 65 85 / 0.5));
 
-  --focus: light-dark(#db2777, #f472b6);
-  --backdrop: light-dark(rgb(15 23 42 / 0.45), rgb(2 6 23 / 0.88));
-  --scroll-thumb: light-dark(rgb(15 23 42 / 0.18), rgb(255 255 255 / 0.16));
-  --scroll-thumb-hover: light-dark(rgb(15 23 42 / 0.32), rgb(255 255 255 / 0.3));
+  --focus: light-dark(#d53b5d, #f472b6);
+  --backdrop: light-dark(rgb(60 38 32 / 0.45), rgb(33 30 50 / 0.88));
+  --scroll-thumb: light-dark(rgb(60 38 32 / 0.18), rgb(255 255 255 / 0.16));
+  --scroll-thumb-hover: light-dark(rgb(60 38 32 / 0.32), rgb(255 255 255 / 0.3));
 
   /* Fact cards are frosted glass: a translucent plate over a category-tinted
      bloom, lit along the top edge. The alphas are a floor, not a taste call —
      they are what keeps `--ink-muted` body copy above 4.5:1 once the surface
      underneath shows through. */
-  --fact-paper: light-dark(rgb(255 255 255 / 0.72), rgb(30 41 59 / 0.62));
+  --fact-paper: light-dark(rgb(255 255 255 / 0.72), rgb(55 48 74 / 0.62));
   --fact-paper-raised: light-dark(rgb(255 255 255 / 0.88), rgb(51 65 85 / 0.78));
-  --fact-rule: light-dark(rgb(15 23 42 / 0.1), rgb(255 255 255 / 0.1));
+  --fact-rule: light-dark(rgb(60 38 32 / 0.1), rgb(255 255 255 / 0.1));
   --fact-rim: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.16));
-  --fact-shadow: light-dark(rgb(30 41 59 / 0.16), rgb(0 0 0 / 0.42));
+  --fact-shadow: light-dark(rgb(55 48 74 / 0.16), rgb(0 0 0 / 0.42));
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -341,7 +341,7 @@ a:focus-visible {
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: 1.5rem;
-  box-shadow: 0 25px 60px light-dark(rgb(15 23 42 / 0.18), rgb(0 0 0 / 0.45));
+  box-shadow: 0 25px 60px light-dark(rgb(60 38 32 / 0.18), rgb(0 0 0 / 0.45));
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
   padding: 1.5rem;
@@ -431,8 +431,8 @@ a:focus-visible {
   --fact-category: var(--info-fill);
   --fact-category-ink: var(--info-ink);
   --fact-category-line: var(--info-line);
-  --fact-glow: light-dark(rgb(14 165 233 / 0.2), rgb(56 189 248 / 0.3));
-  --fact-glow-soft: light-dark(rgb(56 189 248 / 0.16), rgb(14 165 233 / 0.2));
+  --fact-glow: light-dark(rgb(85 144 102 / 0.2), rgb(56 189 248 / 0.3));
+  --fact-glow-soft: light-dark(rgb(56 189 248 / 0.16), rgb(85 144 102 / 0.2));
 }
 
 .fact-theme-companion {
@@ -802,7 +802,7 @@ a:focus-visible {
 }
 
 .fact-collection-progress > span {
-  background: light-dark(rgb(15 23 42 / 0.1), rgb(255 255 255 / 0.12));
+  background: light-dark(rgb(60 38 32 / 0.1), rgb(255 255 255 / 0.12));
   border-radius: 9999px;
   height: 0.375rem;
   transition: background-color 200ms ease, box-shadow 200ms ease;
@@ -937,7 +937,7 @@ button.fact-collection-card:active {
    haze instead of a bloom, and a dashed edge so the grid reads as twelve slots
    with some of them filled rather than as two kinds of card. */
 .fact-card-locked {
-  background: light-dark(rgb(255 255 255 / 0.34), rgb(30 41 59 / 0.3));
+  background: light-dark(rgb(255 255 255 / 0.34), rgb(55 48 74 / 0.3));
   border: 1px dashed var(--hairline);
   color: var(--ink-subtle);
   isolation: isolate;
@@ -972,7 +972,7 @@ button.fact-collection-card:active {
 }
 
 .fact-locked-rule {
-  background: light-dark(rgb(15 23 42 / 0.09), rgb(255 255 255 / 0.1));
+  background: light-dark(rgb(60 38 32 / 0.09), rgb(255 255 255 / 0.1));
   border-radius: 9999px;
   height: 0.4rem;
   width: 86%;
@@ -1002,7 +1002,7 @@ button.fact-collection-card:active {
    an inset shadow rather than a fat left border, which lets it follow the
    corner radius instead of stepping against it. */
 .fact-source-note {
-  background: light-dark(rgb(255 255 255 / 0.5), rgb(15 23 42 / 0.42));
+  background: light-dark(rgb(255 255 255 / 0.5), rgb(60 38 32 / 0.42));
   border: 1px solid var(--fact-rule);
   border-radius: 1.125rem;
   box-shadow:
@@ -1323,7 +1323,7 @@ button.fact-collection-card:active {
   color: var(--accent-ink);
   font-weight: 650;
   text-decoration: underline;
-  text-decoration-color: light-dark(#f9a8d4, #9d174d);
+  text-decoration-color: light-dark(#f9a8d4, #99213f);
   text-underline-offset: 0.2rem;
 }
 
@@ -1412,4 +1412,100 @@ button.fact-collection-card:active {
   .pet-combo-spark {
     display: none;
   }
+}
+
+/* A postal illustration centred on the playable area, cropped at the page edges. */
+.postcard-title {
+  color: var(--ink);
+  font-family: ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif;
+  font-size: clamp(1.55rem, 4vw, 2.55rem);
+  font-weight: 900;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.postcard-stage {
+  --stage-size: min(74vw, clamp(20rem, 43svh, 26rem));
+  position: relative;
+  width: var(--stage-size);
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.postcard-scene {
+  --sun: light-dark(#ffc965, transparent);
+  --moon: light-dark(transparent, #ffe6a1);
+  --glint: light-dark(#eea12d, #ffdf8e);
+  --cloud: light-dark(#f4dfcc, #39344e);
+  color: light-dark(#bd865f, #ad96c8);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.postcard-scene::before,
+.postcard-scene::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+}
+
+.postcard-scene::before {
+  inset: 2% -13% 0;
+  border-radius: 48% 52% 45% 55% / 58% 57% 43% 42%;
+  background: linear-gradient(175deg, light-dark(#ffddb7, #514169), transparent 94%);
+}
+
+.postcard-scene::after {
+  inset: 87% 8% 3%;
+  background: radial-gradient(closest-side, light-dark(#b8815459, #100d23), transparent);
+}
+
+.postcard-scene svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 300%;
+  max-width: none;
+}
+
+.scene-plant, .scene-wings {
+  position: absolute;
+  width: 15%;
+  left: 87%;
+  bottom: 6%;
+}
+
+.scene-wings {
+  width: 17%;
+  bottom: 15%;
+  left: -5%;
+  rotate: -12deg;
+}
+
+.postcard-stage .pet-button {
+  width: 100%;
+  height: 100%;
+  padding: 4%;
+}
+
+.postcard-stage:not([data-photo]) .pet-button {
+  overflow: visible;
+}
+
+.pet-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 750;
+  text-align: center;
+  color: var(--accent-ink);
+  margin-top: -0.75rem;
+}
+
+@media (max-width: 640px) {
+  .postcard-scene svg { width: 230%; }
 }

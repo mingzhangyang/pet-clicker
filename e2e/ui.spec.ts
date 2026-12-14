@@ -245,7 +245,7 @@ test('twenty interactions complete one persistent level', async ({page}) => {
   // it over the default budget through no fault of the code under test.
   test.slow();
   await page.goto('/');
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   for (let interaction = 0; interaction < 20; interaction += 1) {
     await petButton.click({force: true});
   }
@@ -269,7 +269,7 @@ test('a level unlocks a persistent, sourced fact card without blocking petting',
   });
   await page.goto('/');
 
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   await petButton.click({force: true});
   await expect(
     page.getByText('New field note', {exact: true}),
@@ -975,7 +975,7 @@ test('keyboard petting shows its feedback inside the viewport', async ({
     }).observe(document.body, {childList: true, subtree: true});
   });
 
-  await page.getByRole('button', {name: 'Pet the cat'}).focus();
+  await page.getByRole('button', {name: 'Pet the animal'}).focus();
   await page.keyboard.press('Enter');
 
   const handle = await page.waitForFunction(
@@ -999,7 +999,7 @@ test('sustained petting does not pile up feedback elements', async ({page}) => {
   // the document for as long as the tab was open.
   test.slow();
   await page.goto('/');
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   const feedback = page.locator('.pet-feedback');
 
   for (let interaction = 0; interaction < 40; interaction += 1) {
@@ -1045,7 +1045,7 @@ test('feedback still drains when a sweep timer runs early', async ({page}) => {
   });
 
   await page.goto('/');
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   const feedback = page.locator('.pet-feedback');
 
   for (let interaction = 0; interaction < 30; interaction += 1) {
@@ -1255,7 +1255,7 @@ test('a growing counter never moves the header controls', async ({page}) => {
   await expect(settings).toBeVisible();
   const before = await settings.boundingBox();
 
-  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await page.getByRole('button', {name: 'Pet the animal'}).click({force: true});
   // The screen-reader copy, which is the one occurrence carrying the label.
   await expect(
     page.locator('header').getByText(/Global affection: 1,234,567/),
@@ -1279,7 +1279,7 @@ test('a total too wide for a phone header is shortened, not wrapped', async ({
   const header = page.locator('header > div');
   const oneLine = (await header.boundingBox())!.height;
 
-  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await page.getByRole('button', {name: 'Pet the animal'}).click({force: true});
   await expect(page.locator('header').getByText('Global', {exact: true})).toBeVisible();
   await expect(header.getByText('123M')).toBeVisible();
   // A total that had to wrap would push the brand onto a second line and take
@@ -1366,7 +1366,7 @@ test('the brand name never overlaps the cluster once the moderation bell joins i
   await expect(
     page.getByRole('button', {name: 'Your pet: a new review result is waiting'}),
   ).toBeVisible();
-  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await page.getByRole('button', {name: 'Pet the animal'}).click({force: true});
   await expect(
     page.locator('header').getByText(/Global affection: 1,234,567/),
   ).toBeAttached();
@@ -1433,7 +1433,7 @@ test('sound defaults on and remembers an opt-out choice', async ({
     localStorage.clear();
   });
   await page.goto('/');
-  await page.getByRole('button', {name: 'Pet the cat'}).click();
+  await page.getByRole('button', {name: 'Pet the animal'}).click();
   await page.getByRole('button', {name: 'Settings'}).click();
   await expect(
     page.getByRole('button', {name: 'Mute sound'}),

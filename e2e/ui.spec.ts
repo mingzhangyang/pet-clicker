@@ -910,6 +910,8 @@ test('an unbroken 30-character nickname stays inside the viewport', async ({
   await page.goto('/');
   const heading = page.getByRole('heading', {
     name: LONGEST_UNBROKEN_NICKNAME,
+    exact: true,
+    level: 1,
   });
   await expect(heading).toBeVisible();
 
@@ -946,7 +948,17 @@ test('an unbroken 30-character nickname stays readable on the share page', async
   await page.goto(`/pet/${petId}/`);
   const heading = page.getByRole('heading', {
     name: LONGEST_UNBROKEN_NICKNAME,
+    exact: true,
+    level: 1,
   });
+  const profile = page.getByTestId('pet-profile');
+  await expect(profile).toBeVisible();
+  // The portrait's decorative blur intentionally extends beyond its box.
+  // Check the actual text, including the intro and second heading.
+  expect(await profile.locator('p, h1, h2').evaluateAll((nodes) =>
+    nodes.every((el) => el.scrollWidth <= el.clientWidth &&
+      el.getBoundingClientRect().right <= window.innerWidth),
+  )).toBe(true);
   await expect(heading).toBeVisible();
 
   const box = await heading.boundingBox();
@@ -1429,10 +1441,10 @@ test('the settings menu opens, closes on Escape, and returns focus', async ({
 test('sound defaults on and remembers an opt-out choice', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    localStorage.clear();
-  });
+  // Playwright gives each test fresh storage. Clearing it on every navigation
+  // would also discard the user's explicit choice on the reload below.
   await page.goto('/');
+  expect(await page.evaluate(() => localStorage.getItem('pet-clicker-sound-enabled'))).toBeNull();
   await page.getByRole('button', {name: 'Pet the animal'}).click();
   await page.getByRole('button', {name: 'Settings'}).click();
   await expect(
@@ -1519,4 +1531,41 @@ test('the theme toggle switches, persists, and stays accessible', async ({
 
   await page.reload();
   await expect(html).toHaveAttribute('data-theme', 'light');
+});
+
+test('postcard keeps the pet in reach and respects reduced motion', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto('/');
+  const pet = page.getByRole('button', {name: 'Pet the animal'});
+  await expect(pet).toBeInViewport({ratio: 1});
+  await expect(pet.locator('.mascot')).toHaveCSS('animation-name', 'none');
+  await pet.press('Space');
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5');
+  await expect(page.locator('.pet-feedback')).toBeHidden();
+  await expect(page.locator('.postcard-scene')).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('all 24 earned cards have distinct, loadable postage illustrations', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'pet-clicker-game-progress',
+      JSON.stringify({version: 1, level: 60, affection: 0}),
+    );
+  });
+  await page.goto('/');
+  await page.locator('.fact-collection-trigger').click();
+  const stamps = page.getByRole('dialog').locator('.fact-stamp-art');
+  await expect(stamps).toHaveCount(24);
+  const cells = await stamps.evaluateAll((nodes) =>
+    nodes.map((node) => getComputedStyle(node).backgroundPosition),
+  );
+  expect(new Set(cells).size).toBe(24);
+  const dimensions = await stamps.first().evaluate(async (node) => {
+    const image = new Image();
+    image.src = getComputedStyle(node).backgroundImage.slice(5, -2);
+    await image.decode();
+    return [image.naturalWidth / 6, image.naturalHeight / 4];
+  });
+  expect(dimensions[0]).toBe(dimensions[1]);
+  expect(dimensions[0]).toBeGreaterThanOrEqual(128);
 });

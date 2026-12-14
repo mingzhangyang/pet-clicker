@@ -16,6 +16,7 @@ export default function StreakBadge({count}: StreakBadgeProps) {
   return (
     <span
       className="streak-badge"
+      role="img"
       aria-label={t('streak.dayCountLabel', {count})}
     >
       <span className="streak-flame-icon" aria-hidden="true" />

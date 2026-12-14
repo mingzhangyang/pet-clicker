@@ -1503,7 +1503,7 @@ test('the theme toggle switches, persists, and stays accessible', async ({
   await expect(html).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
     'content',
-    '#020617',
+    '#211e32',
   );
   await expect(
     page.getByRole('button', {name: 'Language: English'}),
@@ -1514,7 +1514,7 @@ test('the theme toggle switches, persists, and stays accessible', async ({
   await expect(html).toHaveAttribute('data-theme', 'light');
   await expect(
     page.getByRole('button', {name: 'Language: English'}),
-  ).toHaveCSS('color', 'rgb(51, 65, 85)');
+  ).toHaveCSS('color', 'rgb(98, 67, 56)');
   expect(await blockingAxeViolations(page)).toEqual([]);
 
   await page.reload();

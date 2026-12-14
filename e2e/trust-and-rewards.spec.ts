@@ -98,7 +98,7 @@ test('milestone and reward controls fit 320px and remain accessible in both them
     await page.emulateMedia({colorScheme: theme});
     await expect(page.getByRole('button', {name: /Language:/})).toHaveCSS(
       'color',
-      theme === 'light' ? 'rgb(51, 65, 85)' : 'rgb(226, 232, 240)',
+      theme === 'light' ? 'rgb(98, 67, 56)' : 'rgb(226, 232, 240)',
     );
     expect(
       (await new AxeBuilder({page}).analyze()).violations.filter(

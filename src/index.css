@@ -92,9 +92,9 @@
   --danger-fill: #be123c;
   --danger-fill-hover: #9f1239;
 
-  --map-land: light-dark(#cbd5e1, #334155);
-  --map-land-hover: light-dark(#94a3b8, #475569);
-  --map-stroke: light-dark(rgb(148 163 184 / 0.7), rgb(51 65 85 / 0.5));
+  --map-land: light-dark(#bad3a7, #466862);
+  --map-land-hover: light-dark(#9ebd8d, #578478);
+  --map-stroke: light-dark(rgb(88 128 88 / 0.55), rgb(160 209 196 / 0.42));
 
   --focus: light-dark(#d53b5d, #f472b6);
   --backdrop: light-dark(rgb(60 38 32 / 0.45), rgb(33 30 50 / 0.88));
@@ -1528,4 +1528,13 @@ button.fact-collection-card:active {
 
 @media (prefers-reduced-motion: reduce) {
   .pet-button:hover, .pet-button:active { transform: none; }
+}
+
+.atlas {
+  background: linear-gradient(light-dark(#e1f3ed, #26344f), light-dark(#bfe3ea, #26304a));
+  color: light-dark(#355c61, #b9deeb);
+}
+
+.atlas .countries {
+  filter: drop-shadow(0 2px 0 light-dark(#8bb8ad, #192739));
 }

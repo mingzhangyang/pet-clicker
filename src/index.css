@@ -1070,6 +1070,17 @@ button.fact-collection-card:active {
 
 .pet-feedback {
   animation: pet-feedback 700ms ease-out forwards;
+  background: var(--surface);
+  color: var(--accent-ink);
+  padding: 0.25rem 0.65rem;
+  border-radius: 2rem;
+  box-shadow: 0 4px 12px var(--fact-shadow);
+  font-weight: 850;
+  font-size: 0.95rem;
+  width: max-content;
+  max-width: min(12rem, 70vw);
+  --bubble-x: clamp(min(7.5rem, 45vw), var(--feedback-x), 100vw - min(7.5rem, 45vw));
+  translate: -50% 0;
   left: 0;
   pointer-events: none;
   position: fixed;
@@ -1080,12 +1091,12 @@ button.fact-collection-card:active {
 @keyframes pet-feedback {
   from {
     opacity: 1;
-    transform: translate3d(var(--feedback-x), var(--feedback-y), 0) scale(0.7);
+    transform: translate3d(var(--bubble-x), var(--feedback-y), 0) scale(0.7);
   }
   to {
     opacity: 0;
     transform: translate3d(
-        var(--feedback-x),
+        var(--bubble-x),
         calc(var(--feedback-y) - 5rem),
         0
       )
@@ -1116,6 +1127,7 @@ button.fact-collection-card:active {
 }
 
 .pet-combo-spark-sparkle {
+  background: #ffbd40;
   mask-image: url('/icons/spark-sparkle.svg');
 }
 
@@ -1508,4 +1520,55 @@ button.fact-collection-card:active {
 
 @media (max-width: 640px) {
   .postcard-scene svg { width: 230%; }
+}
+
+/* The inner circle matches the crop editor. The paper and seal stay outside it. */
+.postcard-stage[data-photo] .pet-button {
+  width: 88%;
+  height: 88%;
+  margin: 6%;
+  padding: 0;
+  border: 0.6rem solid var(--surface);
+  background: var(--surface-sunken);
+  box-shadow: 0 0 0 1px var(--hairline), 0 12px 24px var(--fact-shadow);
+}
+
+.postcard-seal {
+  position: absolute;
+  bottom: 6%;
+  right: 9%;
+  width: 19%;
+  rotate: 14deg;
+  z-index: 11;
+  pointer-events: none;
+}
+
+.pet-feedback[data-variant="combo"], .combo-celebration {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 2rem;
+  padding: 0.35rem 0.8rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mascot {
+    transform-origin: 50% 94%;
+    animation: mascot-idle 4s ease-in-out infinite;
+  }
+
+  .postcard-stage[data-photo] .pet-button img {
+    animation: postcard-arrive 280ms ease-out;
+  }
+
+  @keyframes mascot-idle {
+    50% { transform: scale(1.008, 1.023); }
+  }
+
+  @keyframes postcard-arrive {
+    from { transform: translateY(3%) scale(1.06); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-button:hover, .pet-button:active { transform: none; }
 }

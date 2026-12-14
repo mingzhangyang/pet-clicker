@@ -9,9 +9,9 @@ import type {CSSProperties} from 'react';
  * scattering unpredictably.
  */
 const SPARKS: Array<{shape: 'heart' | 'sparkle'; dx: number; dy: number; delay: number}> = [
-  {shape: 'heart', dx: -22, dy: -8, delay: 0},
-  {shape: 'sparkle', dx: 20, dy: -16, delay: 60},
-  {shape: 'heart', dx: 6, dy: -26, delay: 120},
+  {shape: 'heart', dx: -50, dy: -24, delay: 0},
+  {shape: 'sparkle', dx: 45, dy: -27, delay: 60},
+  {shape: 'heart', dx: 6, dy: -36, delay: 120},
 ];
 
 export default function ComboSparks() {

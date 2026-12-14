@@ -418,7 +418,7 @@ export default function App() {
 
   const handlePet = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const advancement = advance();
-    const petTrick = rollTrick();
+    const petTrick = visibleImage ? null : rollTrick();
     const comboHit = registerClick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
     // `streak.count` from the render closure is correct for every click
@@ -660,7 +660,8 @@ export default function App() {
         {floatingTexts.map((item) => (
             <div
               key={item.id}
-              className="pet-feedback text-lg font-black text-accent-ink drop-shadow-md"
+              className="pet-feedback"
+              data-variant={item.variant}
               style={{
                 '--feedback-x': `${item.x}px`,
                 '--feedback-y': `${item.y}px`,
@@ -675,10 +676,13 @@ export default function App() {
         <section className="flex w-full max-w-xl flex-col items-center gap-5">
           <div className="postcard-stage" data-photo={visibleImage ? 'true' : undefined}>
             <PostcardScene />
+            {visibleImage && (
+              <img className="postcard-seal" src="/motifs/badge-paw.webp" alt="" />
+            )}
             <button
               type="button"
               onClick={handlePet}
-              data-trick={trick ?? undefined}
+              data-trick={visibleImage ? undefined : trick ?? undefined}
               className="pet-button relative z-10 flex cursor-pointer select-none items-center justify-center overflow-hidden rounded-full focus-visible:ring-4 focus-visible:ring-focus"
               aria-label={
                 visiblePet
@@ -697,6 +701,7 @@ export default function App() {
                     />
                   )}
                   <img
+                    key={visibleImage}
                     // A photo the browser already holds finishes before React
                     // can attach `onLoad`, and `load` will not fire again, so
                     // the element is asked directly on attach. Without this,

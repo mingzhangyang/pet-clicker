@@ -61,7 +61,7 @@ test('50 and 100 taps celebrate without motion and disappear after the announcem
   await page.goto('/');
   const tap = async (count: number) =>
     page
-      .getByRole('button', {name: 'Pet the cat'})
+      .getByRole('button', {name: 'Pet the animal'})
       .evaluate((button, clicks) => {
         for (let i = 0; i < clicks; i += 1)
           (button as HTMLButtonElement).click();
@@ -98,7 +98,7 @@ test('milestone and reward controls fit 320px and remain accessible in both them
     await page.emulateMedia({colorScheme: theme});
     await expect(page.getByRole('button', {name: /Language:/})).toHaveCSS(
       'color',
-      theme === 'light' ? 'rgb(51, 65, 85)' : 'rgb(226, 232, 240)',
+      theme === 'light' ? 'rgb(98, 67, 56)' : 'rgb(226, 232, 240)',
     );
     expect(
       (await new AxeBuilder({page}).analyze()).violations.filter(
@@ -139,7 +139,7 @@ test('a real click in an independent browser reaches the other browser map', asy
     ).toBeVisible();
     // The click endpoint and both WebSockets use the real local Worker/DO.
     await sender
-      .getByRole('button', {name: 'Pet the cat'})
+      .getByRole('button', {name: 'Pet the animal'})
       .click({force: true});
     const pulse = page.locator('.map-click-pulse.fill-amber-300').last();
     await expect(pulse).toBeAttached();

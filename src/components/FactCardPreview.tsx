@@ -27,6 +27,7 @@ export default function FactCardPreview({
 
   return (
     <aside
+      data-tier={card.tier}
       className={`fact-card-reveal fact-paper fact-preview-card w-full ${FACT_CATEGORY_CLASS[card.category]}`}
     >
       <FactCategoryMark category={card.category} className="fact-preview-mark" />
@@ -52,7 +53,7 @@ export default function FactCardPreview({
       </div>
 
       <div className="relative mt-4 flex items-start gap-3.5">
-        <FactCardEmblem icon={card.icon} />
+        <FactCardEmblem cardId={card.id} />
         <div className="min-w-0 flex-1">
           <p className="fact-overline">{t('facts.fieldNote')}</p>
           <h2 className="mt-1 break-words text-xl font-black text-ink">

@@ -50,7 +50,7 @@ test('the production policy admits everything the game does', async ({
     "script-src 'self'",
   );
 
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   for (let interaction = 0; interaction < 20; interaction += 1) {
     await petButton.click({force: true});
   }

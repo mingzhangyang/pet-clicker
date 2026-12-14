@@ -245,7 +245,7 @@ test('twenty interactions complete one persistent level', async ({page}) => {
   // it over the default budget through no fault of the code under test.
   test.slow();
   await page.goto('/');
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   for (let interaction = 0; interaction < 20; interaction += 1) {
     await petButton.click({force: true});
   }
@@ -269,7 +269,7 @@ test('a level unlocks a persistent, sourced fact card without blocking petting',
   });
   await page.goto('/');
 
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   await petButton.click({force: true});
   await expect(
     page.getByText('New field note', {exact: true}),
@@ -910,6 +910,8 @@ test('an unbroken 30-character nickname stays inside the viewport', async ({
   await page.goto('/');
   const heading = page.getByRole('heading', {
     name: LONGEST_UNBROKEN_NICKNAME,
+    exact: true,
+    level: 1,
   });
   await expect(heading).toBeVisible();
 
@@ -946,7 +948,17 @@ test('an unbroken 30-character nickname stays readable on the share page', async
   await page.goto(`/pet/${petId}/`);
   const heading = page.getByRole('heading', {
     name: LONGEST_UNBROKEN_NICKNAME,
+    exact: true,
+    level: 1,
   });
+  const profile = page.getByTestId('pet-profile');
+  await expect(profile).toBeVisible();
+  // The portrait's decorative blur intentionally extends beyond its box.
+  // Check the actual text, including the intro and second heading.
+  expect(await profile.locator('p, h1, h2').evaluateAll((nodes) =>
+    nodes.every((el) => el.scrollWidth <= el.clientWidth &&
+      el.getBoundingClientRect().right <= window.innerWidth),
+  )).toBe(true);
   await expect(heading).toBeVisible();
 
   const box = await heading.boundingBox();
@@ -975,7 +987,7 @@ test('keyboard petting shows its feedback inside the viewport', async ({
     }).observe(document.body, {childList: true, subtree: true});
   });
 
-  await page.getByRole('button', {name: 'Pet the cat'}).focus();
+  await page.getByRole('button', {name: 'Pet the animal'}).focus();
   await page.keyboard.press('Enter');
 
   const handle = await page.waitForFunction(
@@ -999,7 +1011,7 @@ test('sustained petting does not pile up feedback elements', async ({page}) => {
   // the document for as long as the tab was open.
   test.slow();
   await page.goto('/');
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   const feedback = page.locator('.pet-feedback');
 
   for (let interaction = 0; interaction < 40; interaction += 1) {
@@ -1045,7 +1057,7 @@ test('feedback still drains when a sweep timer runs early', async ({page}) => {
   });
 
   await page.goto('/');
-  const petButton = page.getByRole('button', {name: 'Pet the cat'});
+  const petButton = page.getByRole('button', {name: 'Pet the animal'});
   const feedback = page.locator('.pet-feedback');
 
   for (let interaction = 0; interaction < 30; interaction += 1) {
@@ -1255,7 +1267,7 @@ test('a growing counter never moves the header controls', async ({page}) => {
   await expect(settings).toBeVisible();
   const before = await settings.boundingBox();
 
-  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await page.getByRole('button', {name: 'Pet the animal'}).click({force: true});
   // The screen-reader copy, which is the one occurrence carrying the label.
   await expect(
     page.locator('header').getByText(/Global affection: 1,234,567/),
@@ -1279,7 +1291,7 @@ test('a total too wide for a phone header is shortened, not wrapped', async ({
   const header = page.locator('header > div');
   const oneLine = (await header.boundingBox())!.height;
 
-  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await page.getByRole('button', {name: 'Pet the animal'}).click({force: true});
   await expect(page.locator('header').getByText('Global', {exact: true})).toBeVisible();
   await expect(header.getByText('123M')).toBeVisible();
   // A total that had to wrap would push the brand onto a second line and take
@@ -1366,7 +1378,7 @@ test('the brand name never overlaps the cluster once the moderation bell joins i
   await expect(
     page.getByRole('button', {name: 'Your pet: a new review result is waiting'}),
   ).toBeVisible();
-  await page.getByRole('button', {name: 'Pet the cat'}).click({force: true});
+  await page.getByRole('button', {name: 'Pet the animal'}).click({force: true});
   await expect(
     page.locator('header').getByText(/Global affection: 1,234,567/),
   ).toBeAttached();
@@ -1429,11 +1441,11 @@ test('the settings menu opens, closes on Escape, and returns focus', async ({
 test('sound defaults on and remembers an opt-out choice', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    localStorage.clear();
-  });
+  // Playwright gives each test fresh storage. Clearing it on every navigation
+  // would also discard the user's explicit choice on the reload below.
   await page.goto('/');
-  await page.getByRole('button', {name: 'Pet the cat'}).click();
+  expect(await page.evaluate(() => localStorage.getItem('pet-clicker-sound-enabled'))).toBeNull();
+  await page.getByRole('button', {name: 'Pet the animal'}).click();
   await page.getByRole('button', {name: 'Settings'}).click();
   await expect(
     page.getByRole('button', {name: 'Mute sound'}),
@@ -1503,7 +1515,7 @@ test('the theme toggle switches, persists, and stays accessible', async ({
   await expect(html).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
     'content',
-    '#020617',
+    '#211e32',
   );
   await expect(
     page.getByRole('button', {name: 'Language: English'}),
@@ -1514,9 +1526,46 @@ test('the theme toggle switches, persists, and stays accessible', async ({
   await expect(html).toHaveAttribute('data-theme', 'light');
   await expect(
     page.getByRole('button', {name: 'Language: English'}),
-  ).toHaveCSS('color', 'rgb(51, 65, 85)');
+  ).toHaveCSS('color', 'rgb(98, 67, 56)');
   expect(await blockingAxeViolations(page)).toEqual([]);
 
   await page.reload();
   await expect(html).toHaveAttribute('data-theme', 'light');
+});
+
+test('postcard keeps the pet in reach and respects reduced motion', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto('/');
+  const pet = page.getByRole('button', {name: 'Pet the animal'});
+  await expect(pet).toBeInViewport({ratio: 1});
+  await expect(pet.locator('.mascot')).toHaveCSS('animation-name', 'none');
+  await pet.press('Space');
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5');
+  await expect(page.locator('.pet-feedback')).toBeHidden();
+  await expect(page.locator('.postcard-scene')).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('all 24 earned cards have distinct, loadable postage illustrations', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'pet-clicker-game-progress',
+      JSON.stringify({version: 1, level: 60, affection: 0}),
+    );
+  });
+  await page.goto('/');
+  await page.locator('.fact-collection-trigger').click();
+  const stamps = page.getByRole('dialog').locator('.fact-stamp-art');
+  await expect(stamps).toHaveCount(24);
+  const cells = await stamps.evaluateAll((nodes) =>
+    nodes.map((node) => getComputedStyle(node).backgroundPosition),
+  );
+  expect(new Set(cells).size).toBe(24);
+  const dimensions = await stamps.first().evaluate(async (node) => {
+    const image = new Image();
+    image.src = getComputedStyle(node).backgroundImage.slice(5, -2);
+    await image.decode();
+    return [image.naturalWidth / 6, image.naturalHeight / 4];
+  });
+  expect(dimensions[0]).toBe(dimensions[1]);
+  expect(dimensions[0]).toBeGreaterThanOrEqual(128);
 });

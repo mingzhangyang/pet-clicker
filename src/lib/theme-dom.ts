@@ -15,8 +15,8 @@ export const THEME_STORAGE_KEY = 'pet-clicker-theme';
 export const LIGHT_QUERY = '(prefers-color-scheme: light)';
 
 const THEME_COLOR: Record<Theme, string> = {
-  light: '#f8fafc',
-  dark: '#020617',
+  light: '#fff8ee',
+  dark: '#211e32',
 };
 
 /** `null` means "follow the operating system", which is the default. */

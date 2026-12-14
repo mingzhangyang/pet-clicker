@@ -221,7 +221,7 @@ export default function FactCardCollectionDialog({
               </div>
 
               <div className="relative mt-5 flex items-start gap-4">
-                <FactCardEmblem icon={selected.icon} size="large" />
+                <FactCardEmblem cardId={selected.id} size="large" />
                 <div className="min-w-0 flex-1">
                   <span className="fact-discovered-badge">
                     <Check className="h-3 w-3" aria-hidden="true" />
@@ -287,7 +287,7 @@ export default function FactCardCollectionDialog({
                   <span className="fact-card-rail" aria-hidden="true">
                     {String(position.current).padStart(2, '0')}
                   </span>
-                  <FactCardEmblem icon={card.icon} size="small" />
+                  <FactCardEmblem cardId={card.id} size="small" />
                   <span className="relative min-w-0 flex-1">
                     <span className="fact-overline flex flex-wrap items-center gap-x-1.5 text-[var(--fact-category-ink)]">
                       {t(categoryKey(card.category))}

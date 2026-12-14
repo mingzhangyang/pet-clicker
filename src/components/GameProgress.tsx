@@ -1,4 +1,4 @@
-import {LibraryBig, Sparkles} from 'lucide-react';
+import {Sparkles} from 'lucide-react';
 import type {GameProgress as Progress} from '../hooks/useGameProgress';
 import {useI18n} from '../lib/i18n';
 import StreakBadge from './StreakBadge';
@@ -42,34 +42,41 @@ export default function GameProgress({
         });
   return (
     <section
-      className="w-full rounded-2xl border border-hairline bg-surface-translucent p-4 shadow-lg"
+      className="w-full rounded-2xl border border-hairline bg-surface-translucent p-3 shadow-sm sm:p-4"
       aria-label={t('game.level', {level: progress.level})}
     >
-      <div className="flex items-end justify-between gap-4 text-sm font-semibold">
-        <span className="flex items-center gap-2 text-ink-muted">
-          <Sparkles className="h-4 w-4 text-accent-icon" aria-hidden="true" />
-          {t('game.yourAffection')}
-        </span>
-        <span className="font-black text-accent-ink">
-          {t('game.level', {level: progress.level})}
-        </span>
-      </div>
-      <div
-        className="mt-2 h-3 w-full overflow-hidden rounded-full bg-track"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progress.affection}
-        aria-valuetext={t('game.progress', {current: progress.affection})}
-        aria-label={t('game.yourAffection')}
-      >
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-pink-500 to-rose-400 transition-[width] duration-300 motion-reduce:transition-none"
-          style={{width: `${progress.affection}%`}}
-        />
-      </div>
-      <div className="mt-1.5 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+        <div className="min-w-0 flex-[1_1_12rem]">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-sm font-semibold">
+            <span className="flex items-center gap-1.5 text-ink-muted">
+              <Sparkles className="size-4 text-accent-icon" aria-hidden="true" />
+              {t('game.yourAffection')}
+            </span>
+            <span className="font-black text-accent-ink">
+              {t('game.level', {level: progress.level})}
+            </span>
+          </div>
+          <div className="mt-1 flex items-center gap-3">
+            <div
+              className="h-3 flex-1 overflow-hidden rounded-full bg-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.affection}
+              aria-valuetext={t('game.progress', {current: progress.affection})}
+              aria-label={t('game.yourAffection')}
+            >
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-accent to-rose-400 transition-[width] duration-300 motion-reduce:transition-none"
+                style={{width: `${progress.affection}%`}}
+              />
+            </div>
+            <span className="text-xs font-bold text-ink-muted tabular-nums">
+              {progress.affection}/100
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {onOpenFactCards &&
             unlockedFactCards !== undefined &&
             totalFactCards !== undefined && (
@@ -83,7 +90,6 @@ export default function GameProgress({
                 <span className="fact-collection-stack" aria-hidden="true">
                   <span />
                   <span />
-                  <LibraryBig className="relative h-4 w-4" />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
@@ -104,12 +110,9 @@ export default function GameProgress({
             )}
           {streakCount !== undefined && <StreakBadge count={streakCount} />}
         </div>
-        <p className="shrink-0 text-xs font-bold text-ink-muted">
-          {progress.affection}/100
-        </p>
       </div>
       {goals && (goals.level !== null || goals.streakDays !== null) && (
-        <div className="mt-3 space-y-1 border-t border-hairline pt-3 text-xs leading-5 text-ink-muted">
+        <div className="mt-2 border-t border-dashed border-hairline pt-2 text-xs leading-5 text-ink-muted">
           {goals.level !== null && (
             <p>{t('facts.nextLevelReward', {level: goals.level})}</p>
           )}

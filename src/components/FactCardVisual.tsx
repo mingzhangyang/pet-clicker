@@ -32,20 +32,29 @@ export function factCardPosition(cardId: FactCardId): {
 }
 
 interface FactCardEmblemProps {
-  icon: string;
+  cardId: FactCardId;
   size?: 'small' | 'medium' | 'large';
 }
 
 export function FactCardEmblem({
-  icon,
+  cardId,
   size = 'medium',
 }: FactCardEmblemProps) {
+  // The six-by-four sheet follows the stable collection order, across both tiers.
+  const index = FACT_CARD_CATALOG.findIndex(({id}) => id === cardId);
   return (
     <span
       className={`fact-card-emblem fact-card-emblem-${size}`}
       aria-hidden="true"
     >
-      {icon}
+      {index >= 0 && index < 24 ? (
+        <span
+          className="fact-stamp-art"
+          style={{
+            backgroundPosition: `${(index % 6) * 20}% ${Math.floor(index / 6) * 100 / 3}%`,
+          }}
+        />
+      ) : FACT_CARD_CATALOG[index]?.icon}
     </span>
   );
 }

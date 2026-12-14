@@ -317,12 +317,12 @@ function page({title, head, eyebrow, heading, description, meta, body}) {
 ${head}
     <meta
       name="theme-color"
-      content="#f8fafc"
+      content="#fff8ee"
       media="(prefers-color-scheme: light)"
     />
     <meta
       name="theme-color"
-      content="#020617"
+      content="#211e32"
       media="(prefers-color-scheme: dark)"
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

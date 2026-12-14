@@ -42,7 +42,6 @@ import useLiveStream from './hooks/useLiveStream';
 import useGameProgress from './hooks/useGameProgress';
 import useStreak from './hooks/useStreak';
 import usePetSound from './hooks/usePetSound';
-import usePetTrick from './hooks/usePetTrick';
 import useStoredSound from './hooks/useStoredSound';
 import type {FeedbackItem} from './types';
 import {
@@ -102,7 +101,6 @@ function PetPage() {
     recordVisit: recordStreakVisit,
     dismissMilestone: dismissStreakMilestone,
   } = useStreak();
-  const {trick, rollTrick} = usePetTrick();
   const {registerClick, milestone: comboMilestone} = useComboStreak();
   const {globalClicks, presence, recordClicks} = useLiveStream({
     trackMapEvents: false,
@@ -250,7 +248,6 @@ function PetPage() {
   const handlePet = (event: MouseEvent<HTMLButtonElement>) => {
     if (!pet) return;
     const advancement = advance();
-    const petTrick = rollTrick();
     const comboHit = registerClick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
     if (!firstInteractionRecorded.current) {
@@ -272,7 +269,7 @@ function PetPage() {
           id: eventId,
           x: origin.x,
           y: origin.y - 30,
-          text: t(pickFeedbackTextKey(petTrick)),
+          text: t(pickFeedbackTextKey(null)),
           expiresAt: Date.now() + FEEDBACK_LIFETIME_MS,
           ...(comboHit ? {variant: 'combo' as const} : {}),
         },
@@ -322,7 +319,7 @@ function PetPage() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink-strong">
       <header className="border-b border-hairline px-6 py-5">
-        <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3">
+        <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
           <Brand compact />
           <div className="flex items-center gap-1.5">
             <AffectionCounter count={globalClicks} />
@@ -340,7 +337,8 @@ function PetPage() {
         {floating.map((item) => (
           <div
             key={item.id}
-            className="pet-feedback text-lg font-black text-accent-ink"
+            className="pet-feedback"
+            data-variant={item.variant}
             style={{
               '--feedback-x': item.x + 'px',
               '--feedback-y': item.y + 'px',
@@ -377,8 +375,8 @@ function PetPage() {
               </a>
             </section>
           ) : pet ? (
-            <article data-testid="pet-profile" className="w-full">
-              <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)] lg:gap-12">
+            <article data-testid="pet-profile" className="w-full min-w-0 [overflow-wrap:anywhere]">
+              <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)] lg:gap-12">
                 <section className="order-2 lg:order-1 lg:row-span-2">
                   <div
                     data-testid="pet-portrait-stage"
@@ -397,7 +395,6 @@ function PetPage() {
                       <button
                         type="button"
                         onClick={handlePet}
-                        data-trick={trick ?? undefined}
                         data-testid="pet-profile-portrait"
                         className="pet-button group relative block aspect-square w-full overflow-hidden rounded-[1.55rem] bg-surface-sunken shadow-inner focus:outline-none focus-visible:ring-4 focus-visible:ring-focus"
                         aria-label={t('game.petNamed', {name: pet.nickname})}
@@ -409,7 +406,7 @@ function PetPage() {
                           src={pet.imageUrl}
                           alt={t('game.imageAlt', {name: pet.nickname})}
                           onLoad={recordImpression}
-                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.01] group-active:scale-[0.995]"
+                          className="h-full w-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-[1.01] motion-safe:group-active:scale-[0.995]"
                           draggable={false}
                           decoding="async"
                           fetchPriority="high"
@@ -433,7 +430,7 @@ function PetPage() {
                   <p className="text-xs font-black uppercase tracking-[0.24em] text-info">
                     {t('petPage.eyebrow', {name: pet.nickname})}
                   </p>
-                  <h1 className="mt-3 break-words text-4xl font-black leading-[0.95] tracking-[-0.04em] text-ink sm:text-5xl lg:text-6xl">
+                  <h1 className="mt-3 text-4xl font-black leading-[0.95] tracking-[-0.04em] text-ink sm:text-5xl lg:text-6xl">
                     {pet.nickname}
                   </h1>
                   <p className="mt-4 max-w-xl text-base leading-7 text-ink-subtle sm:text-lg">
@@ -466,7 +463,7 @@ function PetPage() {
                       <p className="text-xs font-black uppercase tracking-[0.18em] text-ink-subtle">
                         {t('petPage.storyLabel', {name: pet.nickname})}
                       </p>
-                      <p className="mt-3 break-words text-lg font-semibold leading-8 text-ink-body sm:text-xl">
+                      <p className="mt-3 text-lg font-semibold leading-8 text-ink-body sm:text-xl">
                         {pet.bio}
                       </p>
                     </div>

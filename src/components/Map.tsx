@@ -1,4 +1,5 @@
 import {memo, useEffect, useMemo, useState} from 'react';
+import {PawPrint} from 'lucide-react';
 import {geoMercator, geoPath} from 'd3-geo';
 import {feature} from 'topojson-client';
 import type {Feature, Geometry} from 'geojson';
@@ -192,12 +193,8 @@ function WorldMap({
                 {markerValue}
               </span>
             ) : (
-              <span
-                className={`h-3 w-3 rounded-full border ${
-                  selected
-                    ? 'border-white bg-pink-400'
-                    : 'border-sky-100 bg-info-fill'
-                } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-125`}
+              <PawPrint
+                className={`size-5 rounded-full border border-white p-0.5 text-on-bright transition-transform group-hover:scale-110 ${selected ? 'bg-pink-400' : 'bg-sky-300'}`}
                 aria-hidden="true"
               />
             )}
@@ -215,9 +212,10 @@ function WorldMap({
   );
 
   return (
-    <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-hairline bg-surface-muted shadow-xl">
-      <div className="relative">
-        <div className="absolute left-4 top-4 z-10 hidden rounded-full border border-hairline bg-canvas-veil px-3 py-1.5 text-sm font-bold text-ink-body backdrop-blur md:block">
+    <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-hairline bg-surface shadow-md">
+      <div className="atlas relative">
+        <div className="absolute left-4 top-4 z-10 hidden items-center gap-2 rounded-full border border-hairline bg-surface py-1 pl-1 pr-3 text-sm font-bold text-ink-body md:flex">
+          <img className="size-8" src="/motifs/badge-globe.webp" alt="" />
           {t('map.title')}
         </div>
         <p className="sr-only">
@@ -242,18 +240,29 @@ function WorldMap({
           !locationsFailed &&
           !loadingLocations &&
           locations.length === 0 && (
-            <p className="absolute inset-x-4 bottom-5 z-10 text-center text-sm font-semibold text-ink-muted">
+            <p className="absolute inset-x-2 bottom-3 z-10 mx-auto w-fit rounded-2xl bg-surface px-3 py-2 text-center text-xs font-semibold text-ink-muted shadow-sm sm:bottom-5 sm:text-sm">
               {t('map.empty')}
             </p>
           )}
         <svg
           viewBox="0 0 800 450"
-          className="h-auto w-full drop-shadow-md"
+          className="h-auto w-full"
           style={{fill: 'var(--map-land)'}}
           aria-label={t('map.description')}
         >
+          <defs>
+            <pattern id="waves" width="76" height="44" patternUnits="userSpaceOnUse">
+              <path d="M8 9q4 4 8 0t8 0m20 22q4 4 8 0t8 0" fill="none" stroke="currentColor" strokeLinecap="round" />
+            </pattern>
+          </defs>
+          <rect width="800" height="450" fill="url(#waves)" opacity=".12" aria-hidden="true" />
           <g className="countries">{countries}</g>
 
+          <g transform="translate(56 324)" stroke="currentColor" opacity=".6" aria-hidden="true">
+            <circle r="23" fill="none" strokeDasharray="2 3" />
+            <path d="M0-30L6-6 30 0 6 6 0 30-6 6-30 0-6-6Z" fill="var(--surface)" />
+            <path d="M0-30L6-6 0 0-6-6Z" fill="var(--accent)" />
+          </g>
           <g className="pet-locations" aria-hidden="true">
             {markers}
           </g>
@@ -280,12 +289,12 @@ function WorldMap({
               if (!coords) return null;
               const [cx, cy] = coords;
               return (
-                <circle
+                <path
                   key={`core-${ev.id}`}
-                  cx={cx}
-                  cy={cy}
-                  r={2.5}
-                  className={ev.isLocal ? 'fill-pink-200' : 'fill-amber-200'}
+                  transform={`translate(${cx} ${cy})`}
+                  d="M0 6C-14-4-4-10 0-5C4-10 14-4 0 6Z"
+                  stroke="white"
+                  className={ev.isLocal ? 'fill-pink-500' : 'fill-amber-400'}
                 />
               );
             })}

@@ -53,6 +53,9 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
 
+      - name: Apply local D1 migrations
+        run: npm run d1:migrations:apply:local
+
       - name: Run Playwright E2E and CSP tests
         run: npm run test:e2e
 

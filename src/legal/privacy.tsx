@@ -102,8 +102,11 @@ function PrivacyPolicy() {
           and saves it in local storage in that browser. The server stores only
           a cryptographic hash of the key. The key lets the browser check
           review status, replace the pet, or permanently delete the profile and
-          image. It is not an account and cannot be recovered if you clear
-          browser storage or lose the device.
+          image. You can copy a backup of the key or restore a previously saved
+          key in another browser from the settings menu, where it is checked
+          against <code>/api/my-pet</code> before being saved locally. It is not
+          an account, and if you clear browser storage or lose the device
+          without a backup we cannot recover it for you.
         </p>
         <p>
           The game also stores a random visitor ID in local storage to apply a
@@ -117,12 +120,15 @@ function PrivacyPolicy() {
         <p>
           The selected language, theme preference, sound preference, local level
           and affection progress, unlocked fact card collection, local visit
-          streak dates and counts, and the last review result you have opened
-          are also stored in local storage. The last item records only your
-          pet&apos;s identifier and its review status, so the browser can show
-          you a new result once without repeating it. They remain on that
-          browser until you clear browser data and are not included in product
-          analytics.
+          streak dates and counts, dismissed global milestone notifications, and
+          the last review result you have opened are also stored in local
+          storage. The last item records only your pet&apos;s identifier and its
+          review status, so the browser can show you a new result once without
+          repeating it. Your browser also keeps a short list of recently seen
+          community pets (up to 15) in session storage for the &ldquo;Previous
+          pet&rdquo; button; it stays on your device and clears automatically
+          when the tab closes. None of this browser-stored data is included in
+          product analytics.
         </p>
 
         <h3>Safety review and reports</h3>

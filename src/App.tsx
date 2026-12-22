@@ -9,6 +9,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
+  ArrowLeft,
   ChevronDown,
   ExternalLink,
   Flag,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import type {
   CommunityConfig,
+  OwnedPet,
   PetMapLocation,
   PetSummary,
   PetUploadResponse,
@@ -61,6 +63,12 @@ import {
 } from './lib/fact-card-catalog';
 import {recordProductMetric} from './lib/product-metrics';
 import {petPageHref} from './lib/pet-links';
+import {
+  popPetHistory,
+  pushPetHistory,
+  readPetHistory,
+  writePetHistory,
+} from './lib/pet-history';
 import {pickFeedbackTextKey} from './lib/pet-tricks';
 import {useI18n} from './lib/i18n';
 import {
@@ -99,6 +107,10 @@ const ModerationNoticeDialog = lazy(
   () => import('./components/ModerationNoticeDialog'),
 );
 const ConfirmDialog = lazy(() => import('./components/ConfirmDialog'));
+const StreakDetailsDialog = lazy(
+  () => import('./components/StreakDetailsDialog'),
+);
+const OwnerKeyDialog = lazy(() => import('./components/OwnerKeyDialog'));
 
 function pickPlaceholderAvatar(): string {
   const index = Math.floor(Math.random() * PLACEHOLDER_AVATARS.length);
@@ -133,11 +145,16 @@ export default function App() {
   const {t, formatNumber, formatDate, locale} = useI18n();
   const [config, setConfig] = useState<CommunityConfig | null>(null);
   const [publicPet, setPublicPet] = useState<PetSummary | null>(null);
+  const publicPetRef = useRef<PetSummary | null>(null);
+  publicPetRef.current = publicPet;
+  const [petHistory, setPetHistory] = useState<PetSummary[]>(readPetHistory);
   const [visitorId] = useState(browserVisitorId);
   const [placeholderAvatar] = useState(pickPlaceholderAvatar);
   const [showOwnedPet, setShowOwnedPet] = useState(false);
   const [moderationNoticeOpen, setModerationNoticeOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [ownerKeyOpen, setOwnerKeyOpen] = useState(false);
+  const [streakDetailsOpen, setStreakDetailsOpen] = useState(false);
   const [reportPet, setReportPet] = useState<PetSummary | null>(null);
   const [communityMessage, setCommunityMessage] =
     useState<CommunityMessage | null>(null);
@@ -224,6 +241,10 @@ export default function App() {
       if (!response.ok || !isRecord(data) || !isPetSummary(data.pet)) {
         throw new Error(`Community pet request failed with status ${response.status}`);
       }
+      const previous = publicPetRef.current;
+      if (previous && previous.id !== data.pet.id) {
+        setPetHistory((current) => pushPetHistory(current, previous));
+      }
       setPublicPet(data.pet);
       setPublicPetSource(source);
       setPublicPetImpressionKey(crypto.randomUUID());
@@ -235,6 +256,10 @@ export default function App() {
       setLoadingPet(false);
     }
   }, []);
+
+  useEffect(() => {
+    writePetHistory(petHistory);
+  }, [petHistory]);
 
   useEffect(() => {
     recordProductMetric({event: 'app_loaded'});
@@ -573,6 +598,27 @@ export default function App() {
     }
   };
 
+  const showPreviousPet = () => {
+    const {pet: previous, rest} = popPetHistory(petHistory);
+    if (!previous) return;
+    setPetHistory(rest);
+    setPublicPet(previous);
+    setPublicPetSource('initial');
+    setPublicPetImpressionKey(crypto.randomUUID());
+    setShowOwnedPet(false);
+    setCommunityMessage(null);
+  };
+
+  const handleOwnerKeyRestored = (token: string, pet: OwnedPet): boolean => {
+    const saved = saveOwnerToken(token);
+    setOwnedPet(pet);
+    setShowOwnedPet(true);
+    void loadOwnedPet(token).catch(() => {
+      setCommunityMessage(keyMessage('game.statusRefreshFailed'));
+    });
+    return saved;
+  };
+
   const deleteOwnedPet = async () => {
     if (!ownerToken) {
       return;
@@ -632,6 +678,11 @@ export default function App() {
             <SettingsMenu
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+              onOpenOwnerKey={
+                config?.communityEnabled
+                  ? () => setOwnerKeyOpen(true)
+                  : undefined
+              }
             />
           </div>
           {/* The two pills are the only part of the header that grows with
@@ -759,6 +810,7 @@ export default function App() {
             totalFactCards={FACT_CARD_CATALOG.length}
             onOpenFactCards={() => openFactCollection()}
             streakCount={streakDisplayCount}
+            onOpenStreak={() => setStreakDetailsOpen(true)}
             unlockedFactCardIds={factCardCollection.unlockedIds}
           />
 
@@ -853,6 +905,16 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap justify-center gap-2">
+            {petHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={showPreviousPet}
+                className="button-secondary"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                {t('game.previousPet')}
+              </button>
+            )}
             {ownedPet && (
               <button
                 type="button"
@@ -1029,6 +1091,28 @@ export default function App() {
             onConfirm={() => void deleteOwnedPet()}
             busy={deletingPet}
             danger
+          />
+        </Suspense>
+      )}
+      {streakDetailsOpen && (
+        <Suspense fallback={null}>
+          <StreakDetailsDialog
+            open
+            count={streakDisplayCount}
+            longestCount={streak.longestCount}
+            level={progress.level}
+            unlockedFactCardIds={factCardCollection.unlockedIds}
+            onClose={() => setStreakDetailsOpen(false)}
+          />
+        </Suspense>
+      )}
+      {ownerKeyOpen && config?.communityEnabled && (
+        <Suspense fallback={null}>
+          <OwnerKeyDialog
+            open
+            ownerToken={ownerToken}
+            onClose={() => setOwnerKeyOpen(false)}
+            onRestored={handleOwnerKeyRestored}
           />
         </Suspense>
       )}

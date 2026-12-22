@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import type {MapEvent} from '../types';
 import {isStreamData} from '../lib/stream-guards';
-import {reconnectDelay} from '../lib/reconnect';
+import {createStreamLifecycle} from '../lib/stream-lifecycle';
 
 interface LiveStreamOptions {
   onPetPublished?: (petId: string) => void;
@@ -50,76 +50,95 @@ export default function useLiveStream({
 
   useEffect(() => {
     let socket: WebSocket | null = null;
-    let retryTimer: number | undefined;
-    let retryAttempt = 0;
     let disposed = false;
-    const connect = () => {
-      const streamUrl = new URL('/api/stream', window.location.href);
-      streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
-      const connection = new WebSocket(streamUrl);
-      socket = connection;
-      socket.addEventListener('open', () => {
-        retryAttempt = 0;
-      });
-      socket.addEventListener('message', (event) => {
-        if (disposed) return;
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(String(event.data));
-        } catch {
-          return;
-        }
-        if (!isStreamData(parsed)) {
-          return;
-        }
-        setStreamStatus('live');
-        if (parsed.type === 'pet-published') {
-          onPetPublishedRef.current?.(parsed.petId);
-          return;
-        }
-        recordClicks(parsed.globalClicks);
-        // Tolerates a server that hasn't rolled out the field yet (or an
-        // older cached client) instead of clobbering the last known count.
-        if (typeof parsed.presence === 'number' && Number.isFinite(parsed.presence)) {
-          setPresence(parsed.presence);
-        }
-        if (parsed.type === 'clicks' && trackMapEvents) {
-          // One frame now carries a window of clicks rather than a single one.
-          // The existing id de-duplication still applies, so a click this browser
-          // already drew locally does not get a second ping.
-          setMapEvents((current) => {
-            const seen = new Set(current.map((item) => item.id));
-            const added = parsed.clicks
-              .filter((click) => !seen.has(click.eventId))
-              .map((click) => ({
-                id: click.eventId,
-                lat: click.lat,
-                lng: click.lng,
-                timestamp: Date.now(),
-                isLocal: false,
-                locationId: click.locationId,
-              }));
-            return added.length === 0
-              ? current
-              : [...current, ...added].slice(-20);
-          });
-        }
-      });
-      socket.addEventListener('close', () => {
-        if (!disposed) {
-          setStreamStatus('reconnecting');
-          retryTimer = window.setTimeout(connect, reconnectDelay(retryAttempt++));
-        }
-      });
-      socket.addEventListener('error', () => connection.close());
+
+    const closeCurrentSocket = () => {
+      const current = socket;
+      socket = null;
+      if (current) {
+        current.close(1000, 'Tab hidden');
+      }
     };
-    connect();
+
+    const lifecycle = createStreamLifecycle({
+      connect: () => {
+        const streamUrl = new URL('/api/stream', window.location.href);
+        streamUrl.protocol = streamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+        const connection = new WebSocket(streamUrl);
+        socket = connection;
+        connection.addEventListener('open', () => {
+          if (disposed || socket !== connection) return;
+          lifecycle.onOpen();
+        });
+        connection.addEventListener('message', (event) => {
+          if (disposed || socket !== connection) return;
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(String(event.data));
+          } catch {
+            return;
+          }
+          if (!isStreamData(parsed)) {
+            return;
+          }
+          setStreamStatus('live');
+          if (parsed.type === 'pet-published') {
+            onPetPublishedRef.current?.(parsed.petId);
+            return;
+          }
+          recordClicks(parsed.globalClicks);
+          // Tolerates a server that hasn't rolled out the field yet (or an
+          // older cached client) instead of clobbering the last known count.
+          if (
+            typeof parsed.presence === 'number' &&
+            Number.isFinite(parsed.presence)
+          ) {
+            setPresence(parsed.presence);
+          }
+          if (parsed.type === 'clicks' && trackMapEvents) {
+            // One frame now carries a window of clicks rather than a single one.
+            // The existing id de-duplication still applies, so a click this browser
+            // already drew locally does not get a second ping.
+            setMapEvents((current) => {
+              const seen = new Set(current.map((item) => item.id));
+              const added = parsed.clicks
+                .filter((click) => !seen.has(click.eventId))
+                .map((click) => ({
+                  id: click.eventId,
+                  lat: click.lat,
+                  lng: click.lng,
+                  timestamp: Date.now(),
+                  isLocal: false,
+                  locationId: click.locationId,
+                }));
+              return added.length === 0
+                ? current
+                : [...current, ...added].slice(-20);
+            });
+          }
+        });
+        connection.addEventListener('close', () => {
+          if (disposed || socket !== connection) return;
+          socket = null;
+          lifecycle.onClose();
+        });
+        connection.addEventListener('error', () => connection.close());
+      },
+      disconnect: closeCurrentSocket,
+      isHidden: () => document.hidden,
+      onStatus: setStreamStatus,
+    });
+
+    const onVisibilityChange = () => {
+      lifecycle.onVisibilityChange(document.hidden);
+    };
+
+    lifecycle.start();
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       disposed = true;
-      if (retryTimer !== undefined) {
-        window.clearTimeout(retryTimer);
-      }
-      socket?.close();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      lifecycle.dispose();
     };
   }, [trackMapEvents]);
 

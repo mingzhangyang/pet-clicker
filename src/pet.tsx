@@ -71,6 +71,9 @@ const PetReportDialog = lazy(() => import('./components/PetReportDialog'));
 const StreakMilestoneReveal = lazy(
   () => import('./components/StreakMilestoneReveal'),
 );
+const StreakDetailsDialog = lazy(
+  () => import('./components/StreakDetailsDialog'),
+);
 
 function petIdFromPath(): string | null {
   return window.location.pathname.match(PET_PATH_PATTERN)?.[1] ?? null;
@@ -105,6 +108,7 @@ function PetPage() {
     trackMapEvents: false,
   });
   const [reportOpen, setReportOpen] = useState(false);
+  const [streakDetailsOpen, setStreakDetailsOpen] = useState(false);
   const [factCollectionOpen, setFactCollectionOpen] = useState(false);
   const [initialFactCardId, setInitialFactCardId] =
     useState<FactCardId | null>(null);
@@ -543,6 +547,7 @@ function PetPage() {
                   totalFactCards={FACT_CARD_CATALOG.length}
                   onOpenFactCards={() => openFactCollection()}
                   streakCount={streakDisplayCount}
+                  onOpenStreak={() => setStreakDetailsOpen(true)}
                   unlockedFactCardIds={factCardCollection.unlockedIds}
                 />
                 <ComboCelebration count={comboMilestone} />
@@ -613,6 +618,18 @@ function PetPage() {
             initialCardId={initialFactCardId}
             onClose={() => setFactCollectionOpen(false)}
             onSourceOpen={recordFactSourceOpened}
+          />
+        </Suspense>
+      )}
+      {streakDetailsOpen && (
+        <Suspense fallback={null}>
+          <StreakDetailsDialog
+            open
+            count={streakDisplayCount}
+            longestCount={streak.longestCount}
+            level={progress.level}
+            unlockedFactCardIds={factCardCollection.unlockedIds}
+            onClose={() => setStreakDetailsOpen(false)}
           />
         </Suspense>
       )}

@@ -235,7 +235,7 @@ describe('renderArticlePage', () => {
     expect(html).not.toContain('Cats </script> dogs');
     expect(html).toContain('\\u003c/script\\u003e');
     const scriptEnds = html.match(/<\/script>/gu) ?? [];
-    expect(scriptEnds).toHaveLength(2);
+    expect(scriptEnds).toHaveLength(3);
   });
 
   it('reports an update separately from publication', () => {
@@ -246,11 +246,12 @@ describe('renderArticlePage', () => {
     expect(html).toContain('Updated October 2, 2026');
   });
 
-  it('loads exactly one script, and it is the shared entry', () => {
+  it('loads only the pre-paint theme boot script and shared module entry', () => {
     const html = renderArticlePage(article());
     const scripts = html.match(/<script/gu) ?? [];
-    // One module entry plus the JSON-LD block, which is data rather than code.
-    expect(scripts).toHaveLength(2);
+    // Pre-paint theme bootstrap, JSON-LD metadata block, and the module entry.
+    expect(scripts).toHaveLength(3);
+    expect(html).toContain('<script src="/theme-init.js"></script>');
     expect(html).toContain('<script type="module" src="/src/journal/journal.ts">');
   });
 

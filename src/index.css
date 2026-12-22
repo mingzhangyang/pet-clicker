@@ -631,6 +631,24 @@ a:focus-visible {
   padding: 0.3rem 0.55rem;
 }
 
+.streak-badge-button {
+  background: var(--surface);
+  cursor: pointer;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.75rem;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.streak-badge-button:hover {
+  background: var(--surface-hover);
+  border-color: var(--warn-fill);
+}
+
+.streak-badge-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .streak-reveal-decor {
   height: 2.25rem;
   opacity: 0.92;

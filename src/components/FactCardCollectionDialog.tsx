@@ -15,6 +15,7 @@ import {
 } from '../lib/fact-cards';
 import {useI18n, type TranslationKey} from '../lib/i18n';
 import AppDialog from './AppDialog';
+import ShareLinkButton from './ShareLinkButton';
 import type {FactCardCatalogEntry} from '../lib/fact-card-catalog';
 import {
   FACT_CATEGORY_CLASS,
@@ -160,16 +161,34 @@ export default function FactCardCollectionDialog({
             <p className="mt-1 break-words text-sm leading-6 text-ink-muted">
               {selected.sourceTitle}
             </p>
-            <a
-              href={selected.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onSourceOpen}
-              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-info-ink underline underline-offset-4"
-            >
-              {t('facts.readSource')}
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            </a>
+            <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+              <a
+                href={selected.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={onSourceOpen}
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-info-ink underline underline-offset-4"
+              >
+                {t('facts.readSource')}
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              </a>
+              <ShareLinkButton
+                url={`${window.location.origin}/`}
+                title={copy.title}
+                text={t('facts.shareText', {
+                  title: copy.title,
+                  teaser: copy.teaser,
+                })}
+                clipboardText={`${t('facts.shareText', {
+                  title: copy.title,
+                  teaser: copy.teaser,
+                })}\n${window.location.origin}/`}
+                label={t('facts.share')}
+                className="button-secondary"
+                onStart={() => undefined}
+                onComplete={() => undefined}
+              />
+            </div>
           </footer>
           {disclaimer}
         </article>

@@ -5,7 +5,9 @@ import {jsonError, methodNotAllowed} from './http';
 import {readLimitedJson} from './request-body';
 import {
   LOCATION_BUCKETS,
+  LOCATION_COUNTRIES,
   LOCATION_DATA_META,
+  LOCATION_REGIONS,
   LOCATIONS,
   type LocationRecord,
 } from './location-data.generated';
@@ -43,7 +45,9 @@ function haversineDistanceKm(
 }
 
 function publicLocation(id: string, record: LocationRecord): PublicPetLocation {
-  const [city, region, countryCode, country, lat, lng] = record;
+  const [city, regionIndex, countryCode, lat, lng] = record;
+  const region = regionIndex >= 0 ? (LOCATION_REGIONS[regionIndex] ?? '') : '';
+  const country = LOCATION_COUNTRIES[countryCode] ?? '';
   const label = [city, region && region !== city ? region : '', country]
     .filter(Boolean)
     .join(', ');
@@ -106,12 +110,12 @@ export function resolveCoarseLocation(
       for (const id of ids) {
         const record = LOCATIONS[id];
         if (!record) continue;
-        const distance = haversineDistanceKm(lat, lng, record[4], record[5]);
+        const distance = haversineDistanceKm(lat, lng, record[3], record[4]);
         if (distance < nearestDistance) {
           nearestDistance = distance;
           nearestId = id;
         }
-        const population = record[6];
+        const population = record[5];
         if (
           distance <= METRO_PREFERENCE_DISTANCE_KM &&
           (population > metroPopulation ||

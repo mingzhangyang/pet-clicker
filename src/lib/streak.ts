@@ -23,6 +23,11 @@ export const INITIAL_STREAK: StreakStateV1 = {
  *  just a reason to notice you've kept coming back. */
 export const STREAK_MILESTONES: readonly number[] = [3, 7, 14, 30, 60, 100];
 
+/** Next milestone strictly above `count`, or `null` once every milestone is passed. */
+export function nextStreakMilestone(count: number): number | null {
+  return STREAK_MILESTONES.find((milestone) => milestone > count) ?? null;
+}
+
 /**
  * A missed day this recent still forgives the streak instead of resetting
  * it -- one calendar day of slack, matching the "gentle, no shaming" tone

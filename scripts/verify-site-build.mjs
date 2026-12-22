@@ -30,6 +30,7 @@ const requiredFiles = [
   'og-card.png',
   'map/countries-110m.json',
   'third-party-notices.txt',
+  'theme-init.js',
   '_headers',
 ];
 

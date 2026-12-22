@@ -75,6 +75,9 @@ if (!citiesBytes) {
 
 const countries = parseCountries(text(countryBytes));
 const regions = parseAdminRegions(text(adminBytes));
+const usedCountries = {};
+const regionIndexByName = new Map();
+const usedRegions = [];
 const locations = {};
 const buckets = {};
 
@@ -110,11 +113,21 @@ for (const line of text(citiesBytes).split('\n')) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
 
   const region = regions.get(`${countryCode}.${adminCode}`) ?? '';
+  usedCountries[countryCode] = countries.get(countryCode);
+  let regionIndex = -1;
+  if (region) {
+    if (regionIndexByName.has(region)) {
+      regionIndex = regionIndexByName.get(region);
+    } else {
+      regionIndex = usedRegions.length;
+      regionIndexByName.set(region, regionIndex);
+      usedRegions.push(region);
+    }
+  }
   locations[id] = [
     name,
-    region,
+    regionIndex,
     countryCode,
-    countries.get(countryCode),
     Number(lat.toFixed(5)),
     Number(lng.toFixed(5)),
     Number.isFinite(population) ? population : 0,
@@ -129,9 +142,8 @@ const generated = `/* eslint-disable */
 // GeoNames cities15000, CC BY 4.0: https://download.geonames.org/export/dump/
 export type LocationRecord = readonly [
   city: string,
-  region: string,
+  regionIndex: number,
   countryCode: string,
-  country: string,
   lat: number,
   lng: number,
   population: number,
@@ -148,6 +160,14 @@ export const LOCATION_DATA_META = ${JSON.stringify(
   null,
   2,
 )} as const;
+
+export const LOCATION_COUNTRIES: Readonly<Record<string, string>> = ${JSON.stringify(
+  usedCountries,
+)};
+
+export const LOCATION_REGIONS: readonly string[] = ${JSON.stringify(
+  usedRegions,
+)};
 
 export const LOCATIONS: Readonly<Record<string, LocationRecord>> = ${JSON.stringify(
   locations,

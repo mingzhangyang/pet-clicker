@@ -3,6 +3,7 @@ import {
   INITIAL_STREAK,
   STREAK_MILESTONES,
   activeStreakCount,
+  nextStreakMilestone,
   reconcileStreak,
   todayLocalDate,
 } from '../src/lib/streak';
@@ -146,5 +147,17 @@ describe('activeStreakCount', () => {
         '2026-05-20',
       ),
     ).toBe(0);
+  });
+});
+
+describe('nextStreakMilestone', () => {
+  it('returns the next milestone strictly above the current count', () => {
+    expect(nextStreakMilestone(0)).toBe(3);
+    expect(nextStreakMilestone(2)).toBe(3);
+    expect(nextStreakMilestone(3)).toBe(7);
+    expect(nextStreakMilestone(14)).toBe(30);
+    expect(nextStreakMilestone(99)).toBe(100);
+    expect(nextStreakMilestone(100)).toBeNull();
+    expect(nextStreakMilestone(150)).toBeNull();
   });
 });

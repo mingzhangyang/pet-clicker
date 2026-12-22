@@ -331,6 +331,40 @@ const en = {
   'notFound.body': 'The cat is still waiting on the home page, along with the global counter.',
   'notFound.action': 'Return to Pet Clicker',
   'legal.updated': 'Effective and last updated: December 22, 2026',
+  'streak.detailsTitle': 'Your visit streak',
+  'streak.detailsClose': 'Close streak details',
+  'streak.currentDays': '{count} days in a row',
+  'streak.currentDaySingle': '1 day so far',
+  'streak.nextMilestone': 'Next milestone: {days} days',
+  'streak.allMilestones': 'You have reached every visit milestone.',
+  'facts.share': 'Share this fact',
+  'facts.shareText': '{title} — {teaser}',
+  'game.previousPet': 'Previous pet',
+  'menu.ownerKey': 'Owner key',
+  'ownerKey.title': 'Anonymous owner key',
+  'ownerKey.close': 'Close owner key',
+  'ownerKey.intro':
+    'Pet Clicker has no accounts. Your published pet is managed with an anonymous key kept only in this browser.',
+  'ownerKey.currentLabel': 'This browser’s key',
+  'ownerKey.backupHint':
+    'Save this key somewhere private if you want to manage or delete your pet from another device.',
+  'ownerKey.copy': 'Copy key',
+  'ownerKey.show': 'Show key',
+  'ownerKey.hide': 'Hide key',
+  'ownerKey.copied': 'Owner key copied.',
+  'ownerKey.copyFailed': 'Select and copy the key manually.',
+  'ownerKey.restoreTitle': 'Restore a key from another device',
+  'ownerKey.restoreLabel': '64-character owner key',
+  'ownerKey.restorePlaceholder': 'Paste your 64-character hex key',
+  'ownerKey.restoreAction': 'Restore key',
+  'ownerKey.restoring': 'Checking key…',
+  'ownerKey.invalidFormat': 'Enter a valid 64-character hexadecimal key.',
+  'ownerKey.notFound': 'No active pet was found for that key.',
+  'ownerKey.verifyFailed':
+    'Could not verify that key right now. Try again in a moment.',
+  'ownerKey.restored': 'Owner key restored for {name}.',
+  'ownerKey.restoredNoStorage':
+    'Owner key restored for this visit, but this browser blocked saving it.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

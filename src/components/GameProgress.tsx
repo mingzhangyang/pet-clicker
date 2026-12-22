@@ -13,6 +13,7 @@ interface GameProgressProps {
   /** Omitted rather than 0 when a page (e.g. the share page) doesn't track
    *  a streak at all -- `StreakBadge` already hides itself at 0. */
   streakCount?: number;
+  onOpenStreak?: () => void;
   unlockedFactCardIds?: readonly FactCardId[];
 }
 
@@ -22,6 +23,7 @@ export default function GameProgress({
   totalFactCards,
   onOpenFactCards,
   streakCount,
+  onOpenStreak,
   unlockedFactCardIds,
 }: GameProgressProps) {
   const {t} = useI18n();
@@ -108,7 +110,9 @@ export default function GameProgress({
                 </span>
               </button>
             )}
-          {streakCount !== undefined && <StreakBadge count={streakCount} />}
+          {streakCount !== undefined && (
+            <StreakBadge count={streakCount} onClick={onOpenStreak} />
+          )}
         </div>
       </div>
       {goals && (goals.level !== null || goals.streakDays !== null) && (

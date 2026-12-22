@@ -1,4 +1,4 @@
-import {BookOpen, Info, Settings, Volume2, VolumeX} from 'lucide-react';
+import {BookOpen, Info, KeyRound, Settings, Volume2, VolumeX} from 'lucide-react';
 import {useEffect, useId, useRef, useState} from 'react';
 import {useI18n} from '../lib/i18n';
 import LanguageOption from './settings/LanguageOption';
@@ -8,6 +8,8 @@ interface SettingsMenuProps {
   /** Omitted on pages that never play anything, such as the legal pages. */
   soundEnabled?: boolean;
   onToggleSound?: () => void;
+  /** Omitted on pages that do not manage an owner's published pet. */
+  onOpenOwnerKey?: () => void;
 }
 
 /**
@@ -25,6 +27,7 @@ interface SettingsMenuProps {
 export default function SettingsMenu({
   soundEnabled,
   onToggleSound,
+  onOpenOwnerKey,
 }: SettingsMenuProps) {
   const {t} = useI18n();
   const [open, setOpen] = useState(false);
@@ -97,6 +100,19 @@ export default function SettingsMenu({
                 <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
               {soundEnabled ? t('sound.mute') : t('sound.enable')}
+            </button>
+          )}
+          {onOpenOwnerKey && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onOpenOwnerKey();
+              }}
+              className="menu-item"
+            >
+              <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t('menu.ownerKey')}
             </button>
           )}
           {/* A link, not a toggle: it leaves the page, so it sits below a

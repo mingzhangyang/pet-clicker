@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   INITIAL_STREAK,
   STREAK_MILESTONES,
+  activeStreakCount,
   reconcileStreak,
   todayLocalDate,
 } from '../src/lib/streak';
@@ -91,5 +92,59 @@ describe('reconcileStreak', () => {
   it('defines milestones as an ascending list a reveal moment can check against', () => {
     expect(STREAK_MILESTONES).toEqual([...STREAK_MILESTONES].sort((a, b) => a - b));
     expect(STREAK_MILESTONES.every((n) => Number.isInteger(n) && n > 0)).toBe(true);
+  });
+});
+
+describe('activeStreakCount', () => {
+  it('returns zero for an empty streak', () => {
+    expect(activeStreakCount(INITIAL_STREAK, '2026-01-05')).toBe(0);
+  });
+
+  it('keeps the streak visible on the same day, the next day, and inside the grace window', () => {
+    const state = {
+      version: 1 as const,
+      count: 7,
+      longestCount: 7,
+      lastActiveDate: '2026-01-05',
+    };
+    expect(activeStreakCount(state, '2026-01-05')).toBe(7);
+    expect(activeStreakCount(state, '2026-01-06')).toBe(7);
+    expect(activeStreakCount(state, '2026-01-07')).toBe(7);
+  });
+
+  it('hides a lapsed streak before the next visit resets it', () => {
+    const state = {
+      version: 1 as const,
+      count: 14,
+      longestCount: 14,
+      lastActiveDate: '2026-01-05',
+    };
+    expect(activeStreakCount(state, '2026-01-08')).toBe(0);
+    expect(activeStreakCount(state, '2026-02-01')).toBe(0);
+  });
+
+  it('returns zero if the clock moved backwards or the stored date is malformed', () => {
+    expect(
+      activeStreakCount(
+        {
+          version: 1,
+          count: 5,
+          longestCount: 5,
+          lastActiveDate: '2026-06-01',
+        },
+        '2026-05-20',
+      ),
+    ).toBe(0);
+    expect(
+      activeStreakCount(
+        {
+          version: 1,
+          count: 5,
+          longestCount: 5,
+          lastActiveDate: 'not-a-date',
+        },
+        '2026-05-20',
+      ),
+    ).toBe(0);
   });
 });

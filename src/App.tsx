@@ -34,17 +34,13 @@ import AffectionCounter from './components/AffectionCounter';
 import ComboCelebration from './components/ComboCelebration';
 import GlobalMilestone from './components/GlobalMilestone';
 import Brand from './components/Brand';
-import ConfirmDialog from './components/ConfirmDialog';
 import PostcardScene from './components/PostcardScene';
 import GameProgress from './components/GameProgress';
 import ModerationBell from './components/ModerationBell';
 import ComboSparks from './components/ComboSparks';
-import ModerationNoticeDialog from './components/ModerationNoticeDialog';
 import PresenceIndicator from './components/PresenceIndicator';
 import SettingsMenu from './components/SettingsMenu';
-import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
-import PetUploadDialog from './components/PetUploadDialog';
 import SiteFooter from './components/SiteFooter';
 import useGameProgress from './hooks/useGameProgress';
 import useFactCards from './hooks/useFactCards';
@@ -97,6 +93,12 @@ const StreakMilestoneReveal = lazy(
 const FactCardCollectionDialog = lazy(
   () => import('./components/FactCardCollectionDialog'),
 );
+const PetUploadDialog = lazy(() => import('./components/PetUploadDialog'));
+const PetReportDialog = lazy(() => import('./components/PetReportDialog'));
+const ModerationNoticeDialog = lazy(
+  () => import('./components/ModerationNoticeDialog'),
+);
+const ConfirmDialog = lazy(() => import('./components/ConfirmDialog'));
 
 function pickPlaceholderAvatar(): string {
   const index = Math.floor(Math.random() * PLACEHOLDER_AVATARS.length);
@@ -115,6 +117,7 @@ export default function App() {
   const {progress, advance} = useGameProgress();
   const {
     streak,
+    displayCount: streakDisplayCount,
     milestone: streakMilestone,
     recordVisit: recordStreakVisit,
     dismissMilestone: dismissStreakMilestone,
@@ -124,7 +127,7 @@ export default function App() {
     previewId: factCardPreviewId,
     unlockForLevel: unlockFactCardForLevel,
     dismissPreview: dismissFactCardPreview,
-  } = useFactCards(progress.level, streak.count);
+  } = useFactCards(progress.level, streakDisplayCount);
   const {trick, rollTrick} = usePetTrick();
   const {registerClick, milestone: comboMilestone} = useComboStreak();
   const {t, formatNumber, formatDate, locale} = useI18n();
@@ -421,11 +424,11 @@ export default function App() {
     const petTrick = visibleImage ? null : rollTrick();
     const comboHit = registerClick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
-    // `streak.count` from the render closure is correct for every click
+    // `streakDisplayCount` from the render closure is correct for every click
     // after the first of a visit; only the very first click needs the
     // synchronous return value, since that's the one click where today's
     // reconciliation hasn't made it into a render yet.
-    let currentStreakDays = streak.count;
+    let currentStreakDays = streakDisplayCount;
     let streakJustRecorded = false;
     if (!firstInteractionRecordedRef.current) {
       firstInteractionRecordedRef.current = true;
@@ -530,11 +533,15 @@ export default function App() {
         if (typeof data.petClicks === 'number' && clickablePetId) {
           if (showOwnedPet) {
             setOwnedPet((pet) =>
-              pet?.id === clickablePetId ? {...pet, petCount: data.petClicks!} : pet,
+              pet?.id === clickablePetId
+                ? {...pet, petCount: Math.max(pet.petCount, data.petClicks!)}
+                : pet,
             );
           } else {
             setPublicPet((pet) =>
-              pet?.id === clickablePetId ? {...pet, petCount: data.petClicks!} : pet,
+              pet?.id === clickablePetId
+                ? {...pet, petCount: Math.max(pet.petCount, data.petClicks!)}
+                : pet,
             );
           }
         }
@@ -751,7 +758,7 @@ export default function App() {
             unlockedFactCards={factCardCollection.unlockedIds.length}
             totalFactCards={FACT_CARD_CATALOG.length}
             onOpenFactCards={() => openFactCollection()}
-            streakCount={streak.count}
+            streakCount={streakDisplayCount}
             unlockedFactCardIds={factCardCollection.unlockedIds}
           />
 
@@ -965,30 +972,41 @@ export default function App() {
       {config?.communityEnabled && (
         <>
           {uploadOpen && (
-            <PetUploadDialog
-              open
-              ownerToken={ownerToken}
-              siteKey={config.turnstileSiteKey}
-              locationsEnabled={config.petLocationsEnabled}
-              initialLocation={ownedPet?.location ?? null}
-              onClose={() => setUploadOpen(false)}
-              onUploaded={handleUploaded}
-            />
+            <Suspense fallback={null}>
+              <PetUploadDialog
+                open
+                ownerToken={ownerToken}
+                siteKey={config.turnstileSiteKey}
+                locationsEnabled={config.petLocationsEnabled}
+                initialLocation={ownedPet?.location ?? null}
+                onClose={() => setUploadOpen(false)}
+                onUploaded={handleUploaded}
+              />
+            </Suspense>
           )}
-          <PetReportDialog
-            pet={reportPet}
-            siteKey={config.turnstileSiteKey}
-            onClose={() => setReportPet(null)}
-          />
+          {reportPet && (
+            <Suspense fallback={null}>
+              <PetReportDialog
+                pet={reportPet}
+                siteKey={config.turnstileSiteKey}
+                onClose={() => setReportPet(null)}
+              />
+            </Suspense>
+          )}
         </>
       )}
-      <ModerationNoticeDialog
-        open={moderationNoticeOpen}
-        status={ownedPet?.status ?? null}
-        headline={moderationNotice.headline}
-        detail={moderationNotice.detail}
-        onClose={() => setModerationNoticeOpen(false)}
-      />
+      {moderationNoticeOpen && (
+        <Suspense fallback={null}>
+          <ModerationNoticeDialog
+            open
+            status={ownedPet?.status ?? null}
+            pet={ownedPet?.status === 'approved' ? ownedPet : null}
+            headline={moderationNotice.headline}
+            detail={moderationNotice.detail}
+            onClose={() => setModerationNoticeOpen(false)}
+          />
+        </Suspense>
+      )}
       {factCollectionOpen && (
         <Suspense fallback={null}>
           <FactCardCollectionDialog
@@ -1000,16 +1018,20 @@ export default function App() {
           />
         </Suspense>
       )}
-      <ConfirmDialog
-        open={deleteConfirmOpen}
-        title={t('game.deleteConfirmTitle')}
-        body={t('game.deleteConfirmBody')}
-        confirmLabel={t('game.deleteConfirmAction')}
-        onClose={() => setDeleteConfirmOpen(false)}
-        onConfirm={() => void deleteOwnedPet()}
-        busy={deletingPet}
-        danger
-      />
+      {deleteConfirmOpen && (
+        <Suspense fallback={null}>
+          <ConfirmDialog
+            open
+            title={t('game.deleteConfirmTitle')}
+            body={t('game.deleteConfirmBody')}
+            confirmLabel={t('game.deleteConfirmAction')}
+            onClose={() => setDeleteConfirmOpen(false)}
+            onConfirm={() => void deleteOwnedPet()}
+            busy={deletingPet}
+            danger
+          />
+        </Suspense>
+      )}
       <SiteFooter />
     </div>
   );

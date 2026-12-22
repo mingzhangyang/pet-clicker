@@ -18,6 +18,11 @@ export default function SiteFooter() {
         <nav aria-label={t('footer.nav')}>
           <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
             <li>
+              <a className="footer-link" href="/journal/">
+                {t('footer.journal')}
+              </a>
+            </li>
+            <li>
               <a className="footer-link" href="/privacy/">
                 {t('footer.privacy')}
               </a>

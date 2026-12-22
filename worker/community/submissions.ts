@@ -3,6 +3,7 @@ import type {
   PetUploadResponse,
   PublicPetLocation,
 } from '../../shared/types';
+import {validatePetText} from '../../shared/pet-validation';
 import {isFlagEnabled} from '../feature-flags';
 import {jsonError, methodNotAllowed, noStoreJson} from '../http';
 import {locationById} from '../locations';
@@ -25,8 +26,8 @@ import {invalidatePublicPet} from './public-state';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
-const URL_OR_HANDLE_PATTERN =
-  /(?:https?:\/\/|www\.|(?:^|\s)@[a-z0-9_]{2,})/iu;
+
+class UploadTooLargeError extends Error {}
 
 function normalizeText(
   value: string | File | null,
@@ -35,20 +36,54 @@ function normalizeText(
   if (typeof value !== 'string') {
     return field === 'bio' ? '' : null;
   }
+  const result = validatePetText(value, field);
+  return result.ok ? result.value : null;
+}
 
-  const normalized = value.replace(/\s+/gu, ' ').trim();
-  const maxLength = field === 'nickname' ? 30 : 160;
-
-  if (
-    (field === 'nickname' && normalized.length === 0) ||
-    normalized.length > maxLength ||
-    /[\u0000-\u001f\u007f]/u.test(normalized) ||
-    URL_OR_HANDLE_PATTERN.test(normalized)
-  ) {
-    return null;
+async function readLimitedFormData(
+  request: Request,
+  maximumBytes: number,
+): Promise<{ok: true; form: FormData} | {ok: false; reason: 'too-large' | 'invalid'}> {
+  const declared = request.headers.get('Content-Length');
+  if (declared !== null) {
+    const contentLength = Number(declared);
+    if (
+      !Number.isFinite(contentLength) ||
+      contentLength <= 0 ||
+      contentLength > maximumBytes
+    ) {
+      return {ok: false, reason: 'too-large'};
+    }
+  }
+  if (!request.body) {
+    return {ok: false, reason: 'invalid'};
   }
 
-  return normalized;
+  let totalBytes = 0;
+  let exceeded = false;
+  const limiter = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maximumBytes) {
+        exceeded = true;
+        controller.error(new UploadTooLargeError('Upload too large'));
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  });
+
+  try {
+    const form = await new Response(request.body.pipeThrough(limiter), {
+      headers: request.headers,
+    }).formData();
+    return {ok: true, form};
+  } catch (error) {
+    if (exceeded || error instanceof UploadTooLargeError) {
+      return {ok: false, reason: 'too-large'};
+    }
+    return {ok: false, reason: 'invalid'};
+  }
 }
 
 interface ParsedUpload {
@@ -65,16 +100,14 @@ async function parsePetUpload(
   if (!request.headers.get('Content-Type')?.includes('multipart/form-data')) {
     return jsonError('Content-Type must be multipart/form-data', 415);
   }
-  const contentLength = Number(request.headers.get('Content-Length'));
-  if (
-    !Number.isFinite(contentLength) ||
-    contentLength <= 0 ||
-    contentLength > MAX_MULTIPART_BYTES
-  ) {
-    return jsonError('Upload must be smaller than 10 MB', 413);
+  const body = await readLimitedFormData(request, MAX_MULTIPART_BYTES);
+  if (body.ok === false) {
+    return body.reason === 'too-large'
+      ? jsonError('Upload must be smaller than 10 MB', 413)
+      : jsonError('Invalid pet upload', 400);
   }
 
-  const form = await request.formData();
+  const form = body.form;
   const nickname = normalizeText(form.get('nickname'), 'nickname');
   const bio = normalizeText(form.get('bio'), 'bio');
   const image = form.get('image');
@@ -101,7 +134,12 @@ async function parsePetUpload(
   ) {
     return jsonError('Invalid approximate pet location', 400);
   }
-  if (!(await verifyTurnstile(turnstileToken, env))) {
+  if (
+    !(await verifyTurnstile(turnstileToken, env, {
+      remoteIp: request.headers.get('CF-Connecting-IP'),
+      expectedAction: 'upload',
+    }))
+  ) {
     return jsonError('Human verification failed', 403);
   }
   return {nickname, bio, image, location};

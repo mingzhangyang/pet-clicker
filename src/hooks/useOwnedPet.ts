@@ -37,6 +37,7 @@ export default function useOwnedPet(
     readSeenModeration,
   );
   const ownedImageUrlRef = useRef<string | null>(null);
+  const ownedImagePetIdRef = useRef<string | null>(null);
   // Read by the poll effect without being one of its dependencies -- see
   // that effect for why.
   const awaitingReviewRef = useRef<PetStatus | null>(null);
@@ -46,13 +47,17 @@ export default function useOwnedPet(
   const onPollErrorRef = useRef(onPollError);
   onPollErrorRef.current = onPollError;
 
-  const setOwnedImage = useCallback((url: string | null) => {
-    if (ownedImageUrlRef.current) {
-      URL.revokeObjectURL(ownedImageUrlRef.current);
-    }
-    ownedImageUrlRef.current = url;
-    setOwnedImageUrl(url);
-  }, []);
+  const setOwnedImage = useCallback(
+    (url: string | null, petId: string | null = null) => {
+      if (ownedImageUrlRef.current) {
+        URL.revokeObjectURL(ownedImageUrlRef.current);
+      }
+      ownedImageUrlRef.current = url;
+      ownedImagePetIdRef.current = url ? petId : null;
+      setOwnedImageUrl(url);
+    },
+    [],
+  );
 
   useEffect(() => {
     return () => {
@@ -97,11 +102,23 @@ export default function useOwnedPet(
         setOwnedImage(null);
         return;
       }
+      // Every submission creates a fresh immutable pet id, so status polls and
+      // review-to-approved transitions for the same pet do not need to re-fetch
+      // the image or swap out the object URL (which would flash a placeholder).
+      if (
+        ownedImagePetIdRef.current === data.pet.id &&
+        ownedImageUrlRef.current !== null
+      ) {
+        return;
+      }
       const imageResponse = await fetch('/api/my-pet/image', {
         headers: authorization,
       });
       if (imageResponse.ok) {
-        setOwnedImage(URL.createObjectURL(await imageResponse.blob()));
+        setOwnedImage(
+          URL.createObjectURL(await imageResponse.blob()),
+          data.pet.id,
+        );
       } else {
         setOwnedImage(null);
       }

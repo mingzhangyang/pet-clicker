@@ -126,6 +126,7 @@ export default function PetReportDialog({
           {!submitted && (
             <TurnstileWidget
               siteKey={siteKey}
+              action="report"
               onToken={handleToken}
               resetSignal={turnstileReset}
             />

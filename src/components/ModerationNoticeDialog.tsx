@@ -1,11 +1,13 @@
 import {CheckCircle2, Clock, X, XCircle} from 'lucide-react';
 import AppDialog from './AppDialog';
+import PetShareButton from './PetShareButton';
 import {useI18n} from '../lib/i18n';
-import type {PetStatus} from '../../shared/types';
+import type {PetStatus, PetSummary} from '../../shared/types';
 
 interface ModerationNoticeDialogProps {
   open: boolean;
   status: PetStatus | null;
+  pet?: PetSummary | null;
   headline: string;
   detail?: string;
   onClose: () => void;
@@ -34,12 +36,14 @@ function toneFor(status: PetStatus | null) {
 export default function ModerationNoticeDialog({
   open,
   status,
+  pet,
   headline,
   detail,
   onClose,
 }: ModerationNoticeDialogProps) {
   const {t} = useI18n();
   const {Icon, className} = toneFor(status);
+  const canShare = status === 'approved' && Boolean(pet);
   return (
     <AppDialog
       open={open}
@@ -72,11 +76,18 @@ export default function ModerationNoticeDialog({
             {detail}
           </p>
         )}
-        <div className="mt-6 flex justify-end">
+        <div className="mt-6 flex flex-wrap items-start justify-end gap-2">
+          {canShare && pet && (
+            <PetShareButton
+              pet={pet}
+              source="home"
+              className="button-primary"
+            />
+          )}
           <button
             type="button"
             onClick={onClose}
-            className="button-primary"
+            className={canShare ? 'button-secondary' : 'button-primary'}
             data-dialog-autofocus
           >
             {t('notice.dismiss')}

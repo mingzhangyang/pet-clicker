@@ -189,7 +189,12 @@ function AboutPage() {
                   <p>
                     Uploading and reporting are protected by a human-verification
                     check and by rate limits, so the shared counter and the
-                    gallery stay honest.
+                    gallery stay honest. You can read the step-by-step
+                    walk-through in the{' '}
+                    <a href="/journal/what-happens-to-a-pet-photo/">
+                      photo handling guide
+                    </a>
+                    .
                   </p>
                 </section>
 

@@ -44,7 +44,8 @@ export default function AboutContentZh() {
           举报会转给人工审核员，审核员可以立即下架宠物。
         </p>
         <p>
-          上传和举报都由人机验证和限流保护，让共享计数和画廊保持真实。
+          上传和举报都由人机验证和限流保护，让共享计数和画廊保持真实。完整的图片处理流程可以查看
+          <a href="/journal/what-happens-to-a-pet-photo/">照片处理说明</a>。
         </p>
       </section>
 

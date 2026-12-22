@@ -14,6 +14,7 @@ import {
   publishFailureOutcomeForStatus,
   type PublishFormFailureOutcome,
 } from '../../shared/product-analytics';
+import {validatePetText} from '../../shared/pet-validation';
 import {useI18n} from '../lib/i18n';
 import {recordProductMetric} from '../lib/product-metrics';
 import {createCroppedPetFile} from '../lib/pet-image';
@@ -32,6 +33,7 @@ type MobileStep = 'photo' | 'details';
 type UploadField =
   | 'photo'
   | 'nickname'
+  | 'bio'
   | 'consent'
   | 'location'
   | 'verification';
@@ -105,6 +107,7 @@ export default function PetUploadDialog({
   const formStartedRef = useRef(false);
   const mobileStepHeadingRef = useRef<HTMLParagraphElement>(null);
   const nicknameRef = useRef<HTMLInputElement>(null);
+  const bioRef = useRef<HTMLTextAreaElement>(null);
   const consentRef = useRef<HTMLInputElement>(null);
   const locationConsentRef = useRef<HTMLInputElement>(null);
   const verificationRef = useRef<HTMLDivElement>(null);
@@ -170,11 +173,13 @@ export default function PetUploadDialog({
         const target =
           field === 'nickname'
             ? nicknameRef.current
-            : field === 'location'
-              ? locationConsentRef.current
-              : field === 'consent'
-                ? consentRef.current
-                : verificationRef.current;
+            : field === 'bio'
+              ? bioRef.current
+              : field === 'location'
+                ? locationConsentRef.current
+                : field === 'consent'
+                  ? consentRef.current
+                  : verificationRef.current;
         target?.focus();
         target?.scrollIntoView({block: 'center'});
       });
@@ -198,9 +203,22 @@ export default function PetUploadDialog({
     recordProductMetric({event: 'publish_form_submit_attempted'});
     setError(null);
     const sourceImage = photo.image;
+    const nicknameCheck = validatePetText(nickname, 'nickname');
+    const bioCheck = validatePetText(bio, 'bio');
+    const nicknameError =
+      'reason' in nicknameCheck
+        ? nicknameCheck.reason === 'url-or-handle'
+          ? t('upload.error.noLinks')
+          : t('upload.error.nickname')
+        : undefined;
+    const bioError =
+      'reason' in bioCheck && bioCheck.reason === 'url-or-handle'
+        ? t('upload.error.noLinks')
+        : undefined;
     const nextErrors = {
       ...(!sourceImage ? {photo: t('upload.error.photo')} : {}),
-      ...(!nickname.trim() ? {nickname: t('upload.error.nickname')} : {}),
+      ...(nicknameError ? {nickname: nicknameError} : {}),
+      ...(bioError ? {bio: bioError} : {}),
       ...(!consent ? {consent: t('upload.error.consent')} : {}),
       ...(!turnstileToken
         ? {verification: t('upload.error.verification')}
@@ -214,7 +232,14 @@ export default function PetUploadDialog({
       setFieldErrors({...nextErrors, photo: undefined});
       setError(t('upload.formErrors'));
       const firstInvalid = (
-        ['photo', 'nickname', 'location', 'consent', 'verification'] as const
+        [
+          'photo',
+          'nickname',
+          'bio',
+          'location',
+          'consent',
+          'verification',
+        ] as const
       ).find((field) => Boolean(nextErrors[field]));
       if (firstInvalid === 'location') petLocation.reveal();
       if (firstInvalid) focusUploadField(firstInvalid);
@@ -312,10 +337,12 @@ export default function PetUploadDialog({
     consent,
     errors: {
       nickname: fieldErrors.nickname,
+      bio: fieldErrors.bio,
       location: fieldErrors.location,
       consent: fieldErrors.consent,
     },
     nicknameRef,
+    bioRef,
     locationConsentRef,
     consentRef,
     setNickname: (value) => {
@@ -327,6 +354,8 @@ export default function PetUploadDialog({
     setBio: (value) => {
       markFormStarted();
       setBio(value);
+      setError(null);
+      setFieldErrors((current) => ({...current, bio: undefined}));
     },
     addLocation: petLocation.add,
     locate: petLocation.locate,
@@ -428,6 +457,7 @@ export default function PetUploadDialog({
           >
             <TurnstileWidget
               siteKey={siteKey}
+              action="upload"
               onToken={handleTurnstileToken}
               resetSignal={turnstileReset}
             />

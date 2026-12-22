@@ -3,6 +3,7 @@ import {
   INITIAL_STREAK,
   STREAK_MILESTONES,
   STREAK_STORAGE_KEY,
+  activeStreakCount,
   parseStreak,
   reconcileStreak,
   todayLocalDate,
@@ -85,8 +86,11 @@ export default function useStreak() {
     return reconciled.state;
   }, []);
 
+  const displayCount = activeStreakCount(streak, todayLocalDate());
+
   return {
     streak,
+    displayCount,
     milestone,
     recordVisit,
     dismissMilestone: () => setMilestone(null),

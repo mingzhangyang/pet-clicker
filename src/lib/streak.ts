@@ -99,6 +99,22 @@ export interface ReconciledStreak {
 }
 
 /**
+ * The streak count still live as of `today`, without mutating stored state.
+ *
+ * Used on render before `recordVisit()` runs so a visitor returning after more
+ * than the grace window doesn't briefly see an old streak badge that drops to
+ * 1 on their first tap.
+ */
+export function activeStreakCount(state: StreakStateV1, today: string): number {
+  if (state.count <= 0) return 0;
+  const gap = daysBetween(state.lastActiveDate, today);
+  if (gap === null || gap < 0 || gap > 1 + GRACE_DAYS) {
+    return 0;
+  }
+  return state.count;
+}
+
+/**
  * Today's local date is the source of truth, the same way level is for fact
  * cards: this recomputes the streak from stored state plus "what day is it
  * now," rather than trusting a delta the caller worked out itself.

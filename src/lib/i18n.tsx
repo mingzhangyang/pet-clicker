@@ -7,8 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {detectBrowserLocale, type Locale} from './locale';
 
-export type Locale = 'en' | 'zh';
+export {detectBrowserLocale, type Locale};
 
 const LOCALE_STORAGE_KEY = 'pet-clicker-locale';
 
@@ -34,6 +35,7 @@ const en = {
   'menu.open': 'Settings',
   'menu.close': 'Close settings',
   'menu.about': 'About Pet Clicker',
+  'menu.journal': 'Journal',
   'game.level': 'Level {level}',
   'facts.collection': 'Fact cards',
   'facts.collectionCount': '{current}/{total} fact cards',
@@ -225,6 +227,7 @@ const en = {
     'I have permission to share this photo and agree that it may be shown publicly for up to 90 days after moderation.',
   'upload.security':
     'The server removes photo metadata, creates a smaller WebP copy, and reviews it before publication.',
+  'upload.securityLearnMore': 'How photos are handled',
   'upload.submit': 'Submit for review',
   'upload.verification': 'Human verification',
   'upload.submitting': 'Submitting…',
@@ -234,6 +237,7 @@ const en = {
   'upload.error.processing':
     'This photo could not be prepared. Choose another photo and try again.',
   'upload.error.nickname': 'Enter a pet nickname.',
+  'upload.error.noLinks': 'Links and @handles are not allowed here.',
   'upload.error.consent': 'Confirm that you have permission to publish this photo.',
   'upload.error.locationConsent': 'Confirm the approximate city or remove it.',
   'upload.error.verification': 'Complete human verification.',
@@ -244,6 +248,8 @@ const en = {
   'upload.error.locationNotFound':
     'No nearby city could be found. You can still share without a location.',
   'upload.formErrors': 'Please fix the highlighted fields.',
+  'turnstile.loadFailed':
+    'Human verification could not load. Check your connection and try again.',
   'report.title': 'Report {name}',
   'report.close': 'Close report dialog',
   'report.reason': 'Reason',
@@ -315,6 +321,7 @@ const en = {
   'review.saveFailed': 'The decision could not be saved.',
   'footer.by': 'An',
   'footer.brand': 'Orangely project',
+  'footer.journal': 'Journal',
   'footer.privacy': 'Privacy',
   'footer.terms': 'Terms',
   'footer.contact': 'Contact',
@@ -325,295 +332,6 @@ const en = {
   'notFound.action': 'Return to Pet Clicker',
   'legal.updated': 'Effective and last updated: December 22, 2026',
 } as const;
-
-const zh: Record<keyof typeof en, string> = {
-  'language.label': '语言',
-  'language.english': 'English',
-  'language.chinese': '中文',
-  'brand.home': 'Pet Clicker 首页',
-  'brand.tagline': '全球宠物互动小游戏',
-  'nav.backToGame': '返回游戏',
-  'sound.mute': '关闭声音',
-  'sound.enable': '打开声音',
-  'notice.none': '我的宠物：暂无新的审核结果',
-  'notice.unread': '我的宠物：有新的审核结果',
-  'notice.approvedToast': '你的宠物已通过审核，现在公开可见。',
-  'notice.rejectedToast': '你的宠物已审核，未能公开发布。',
-  'notice.title': '审核结果',
-  'notice.close': '关闭审核结果',
-  'notice.dismiss': '知道了',
-  'notice.noPet': '这个浏览器当前没有已发布的宠物。',
-  'theme.toLight': '切换到浅色模式',
-  'theme.toDark': '切换到深色模式',
-  'menu.open': '设置',
-  'menu.close': '关闭设置',
-  'menu.about': '关于 Pet Clicker',
-  'game.level': '等级 {level}',
-  'facts.collection': '知识卡',
-  'facts.collectionCount': '知识卡 {current}/{total}',
-  'facts.collectionComplete': '知识卡 {current}/{total} · 已集齐',
-  'facts.newUnlocked': '新观察记录',
-  'facts.viewCard': '打开观察记录',
-  'facts.dismiss': '收起卡片',
-  'facts.dialogTitle': '我的知识卡',
-  'facts.close': '关闭知识卡',
-  'facts.back': '返回卡册',
-  'facts.lockedCard': '{tier} 待发现卡片 {number}',
-  'facts.unlockedAt': '在等级 {level} 解锁',
-  'facts.readSource': '阅读研究',
-  'facts.source': '研究来源',
-  'facts.fieldNote': '观察记录',
-  'facts.discovered': '已发现',
-  'facts.undiscovered': '待发现',
-  'facts.cardPosition': '第 {current} 张，共 {total} 张',
-  'facts.completeStamp': '全部发现',
-  'facts.tier1Label': '第一辑',
-  'facts.tier2Label': '第二辑',
-  'facts.tier2Intro': '给还在继续升级的你，准备的第二组卡片。',
-  'facts.disclaimer':
-    '这些卡片概述的是特定研究结果。每只宠物都不同，实际表现可能有所差异。',
-  'facts.category.cat': '猫',
-  'facts.category.dog': '狗',
-  'facts.category.other': '其他伙伴动物',
-  'facts.levelAnnouncement':
-    '升到 {level} 级！解锁了新知识卡：{title}。',
-  'game.globalAffection': '全球爱意',
-  'game.globalAffectionShort': '全球',
-  'game.affectionLoading': '加载中',
-  'presence.justYou': '此刻只有你',
-  'presence.liveCount': '{count} 人正在互动',
-  'streak.dayCountLabel': '连续 {count} 天',
-  'streak.milestoneEyebrow': '欢迎回来',
-  'streak.milestoneTitle': '已经连续 {count} 天',
-  'streak.milestoneTeaser': '你已经连续 {count} 天来看看它了。',
-  'streak.milestoneBody': '哪天忘了也没关系，随时回来就好——你的最佳记录会一直留在这里。',
-  'streak.personalBest': '最佳记录：{count} 天',
-  'streak.dismiss': '知道了',
-  "map.citiesFailed": "城市汇总暂时无法更新；已显示的数字是上次获取的数据。",
-  "map.stream.connecting": "正在连接实时互动…",
-  "map.stream.live": "实时互动已连接",
-  "map.stream.reconnecting": "正在重新连接实时互动…",
-  "map.localPulse": "你的点击",
-  "map.remotePulse": "其他玩家的点击",
-  "map.snapshot": "城市汇总约每分钟刷新。实时点击会显示为脉冲；数字会在下次刷新时更新。",
-  "upload.locationSkip": "不添加位置，继续",
-  "upload.error.locationUnsupported": "当前浏览器不支持定位。你可以不添加位置继续。",
-  "upload.error.locationDenied": "定位权限被拒绝。可在浏览器设置中允许后重试，也可不添加位置继续。",
-  "upload.error.locationTimeout": "定位等待超时。准备好后可以重试，也可不添加位置继续。",
-  "upload.error.locationImprecise": "定位精度不足，无法可靠地选择城市。可以重试，也可不添加位置继续。",
-  "upload.error.locationNetwork": "城市查询无法连接。请检查网络后重试，也可不添加位置继续。",
-  "upload.error.locationRateLimited": "城市查询过于频繁。请等待一分钟后重试，也可不添加位置继续。",
-  "facts.nextLevelReward": "下一张知识卡在等级 {level} 解锁。",
-  "facts.nextStreakReward": "访问记录达到 {days} 天可解锁回访奖励；偶尔漏一天也有宽限。",
-  "facts.unlockLevel": "达到等级 {level}",
-  "facts.unlockEither": "达到等级 {level}，或访问记录达到 {days} 天",
-  "game.comboMilestone": "连续摸摸 {count} 次，多送一点爱意！",
-  "global.milestoneTitle": "小小爱意，也会汇成里程碑",
-  "global.milestoneBody": "所有玩家一起，已累计达到 {count} 次互动。",
-  "global.milestoneShare": "分享这个里程碑",
-  "global.milestoneShareText": "Pet Clicker 的玩家已一起完成 {count} 次宠物互动。来送一点爱意吧。",
-  "global.milestoneDismiss": "关闭全球里程碑",
-  "share.petTitle": "在 Pet Clicker 认识 {name}",
-  "share.petText": "在 Pet Clicker 给 {name} 送一点爱意。",
-  'game.eyebrow': '遇见世界某个角落的宠物',
-  'game.title': '摸摸它，让今天更开心。',
-  'game.description': '与社区宠物互动、一起增加全球计数，或在安全审核后发布自己的伙伴。',
-  'game.noAccount': '无需注册，也无需提供位置。',
-  'game.petDefault': '摸摸小动物',
-  'game.petNamed': '摸摸 {name}',
-  'game.imageAlt': '{name}，一只社区宠物',
-  'game.yourAffection': '你的爱意',
-  'game.tapHint': '点一下宠物，送出 +5 点爱意。',
-  'game.affectionGain': '+5 爱意',
-  'game.feedbackSweet': '真乖！+5',
-  'game.feedbackHappy': '好开心！+5',
-  'game.feedbackWarm': '暖暖的 +5',
-  'game.feedbackGlad': '有你真好 +5',
-  'game.trickHop': '蹦！+5',
-  'game.trickFlip': '翻跟头！+5',
-  'game.trickSpin': '转圈圈！+5',
-  'game.trickDash': '撒欢跑！+5',
-  'game.progress': '距离下一等级 {current}/100 点爱意',
-  'game.levelUp': '升到 {level} 级！',
-  'game.meetAnother': '遇见下一只',
-  'game.publish': '发布我的宠物',
-  'game.replace': '替换我的宠物',
-  'game.viewMine': '查看我的宠物',
-  'game.showCommunity': '查看社区宠物',
-  'game.openPetPage': '打开专属页',
-  'game.share': '分享这只宠物',
-  'game.report': '举报',
-  'game.delete': '删除',
-  'game.timesPetted': '已被抚摸 {count} 次',
-  'game.near': '来自 {location} 附近',
-  'game.noPets': '社区里还没有公开宠物。',
-  'game.noPetsAtLocation': '这座城市附近暂时没有公开宠物。',
-  'game.beFirst': '来发布第一只吧。',
-  'game.findingLocation': '正在寻找 {location} 附近的宠物…',
-  'game.loadingPet': '正在寻找社区宠物…',
-  'game.loadFailed': '暂时无法加载社区宠物。',
-  'game.rateLimited': '点得真快！请在 10 秒后再试。',
-  'game.syncFailed': '本机爱意已保存，但共享计数未能更新。',
-  'game.communityUnavailable': '社区宠物暂时不可用，但你仍然可以摸摸这只小猫。',
-  'game.trust': '共享照片会移除元数据、重新编码、接受审核，并在 90 天后删除。',
-  'game.ownerKey': '匿名所有者密钥只保存在这个浏览器中。',
-  'game.status.pending': '正在等待审核。',
-  'game.status.review': '人工审核员正在进一步查看。',
-  'game.status.rejected': '这次投稿无法公开。',
-  'game.status.expired': '这只宠物已不再公开。',
-  'game.status.approved': '已发布到社区。',
-  'game.status.publicUntil': '公开至 {date}。',
-  'game.submitted': '宠物已提交安全审核。通过后即可分享公开链接。',
-  'game.submittedNoKey': '宠物已提交，但浏览器无法保存所有者密钥。',
-  'game.statusRefreshFailed': '宠物已提交，但暂时无法刷新审核状态。',
-  'game.deleteConfirmTitle': '删除你的宠物？',
-  'game.deleteConfirmBody': '这会永久删除资料、照片、位置、举报和匿名所有者密钥，且无法撤销。',
-  'game.deleteConfirmAction': '永久删除',
-  'game.deleted': '宠物及所有者密钥已删除。',
-  'game.deleteFailed': '无法删除宠物，请重试。',
-  'game.ownerLoadFailed': '无法加载你的宠物。',
-  'map.title': '世界各地的宠物',
-  'map.explore': '展开宠物地图',
-  'map.recentActivity': '有人刚刚在 {city} 摸了摸',
-  'map.collapse': '收起宠物地图',
-  'map.description': '公开标记仅显示可选的城市级位置；实时脉冲绝不会暴露访客位置。',
-  'map.loading': '正在加载宠物城市…',
-  'map.failed': '宠物地图暂时不可用。',
-  'map.empty': '还没有宠物公开所在城市。',
-  'map.markerLabelSingle': '{location}：{pets} 只宠物，{affection} 次爱意。遇见这里的宠物。',
-  'map.markerLabelPlural': '{location}：{pets} 只宠物，{affection} 次爱意。遇见这里的宠物。',
-  'map.privacy': '标记只显示公开的城市级位置，不显示精确地址。',
-  'map.dataCredit': '位置数据 © GeoNames',
-  'map.footnote': '实时脉冲使用宠物公开城市或随机视觉位置；点击时绝不会定位访客。',
-  'upload.eyebrow': '加入社区',
-  'upload.title': '分享你的宠物',
-  'upload.close': '关闭宠物上传窗口',
-  'upload.photo': '宠物照片',
-  'upload.photoHelp': '选择或拖放 JPEG、PNG 或 WebP，最大 10 MB',
-  'upload.dropActive': '将宠物照片拖放到这里',
-  'upload.stepPhoto': '第 1 步（共 2 步）· 调整照片',
-  'upload.stepDetails': '第 2 步（共 2 步）· 宠物信息',
-  'upload.continue': '继续',
-  'upload.back': '返回',
-  'upload.photoReady': '照片已准备好',
-  'upload.editPhoto': '编辑照片',
-  'upload.actualPreview': '实际显示效果',
-  'upload.cropHelp':
-    '拖动照片调整宠物位置，也可以使用下方的滑杆调整大小和移动照片。',
-  'upload.rotateLeft': '逆时针旋转',
-  'upload.rotateRight': '顺时针旋转',
-  'upload.zoom': '照片大小',
-  'upload.zoomIn': '放大',
-  'upload.zoomOut': '缩小',
-  'upload.positionX': '水平位置',
-  'upload.positionY': '垂直位置',
-  'upload.changePhoto': '重新选择照片',
-  'upload.reset': '重置照片',
-  'upload.preparing': '正在准备照片…',
-  'upload.preparingReplacement': '正在准备新照片…',
-  'upload.nickname': '宠物昵称',
-  'upload.nicknamePlaceholder': '糯米',
-  'upload.bio': '简短介绍',
-  'upload.bioPlaceholder': '专业毛毯质检员。',
-  'upload.locationTitle': '宠物的大致位置',
-  'upload.locationHelp': '可选。浏览器会先降低位置精度，只保存并公开附近城市。',
-  'upload.locationUse': '使用大致位置',
-  'upload.locationAdd': '添加大致位置',
-  'upload.locationFinding': '正在查找附近城市…',
-  'upload.locationConsent': '我同意与宠物一起公开这个大致城市。',
-  'upload.locationRemove': '移除位置',
-  'upload.consent': '我有权分享这张照片，并同意它在审核通过后最多公开 90 天。',
-  'upload.security': '服务器会移除照片元数据、生成较小的 WebP 副本，并在公开前进行审核。',
-  'upload.submit': '提交审核',
-  'upload.verification': '人机验证',
-  'upload.submitting': '正在提交…',
-  'upload.replace': '替换我的宠物',
-  'upload.error.photo': '请选择小于 10 MB 的支持格式宠物照片。',
-  'upload.error.singlePhoto': '每次请选择一张宠物照片。',
-  'upload.error.processing': '无法处理这张照片，请重新选择后再试。',
-  'upload.error.nickname': '请输入宠物昵称。',
-  'upload.error.consent': '请确认你有权公开这张照片。',
-  'upload.error.locationConsent': '请确认公开大致城市，或移除位置。',
-  'upload.error.verification': '请完成人机验证。',
-  'upload.error.generic': '无法提交宠物，请重试。',
-  'upload.error.rateLimited': '提交次数过多，请等待一分钟后重试。',
-  'upload.error.locationUnavailable': '城市查询暂时不可用。请稍后重试，也可不添加位置继续。',
-  'upload.error.locationNotFound': '找不到附近城市。你仍可在不添加位置的情况下分享。',
-  'upload.formErrors': '请修正标出的项目。',
-  'report.title': '举报 {name}',
-  'report.close': '关闭举报窗口',
-  'report.reason': '原因',
-  'report.send': '提交举报',
-  'report.sending': '正在发送…',
-  'report.done': '完成',
-  'report.success': '谢谢，这只宠物将接受审核。',
-  'report.error.verification': '请先完成人机验证。',
-  'report.error.generic': '无法提交举报。',
-  'report.reason.not-a-pet': '不是宠物或动物',
-  'report.reason.sexual': '色情内容',
-  'report.reason.violent': '血腥或暴力内容',
-  'report.reason.hate': '仇恨内容',
-  'report.reason.personal-information': '个人信息',
-  'report.reason.spam': '垃圾信息或推广',
-  'report.reason.other': '其他安全问题',
-  'share.title': '复制分享链接',
-  'share.description': '浏览器无法自动复制。请选择下面的链接并手动复制。',
-  'share.close': '关闭分享窗口',
-  'share.link': '分享链接',
-  'share.select': '选中链接',
-  'share.done': '完成',
-  'share.copied': '链接已复制。',
-  'share.shared': '已分享。',
-  'share.manual': '请从窗口中复制链接。',
-  'share.messageTitle': '复制分享内容',
-  'share.messageDescription': '浏览器无法自动复制。请选择下面的内容并手动复制。',
-  'share.message': '分享内容',
-  'share.selectMessage': '选中内容',
-  'share.messageCopied': '内容已复制。',
-  'share.manualMessage': '请从窗口中复制内容。',
-  'dialog.cancel': '取消',
-  'petPage.eyebrow': '认识 {name}',
-  'petPage.intro': '这是 {name} 在 Pet Clicker 的小小专属角落。',
-  'petPage.storyLabel': '关于 {name}',
-  'petPage.pettedCount': '被摸摸 {count} 次',
-  'petPage.tapHint': '点击照片，送出 +5 点爱意。',
-  'petPage.more': '遇见更多宠物',
-  'petPage.visitEyebrow': '这次相遇',
-  'petPage.visitTitle': '和 {name} 待一会儿',
-  'petPage.visitBody': '摸摸照片、积累自己的进度，也给它留下一点爱意。',
-  'petPage.unavailableTitle': '这只宠物已不再公开',
-  'petPage.unavailableBody': '它可能已被替换、删除、移除，或已达到 90 天分享期限。',
-  'petPage.loadFailedTitle': '无法加载这只宠物',
-  'petPage.tryAgain': '重试',
-  'petPage.privacy': '公开宠物照片经过审核、移除元数据，并在 90 天后删除。',
-  'review.private': '私密审核',
-  'review.title': '审核社区宠物',
-  'review.description': '请同时检查照片和资料文字。邮件链接会在七天后过期，并在作出决定后失效。',
-  'review.opening': '正在打开安全审核…',
-  'review.invalid': '审核链接无效、已过期或已经使用。',
-  'review.imageMissing': '审核照片已不可用。',
-  'review.reason': '审核原因：{reason}',
-  'review.expires': '链接有效至 {date}。',
-  'review.keep': '保留公开状态',
-  'review.publish': '批准并发布',
-  'review.remove': '移除宠物',
-  'review.reject': '拒绝投稿',
-  'review.confirmTitle': '确认审核决定',
-  'review.confirmBody': '保存决定后，这个一次性审核链接将立即失效。',
-  'review.saved': '决定已保存：{action}。',
-  'review.saveFailed': '无法保存审核决定。',
-  'footer.by': '一个',
-  'footer.brand': 'Orangely 项目',
-  'footer.privacy': '隐私',
-  'footer.terms': '条款',
-  'footer.contact': '联系',
-  'footer.nav': '法律与联系方式',
-  'notFound.eyebrow': '404 — 宠物走丢了',
-  'notFound.title': '这个页面溜走了。',
-  'notFound.body': '首页的小猫还在等你，全球计数也在那里。',
-  'notFound.action': '返回 Pet Clicker',
-  'legal.updated': '生效及最后更新日期：2026 年 12 月 22 日',
-};
 
 export type TranslationKey = keyof typeof en;
 export type TranslationParams = Record<string, string | number>;
@@ -630,12 +348,34 @@ interface LocaleContextValue {
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
+let cachedZh: Record<TranslationKey, string> | null = null;
+let zhPromise: Promise<Record<TranslationKey, string>> | null = null;
+
+function loadZhDictionary(): Promise<Record<TranslationKey, string>> {
+  if (cachedZh) return Promise.resolve(cachedZh);
+  zhPromise ??= import('./i18n.zh')
+    .then((module) => {
+      cachedZh = module.zh;
+      return module.zh;
+    })
+    .catch((error) => {
+      zhPromise = null;
+      throw error;
+    });
+  return zhPromise;
+}
+
 function storedLocale(): Locale {
   try {
-    return localStorage.getItem(LOCALE_STORAGE_KEY) === 'zh' ? 'zh' : 'en';
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (saved === 'zh' || saved === 'en') return saved;
   } catch {
-    return 'en';
+    // Fall back to browser language detection.
   }
+  if (typeof navigator !== 'undefined') {
+    return detectBrowserLocale(navigator.languages, navigator.language);
+  }
+  return 'en';
 }
 
 function interpolate(template: string, params?: TranslationParams): string {
@@ -649,6 +389,9 @@ function interpolate(template: string, params?: TranslationParams): string {
 
 export function LocaleProvider({children}: {children: ReactNode}) {
   const [locale, setLocaleState] = useState<Locale>(storedLocale);
+  const [zhDict, setZhDict] = useState<Record<TranslationKey, string> | null>(
+    () => cachedZh,
+  );
 
   const setLocale = useCallback((nextLocale: Locale) => {
     setLocaleState(nextLocale);
@@ -663,10 +406,25 @@ export function LocaleProvider({children}: {children: ReactNode}) {
     document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
   }, [locale]);
 
+  useEffect(() => {
+    if (locale !== 'zh' || zhDict) return;
+    let disposed = false;
+    void loadZhDictionary()
+      .then((dict) => {
+        if (!disposed) setZhDict(dict);
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+    };
+  }, [locale, zhDict]);
+
   const t = useCallback(
-    (key: TranslationKey, params?: TranslationParams) =>
-      interpolate((locale === 'zh' ? zh : en)[key], params),
-    [locale],
+    (key: TranslationKey, params?: TranslationParams) => {
+      const dictionary = locale === 'zh' && zhDict ? zhDict : en;
+      return interpolate(dictionary[key], params);
+    },
+    [locale, zhDict],
   );
 
   const value = useMemo<LocaleContextValue>(

@@ -124,7 +124,12 @@ export async function handlePetReport(
   ) {
     return jsonError('Invalid report', 400);
   }
-  if (!(await verifyTurnstile(body.turnstileToken, env))) {
+  if (
+    !(await verifyTurnstile(body.turnstileToken, env, {
+      remoteIp: request.headers.get('CF-Connecting-IP'),
+      expectedAction: 'report',
+    }))
+  ) {
     return jsonError('Human verification failed', 403);
   }
 

@@ -8,6 +8,7 @@ import PetImageCropPreview from './PetImageCropPreview';
 
 interface DetailsFieldErrors {
   nickname?: string;
+  bio?: string;
   location?: string;
   consent?: string;
 }
@@ -26,6 +27,7 @@ export interface PetUploadDetailsController {
   consent: boolean;
   errors: DetailsFieldErrors;
   nicknameRef: RefObject<HTMLInputElement | null>;
+  bioRef: RefObject<HTMLTextAreaElement | null>;
   locationConsentRef: RefObject<HTMLInputElement | null>;
   consentRef: RefObject<HTMLInputElement | null>;
   setNickname: (value: string) => void;
@@ -66,6 +68,7 @@ export default function PetUploadDetailsStep({
     consent,
     errors,
     nicknameRef,
+    bioRef,
     locationConsentRef,
     consentRef,
     setNickname,
@@ -138,13 +141,24 @@ export default function PetUploadDetailsStep({
           {t('upload.bio')}
         </span>
         <textarea
+          ref={bioRef}
           value={bio}
           onChange={(event) => setBio(event.target.value)}
           maxLength={160}
           rows={3}
           className="scroll-quiet w-full resize-none rounded-xl border border-hairline bg-surface-sunken px-4 py-3 text-ink outline-none focus:border-accent-icon"
           placeholder={t('upload.bioPlaceholder')}
+          aria-invalid={Boolean(errors.bio)}
+          aria-describedby={errors.bio ? 'pet-bio-error' : undefined}
         />
+        {errors.bio && (
+          <span
+            id="pet-bio-error"
+            className="mt-2 block text-sm font-semibold text-danger"
+          >
+            {errors.bio}
+          </span>
+        )}
         <span className="mt-1 block text-right text-xs text-ink-muted">
           {bio.length}/160
         </span>
@@ -264,7 +278,17 @@ export default function PetUploadDetailsStep({
 
       <div className="flex gap-2 rounded-xl border border-success-line bg-success-surface p-3 text-xs leading-5 text-success-ink">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-        {t('upload.security')}
+        <span>
+          {t('upload.security')}{' '}
+          <a
+            href="/journal/what-happens-to-a-pet-photo/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold underline underline-offset-2 hover:text-ink"
+          >
+            {t('upload.securityLearnMore')}
+          </a>
+        </span>
       </div>
     </div>
   );

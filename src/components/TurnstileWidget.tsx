@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {useI18n} from '../lib/i18n';
 import {useTheme} from '../lib/theme';
 
 interface TurnstileApi {
@@ -7,6 +8,7 @@ interface TurnstileApi {
     options: {
       sitekey: string;
       theme: 'light' | 'dark';
+      action?: string;
       callback: (token: string) => void;
       'expired-callback': () => void;
       'error-callback': () => void;
@@ -35,25 +37,25 @@ function loadTurnstile(): Promise<void> {
     const existing = document.querySelector<HTMLScriptElement>(
       'script[data-pet-clicker-turnstile]',
     );
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), {once: true});
-      existing.addEventListener('error', () => reject(new Error('load failed')), {
-        once: true,
-      });
-      return;
+    const script = existing ?? document.createElement('script');
+    const onLoad = () => resolve();
+    const onError = () => {
+      // Clear the cached promise and remove the failed tag so reopening the
+      // dialog or retrying on a recovered connection can fetch the script again.
+      turnstileScript = null;
+      script.remove();
+      reject(new Error('load failed'));
+    };
+    script.addEventListener('load', onLoad, {once: true});
+    script.addEventListener('error', onError, {once: true});
+    if (!existing) {
+      script.src =
+        'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.dataset.petClickerTurnstile = 'true';
+      document.head.append(script);
     }
-
-    const script = document.createElement('script');
-    script.src =
-      'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    script.async = true;
-    script.defer = true;
-    script.dataset.petClickerTurnstile = 'true';
-    script.addEventListener('load', () => resolve(), {once: true});
-    script.addEventListener('error', () => reject(new Error('load failed')), {
-      once: true,
-    });
-    document.head.append(script);
   });
 
   return turnstileScript;
@@ -61,15 +63,18 @@ function loadTurnstile(): Promise<void> {
 
 interface TurnstileWidgetProps {
   siteKey: string;
+  action?: 'upload' | 'report';
   onToken: (token: string | null) => void;
   resetSignal?: number;
 }
 
 export default function TurnstileWidget({
   siteKey,
+  action,
   onToken,
   resetSignal = 0,
 }: TurnstileWidgetProps) {
+  const {t} = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const [loadError, setLoadError] = useState(false);
   const theme = useTheme();
@@ -77,6 +82,7 @@ export default function TurnstileWidget({
   useEffect(() => {
     let disposed = false;
     let widgetId: string | null = null;
+    setLoadError(false);
     onToken(null);
 
     void loadTurnstile()
@@ -87,6 +93,7 @@ export default function TurnstileWidget({
         widgetId = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
           theme,
+          ...(action ? {action} : {}),
           callback: (token) => onToken(token),
           'expired-callback': () => onToken(null),
           'error-callback': () => {
@@ -107,15 +114,14 @@ export default function TurnstileWidget({
         window.turnstile.remove(widgetId);
       }
     };
-  }, [onToken, resetSignal, siteKey, theme]);
+  }, [action, onToken, resetSignal, siteKey, theme]);
 
   return (
     <div>
       <div ref={containerRef} className="min-h-[65px]" />
       {loadError && (
-        <p className="mt-2 text-sm text-danger">
-          Human verification could not load. Check your connection and try
-          again.
+        <p className="mt-2 text-sm text-danger" role="alert">
+          {t('turnstile.loadFailed')}
         </p>
       )}
     </div>

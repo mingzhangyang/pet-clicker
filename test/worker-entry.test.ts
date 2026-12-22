@@ -110,6 +110,60 @@ describe('Worker API', () => {
     }
   });
 
+  it('streams multipart uploads without Content-Length and rejects oversized streams with 413', async () => {
+    const boundary = '----pet-clicker-stream-test';
+    const smallPayload = new TextEncoder().encode(
+      `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="nickname"\r\n\r\n` +
+        `Mochi\r\n` +
+        `--${boundary}--\r\n`,
+    );
+    const smallStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(smallPayload);
+        controller.close();
+      },
+    });
+    const smallRequest = new Request('https://example.com/api/pets', {
+      method: 'POST',
+      headers: {
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'CF-Connecting-IP': '192.0.2.81',
+      },
+      body: smallStream,
+    });
+    expect(smallRequest.headers.has('Content-Length')).toBe(false);
+    const smallResponse = await exports.default.fetch(smallRequest);
+    expect(smallResponse.status).toBe(400);
+
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent >= 11) {
+          controller.close();
+          return;
+        }
+        sent += 1;
+        controller.enqueue(chunk);
+      },
+    });
+    const oversizedRequest = new Request('https://example.com/api/pets', {
+      method: 'POST',
+      headers: {
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'CF-Connecting-IP': '192.0.2.82',
+      },
+      body: oversizedStream,
+    });
+    expect(oversizedRequest.headers.has('Content-Length')).toBe(false);
+    const oversizedResponse = await exports.default.fetch(oversizedRequest);
+    expect(oversizedResponse.status).toBe(413);
+    expect(await oversizedResponse.json()).toEqual({
+      error: 'Upload must be smaller than 10 MB',
+    });
+  });
+
   it('returns structured method, upgrade, and not-found errors', async () => {
     const wrongClickMethod = await exports.default.fetch(
       new Request('https://example.com/api/click'),

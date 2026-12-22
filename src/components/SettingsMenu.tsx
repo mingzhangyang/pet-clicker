@@ -1,4 +1,4 @@
-import {Info, Settings, Volume2, VolumeX} from 'lucide-react';
+import {BookOpen, Info, Settings, Volume2, VolumeX} from 'lucide-react';
 import {useEffect, useId, useRef, useState} from 'react';
 import {useI18n} from '../lib/i18n';
 import LanguageOption from './settings/LanguageOption';
@@ -80,7 +80,7 @@ export default function SettingsMenu({
       {open && (
         <div
           id={panelId}
-          className="absolute right-0 top-full z-50 mt-2 flex min-w-max flex-col gap-1 rounded-2xl border border-hairline bg-surface p-2 shadow-xl"
+          className="absolute right-0 top-full z-50 mt-2 flex min-w-max max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-hairline bg-surface p-2 shadow-xl"
         >
           <LanguageOption />
           <ThemeOption />
@@ -107,6 +107,10 @@ export default function SettingsMenu({
           >
             <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
             {t('menu.about')}
+          </a>
+          <a href="/journal/" className="menu-item">
+            <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {t('menu.journal')}
           </a>
         </div>
       )}

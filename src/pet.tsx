@@ -22,7 +22,6 @@ import {
   type PetImpressionSource,
 } from '../shared/product-analytics';
 import type {
-  ClickResponse,
   CommunityConfig,
   PetSummary,
 } from '../shared/types';
@@ -34,16 +33,20 @@ import GlobalMilestone from './components/GlobalMilestone';
 import GameProgress from './components/GameProgress';
 import PresenceIndicator from './components/PresenceIndicator';
 import SettingsMenu from './components/SettingsMenu';
-import PetReportDialog from './components/PetReportDialog';
 import PetShareButton from './components/PetShareButton';
 import SiteFooter from './components/SiteFooter';
 import useComboStreak from './hooks/useComboStreak';
+import useFactCards from './hooks/useFactCards';
+import useFloatingFeedback from './hooks/useFloatingFeedback';
 import useLiveStream from './hooks/useLiveStream';
 import useGameProgress from './hooks/useGameProgress';
 import useStreak from './hooks/useStreak';
 import usePetSound from './hooks/usePetSound';
 import useStoredSound from './hooks/useStoredSound';
-import type {FeedbackItem} from './types';
+import {
+  FACT_CARD_CATALOG,
+  type FactCardId,
+} from './lib/fact-card-catalog';
 import {
   isCommunityConfig,
   isPetSummary,
@@ -54,34 +57,23 @@ import {recordProductMetric} from './lib/product-metrics';
 import {LocaleProvider, useI18n} from './lib/i18n';
 import {petFeedbackOrigin} from './lib/pet-feedback';
 import {pickFeedbackTextKey} from './lib/pet-tricks';
+import {isClickResponse} from './lib/stream-guards';
 import {browserVisitorId} from './lib/visitor';
 import './index.css';
 
 const PET_PATH_PATTERN =
   /^\/pet\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/?$/i;
-// Matches the `.pet-feedback` animation. Past that the element is fully
-// transparent, so keeping it is keeping a node nobody can see.
-const FEEDBACK_LIFETIME_MS = 700;
-// How soon a sweep that cleared nothing tries again. See the sweep effect.
-const FEEDBACK_SWEEP_RETRY_MS = 16;
-// A ceiling for the pathological case -- a held-down mouse, a script -- so the
-// list cannot outgrow what a screen could show even if a sweep is delayed.
-const MAX_FLOATING_TEXTS = 30;
+const FactCardPreview = lazy(() => import('./components/FactCardPreview'));
+const FactCardCollectionDialog = lazy(
+  () => import('./components/FactCardCollectionDialog'),
+);
+const PetReportDialog = lazy(() => import('./components/PetReportDialog'));
 const StreakMilestoneReveal = lazy(
   () => import('./components/StreakMilestoneReveal'),
 );
 
 function petIdFromPath(): string | null {
   return window.location.pathname.match(PET_PATH_PATTERN)?.[1] ?? null;
-}
-
-function isClickResponse(value: unknown): value is ClickResponse {
-  return (
-    isRecord(value) &&
-    value.success === true &&
-    typeof value.globalClicks === 'number' &&
-    Number.isFinite(value.globalClicks)
-  );
 }
 
 function PetPage() {
@@ -97,16 +89,28 @@ function PetPage() {
   const {progress, advance} = useGameProgress();
   const {
     streak,
+    displayCount: streakDisplayCount,
     milestone: streakMilestone,
     recordVisit: recordStreakVisit,
     dismissMilestone: dismissStreakMilestone,
   } = useStreak();
+  const {
+    collection: factCardCollection,
+    previewId: factCardPreviewId,
+    unlockForLevel: unlockFactCardForLevel,
+    dismissPreview: dismissFactCardPreview,
+  } = useFactCards(progress.level, streakDisplayCount);
   const {registerClick, milestone: comboMilestone} = useComboStreak();
   const {globalClicks, presence, recordClicks} = useLiveStream({
     trackMapEvents: false,
   });
   const [reportOpen, setReportOpen] = useState(false);
-  const [floating, setFloating] = useState<FeedbackItem[]>([]);
+  const [factCollectionOpen, setFactCollectionOpen] = useState(false);
+  const [initialFactCardId, setInitialFactCardId] =
+    useState<FactCardId | null>(null);
+  const factCollectionRecordedRef = useRef(false);
+  const factSourceRecordedRef = useRef(false);
+  const {items: floating, add: addFloatingFeedback} = useFloatingFeedback();
 
   useEffect(() => {
     if (streakMilestone !== null) {
@@ -207,33 +211,20 @@ function PetPage() {
     };
   }, []);
 
-  // Aimed at the oldest entry rather than restarted on every change. Petting is
-  // the one thing a visitor does continuously, and a timer that resets on each
-  // new label never fired at all under a steady click -- the finished
-  // animations just accumulated. Entries are appended in order, so the head is
-  // always the next to go, and one sweep clears everything already due.
-  //
-  // A sweep that clears nothing re-arms itself. A timeout can run a hair before
-  // the deadline it was handed -- the clock the scheduler works from is not the
-  // one `Date.now()` reads -- and then the filter drops no entry, which leaves
-  // the head, and so this effect's dependency, exactly as it was. Without the
-  // retry no later timer would ever be scheduled and the labels would pile up
-  // for the life of the tab.
-  const nextFeedbackExpiry = floating[0]?.expiresAt;
-  useEffect(() => {
-    if (nextFeedbackExpiry === undefined) return;
-    let timer = 0;
-    const sweep = () => {
-      const now = Date.now();
-      setFloating((items) => items.filter((item) => item.expiresAt > now));
-      timer = window.setTimeout(sweep, FEEDBACK_SWEEP_RETRY_MS);
-    };
-    timer = window.setTimeout(
-      sweep,
-      Math.max(0, nextFeedbackExpiry - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [nextFeedbackExpiry]);
+  const openFactCollection = (cardId: FactCardId | null = null) => {
+    setInitialFactCardId(cardId);
+    setFactCollectionOpen(true);
+    if (!factCollectionRecordedRef.current) {
+      factCollectionRecordedRef.current = true;
+      recordProductMetric({event: 'fact_collection_opened'});
+    }
+  };
+
+  const recordFactSourceOpened = () => {
+    if (factSourceRecordedRef.current) return;
+    factSourceRecordedRef.current = true;
+    recordProductMetric({event: 'fact_source_opened'});
+  };
 
   const recordImpression = () => {
     if (!pet || impressionRecorded.current) return;
@@ -250,31 +241,54 @@ function PetPage() {
     const advancement = advance();
     const comboHit = registerClick();
     triggerSound(advancement.leveledUp ? 'milestone' : 'pet');
+    let currentStreakDays = streakDisplayCount;
+    let streakJustRecorded = false;
     if (!firstInteractionRecorded.current) {
       firstInteractionRecorded.current = true;
       recordProductMetric({event: 'first_pet_interaction'});
-      recordStreakVisit();
+      currentStreakDays = recordStreakVisit().count;
+      streakJustRecorded = true;
     }
     if (advancement.leveledUp) {
       recordProductMetric({event: 'level_completed'});
-      setMessage(t('game.levelUp', {level: advancement.progress.level}));
       fireLevelUpConfetti();
+    }
+    if (advancement.leveledUp || streakJustRecorded) {
+      const unlockedCardId = unlockFactCardForLevel(
+        advancement.progress.level,
+        currentStreakDays,
+      );
+      if (unlockedCardId) {
+        recordProductMetric({event: 'fact_card_unlocked'});
+        if (advancement.leveledUp) {
+          void import('./lib/fact-cards')
+            .then(({factCardById}) => {
+              setMessage(
+                t('facts.levelAnnouncement', {
+                  level: advancement.progress.level,
+                  title: factCardById(unlockedCardId).copy[locale].title,
+                }),
+              );
+            })
+            .catch(() => {
+              setMessage(
+                t('game.levelUp', {level: advancement.progress.level}),
+              );
+            });
+        }
+      } else if (advancement.leveledUp) {
+        setMessage(t('game.levelUp', {level: advancement.progress.level}));
+      }
     }
     const eventId = crypto.randomUUID();
     const origin = petFeedbackOrigin(event);
-    setFloating((items) =>
-      [
-        ...items,
-        {
-          id: eventId,
-          x: origin.x,
-          y: origin.y - 30,
-          text: t(pickFeedbackTextKey(null)),
-          expiresAt: Date.now() + FEEDBACK_LIFETIME_MS,
-          ...(comboHit ? {variant: 'combo' as const} : {}),
-        },
-      ].slice(-MAX_FLOATING_TEXTS),
-    );
+    addFloatingFeedback({
+      id: eventId,
+      x: origin.x,
+      y: origin.y - 30,
+      text: t(pickFeedbackTextKey(null)),
+      ...(comboHit ? {variant: 'combo' as const} : {}),
+    });
 
     const location = pet.location ?? displayLocation;
     void fetch('/api/click', {
@@ -302,7 +316,12 @@ function PetPage() {
         }
         if (typeof data.petClicks === 'number') {
           setPet((current) =>
-            current ? {...current, petCount: data.petClicks!} : current,
+            current
+              ? {
+                  ...current,
+                  petCount: Math.max(current.petCount, data.petClicks!),
+                }
+              : current,
           );
         }
         recordClicks(data.globalClicks);
@@ -318,16 +337,18 @@ function PetPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink-strong">
-      <header className="border-b border-hairline px-6 py-5">
-        <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-3">
+      <header className="border-b border-hairline px-4 py-4 sm:px-6">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2">
           <Brand compact />
-          <div className="flex items-center gap-1.5">
-            <AffectionCounter count={globalClicks} />
-            <PresenceIndicator count={presence} />
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <SettingsMenu
               soundEnabled={soundEnabled}
               onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
             />
+          </div>
+          <div className="flex w-full shrink-0 items-center justify-center gap-1.5 sm:w-auto sm:ml-auto sm:gap-3">
+            <AffectionCounter count={globalClicks} />
+            <PresenceIndicator count={presence} />
           </div>
         </div>
       </header>
@@ -516,10 +537,28 @@ function PetPage() {
                   </p>
                 </div>
 
-                <GameProgress progress={progress} streakCount={streak.count} />
+                <GameProgress
+                  progress={progress}
+                  unlockedFactCards={factCardCollection.unlockedIds.length}
+                  totalFactCards={FACT_CARD_CATALOG.length}
+                  onOpenFactCards={() => openFactCollection()}
+                  streakCount={streakDisplayCount}
+                  unlockedFactCardIds={factCardCollection.unlockedIds}
+                />
                 <ComboCelebration count={comboMilestone} />
+                {factCardPreviewId && (
+                  <div className="mt-3">
+                    <Suspense fallback={null}>
+                      <FactCardPreview
+                        cardId={factCardPreviewId}
+                        onView={() => openFactCollection(factCardPreviewId)}
+                        onDismiss={dismissFactCardPreview}
+                      />
+                    </Suspense>
+                  </div>
+                )}
                 <GlobalMilestone count={globalClicks} />
-                {streakMilestone !== null && (
+                {streakMilestone !== null && !factCardPreviewId && (
                   <div className="mt-3">
                     <Suspense fallback={null}>
                       <StreakMilestoneReveal
@@ -557,11 +596,26 @@ function PetPage() {
         </div>
       </main>
 
-      <PetReportDialog
-        pet={reportOpen ? pet : null}
-        siteKey={config?.turnstileSiteKey ?? ''}
-        onClose={() => setReportOpen(false)}
-      />
+      {reportOpen && pet && (
+        <Suspense fallback={null}>
+          <PetReportDialog
+            pet={pet}
+            siteKey={config?.turnstileSiteKey ?? ''}
+            onClose={() => setReportOpen(false)}
+          />
+        </Suspense>
+      )}
+      {factCollectionOpen && (
+        <Suspense fallback={null}>
+          <FactCardCollectionDialog
+            open
+            unlockedIds={factCardCollection.unlockedIds}
+            initialCardId={initialFactCardId}
+            onClose={() => setFactCollectionOpen(false)}
+            onSourceOpen={recordFactSourceOpened}
+          />
+        </Suspense>
+      )}
       <SiteFooter />
     </div>
   );

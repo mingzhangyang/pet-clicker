@@ -237,7 +237,8 @@ npm run deploy
   点击缓存和当前数据中心的图片 Cache API 条目，不必等 TTL 过期。其他数据中心最多保留
   5 分钟，浏览器不再自行保存公开原图。
 - **Worker 响应不会被 CDN 自动缓存。** 公开图片和分享卡片图都显式走 `caches.default`，
-  否则每次浏览都是一次 D1 读加一次 R2 GET。边缘 TTL 都取 300 秒；公开原图对浏览器使用
+  否则每次浏览都是一次 D1 读加一次 R2 GET。两者都用标准化 cache key（剥离查询参数），
+  避免任意 query string 击穿缓存或逃逸下架清理。边缘 TTL 都取 300 秒；公开原图对浏览器使用
   `private, no-store`，Cache API 内部另存共享响应，不把边缘 TTL 发给浏览器。
 - **点击限流有两道。** 每访客那道的键取自客户端可自选的 `X-Pet-Visitor-Id`，单靠它换个
   UUID 就能绕过；`CLICK_NETWORK_RATE_LIMITER` 按 IP 兜底，是不能被轮换掉的那道。
@@ -275,8 +276,7 @@ npx wrangler d1 migrations list pet-clicker-community --remote
 npx wrangler d1 execute pet-clicker-community --remote --command "PRAGMA foreign_keys"
 ```
 
-同一套 `npm run verify` 由 `.github/workflows/verify.yml` 在每个 pull request 和
-`main` push 上强制执行；失败时保留 Playwright trace 与截图供排查。
+发布前在本地完整运行 `npm run verify`，确认类型、单元测试、构建产物审计与端到端回归全部通过。
 
 部署后观察一次每日清理 cron 的 `pet_cleanup_complete` 日志，以及首个刷新周期后
 `pets.pet_count` 是否正常增长。

@@ -156,6 +156,14 @@ export interface ModerationQueueMessage {
 
 export type ReviewDecision = 'approve' | 'reject' | 'remove';
 
+export interface ReviewReportSummary {
+  total: number;
+  reasons: Array<{
+    reason: ReportReason;
+    count: number;
+  }>;
+}
+
 export interface ReviewSession {
   pet: {
     id: string;
@@ -167,4 +175,5 @@ export interface ReviewSession {
   };
   caseKind: 'upload' | 'report';
   expiresAt: string;
+  reportSummary?: ReviewReportSummary;
 }

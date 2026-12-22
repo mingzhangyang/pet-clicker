@@ -131,8 +131,14 @@ export async function handlePublicPetImage(
   // different pet each time, which is exactly what a browser cache cannot help
   // with. The edge TTL is deliberately much shorter than the browser's one hour:
   // an unpublished pet keeps being served until the entry expires.
+  // Normalize the cache key so arbitrary query parameters cannot bust the edge
+  // cache or evade `invalidatePublicPet`'s purge URL.
   const cache = caches.default;
-  const cacheKey = new Request(request.url, {method: 'GET'});
+  const cacheUrl = new URL(
+    `/api/pets/${encodeURIComponent(petId)}/image`,
+    request.url,
+  );
+  const cacheKey = new Request(cacheUrl, {method: 'GET'});
   const cached = await cache.match(cacheKey);
   if (cached) {
     return conditionalImageResponse(
@@ -211,8 +217,14 @@ export async function handlePetShareImage(
   // -- so a short shared cache keeps the billed image transform off the request
   // path. The trade-off is that an unpublished pet can linger in social previews
   // for up to the TTL; the share page itself stops resolving immediately.
+  // Normalize the cache key so query parameters cannot bypass the shared cache
+  // (avoiding extra billed Images transforms) or evade `invalidatePublicPet`.
   const cache = caches.default;
-  const cacheKey = new Request(request.url, {method: 'GET'});
+  const cacheUrl = new URL(
+    `/api/pets/${encodeURIComponent(petId)}/share-image`,
+    request.url,
+  );
+  const cacheKey = new Request(cacheUrl, {method: 'GET'});
   const cached = await cache.match(cacheKey);
   if (cached) {
     return request.method === 'HEAD'

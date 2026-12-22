@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {AlertTriangle, X} from 'lucide-react';
 import AppDialog from './AppDialog';
 import {useI18n} from '../lib/i18n';
@@ -11,6 +12,7 @@ interface ConfirmDialogProps {
   onClose: () => void;
   busy?: boolean;
   danger?: boolean;
+  children?: ReactNode;
 }
 
 export default function ConfirmDialog({
@@ -22,6 +24,7 @@ export default function ConfirmDialog({
   onClose,
   busy = false,
   danger = false,
+  children,
 }: ConfirmDialogProps) {
   const {t} = useI18n();
   return (
@@ -52,6 +55,7 @@ export default function ConfirmDialog({
           </button>
         </div>
         <p className="mt-4 text-sm leading-6 text-ink-muted">{body}</p>
+        {children}
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" onClick={onClose} disabled={busy} className="button-secondary">
             {t('dialog.cancel')}

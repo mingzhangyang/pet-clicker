@@ -22,12 +22,21 @@ export async function cleanupExpiredPets(env: Env): Promise<number> {
       `SELECT id, image_key
        FROM pets
        WHERE (status = 'approved' AND expires_at <= ?)
-          OR (status IN ('pending', 'review') AND created_at <= ?)
+          OR (
+            status IN ('pending', 'review')
+            AND created_at <= ?
+            AND NOT EXISTS (
+              SELECT 1 FROM moderation_cases
+              WHERE moderation_cases.pet_id = pets.id
+                AND moderation_cases.status = 'open'
+                AND moderation_cases.expires_at > ?
+            )
+          )
           OR (status = 'rejected' AND deleted_at <= ?)
           OR status IN ('deleted', 'expired')
        LIMIT ?`,
     )
-      .bind(now, pendingCutoff, pendingCutoff, CLEANUP_BATCH)
+      .bind(now, pendingCutoff, now, pendingCutoff, CLEANUP_BATCH)
       .all<{id: string; image_key: string}>();
 
     if (expired.results.length === 0) {

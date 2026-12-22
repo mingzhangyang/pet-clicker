@@ -1,5 +1,13 @@
-import {describe, expect, it} from 'vitest';
-import {petPageMetadata, rewritePetPage} from '../worker/pet-page';
+import {env} from 'cloudflare:workers';
+import {beforeAll, describe, expect, it} from 'vitest';
+import {
+  handlePetPage,
+  petPageMetadata,
+  rewritePetPage,
+} from '../worker/pet-page';
+import {applyCommunityMigrations, insertPet} from './support/community';
+
+beforeAll(applyCommunityMigrations);
 
 describe('Pet page', () => {
   it('builds safe noindex metadata for public and unavailable pet pages', async () => {
@@ -75,6 +83,58 @@ describe('Pet page', () => {
       /^fluffy .*… Send Mochi a little affection on Pet Clicker\.$/u,
     );
     expect(metadata.description).not.toContain('987');
+  });
+
+  it('does not forward conditional or range headers to the static shell asset', async () => {
+    const {petId} = await insertPet();
+    let assetRequest: Request | null = null;
+    const assets: Fetcher = {
+      fetch: async (input: RequestInfo | URL) => {
+        const req = input instanceof Request ? input : new Request(input);
+        assetRequest = req;
+        // A real static asset server would answer 304 to a matching ETag,
+        // which used to make `handlePetPage` return 503.
+        if (
+          req.headers.has('If-None-Match') ||
+          req.headers.has('If-Modified-Since') ||
+          req.headers.has('Range')
+        ) {
+          return new Response(null, {status: 304});
+        }
+        return new Response(
+          '<!doctype html><html><head><title>Pet unavailable — Pet Clicker</title><meta property="og:title" content="Default"></head><body></body></html>',
+          {
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              ETag: '"shell-etag"',
+              'Last-Modified': 'Thu, 30 Jul 2026 00:00:00 GMT',
+            },
+          },
+        );
+      },
+    } as Fetcher;
+
+    const response = await handlePetPage(
+      new Request(`https://example.com/pet/${petId}/`, {
+        headers: {
+          'If-None-Match': '"shell-etag"',
+          'If-Modified-Since': 'Thu, 30 Jul 2026 00:00:00 GMT',
+          Range: 'bytes=0-10',
+        },
+      }),
+      {...env, ASSETS: assets},
+      petId,
+    );
+
+    expect(response.status).toBe(200);
+    expect(assetRequest).not.toBeNull();
+    expect(assetRequest!.headers.has('If-None-Match')).toBe(false);
+    expect(assetRequest!.headers.has('If-Modified-Since')).toBe(false);
+    expect(assetRequest!.headers.has('Range')).toBe(false);
+    expect(response.headers.has('ETag')).toBe(false);
+    expect(response.headers.has('Last-Modified')).toBe(false);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.text()).toContain('Mochi | Pet Clicker');
   });
 });
 

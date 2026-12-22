@@ -4,10 +4,35 @@ import {readLimitedJson} from '../request-body';
 import {isRecord} from '../validation';
 import {bearerToken, hashToken} from './auth';
 import {r2ImageResponse} from './images';
-import {approvePet, rejectPet} from './moderation';
+import {approvePet, openReportSummary, rejectPet} from './moderation';
 import type {ReviewRow} from './types';
 
-const MAX_REVIEW_JSON_BYTES = 1_024;
+const MAX_REVIEW_JSON_BYTES = 2_048;
+const MAX_REVIEW_REASON_LENGTH = 240;
+
+type ParsedReviewReason =
+  | {ok: true; value: string | null}
+  | {ok: false};
+
+function parseReviewReason(value: unknown): ParsedReviewReason {
+  if (value === undefined || value === null) {
+    return {ok: true, value: null};
+  }
+  if (typeof value !== 'string') {
+    return {ok: false};
+  }
+  if (/[\u0000-\u001f\u007f]/u.test(value)) {
+    return {ok: false};
+  }
+  const normalized = value.replace(/\s+/gu, ' ').trim();
+  if (normalized.length === 0) {
+    return {ok: true, value: null};
+  }
+  if (normalized.length > MAX_REVIEW_REASON_LENGTH) {
+    return {ok: false};
+  }
+  return {ok: true, value: normalized};
+}
 
 async function reviewFromToken(
   token: string,
@@ -67,6 +92,10 @@ export async function handleReviewSession(
   if (!review) {
     return jsonError('Review link is invalid or expired', 401);
   }
+  const reportSummary =
+    review.case_kind === 'report'
+      ? await openReportSummary(review.id, env)
+      : undefined;
   const session: ReviewSession = {
     pet: {
       id: review.id,
@@ -78,6 +107,7 @@ export async function handleReviewSession(
     },
     caseKind: review.case_kind,
     expiresAt: new Date(review.case_expires_at).toISOString(),
+    ...(reportSummary ? {reportSummary} : {}),
   };
   return noStoreJson(session);
 }
@@ -118,6 +148,11 @@ export async function handleReviewResolution(
   ) {
     return jsonError('Invalid review decision', 400);
   }
+  const parsedReason = parseReviewReason(body.reason);
+  if (!parsedReason.ok) {
+    return jsonError('Invalid review reason', 400);
+  }
+  const customReason = parsedReason.value;
   const decision: ReviewDecision = body.decision;
   const review = await reviewFromToken(body.token, env);
   if (!review) {
@@ -128,11 +163,13 @@ export async function handleReviewResolution(
   if (decision === 'approve') {
     applied = await approvePet(review, env, review.case_id);
   } else {
-    applied = await rejectPet(
-      review,
+    const defaultReason =
       decision === 'remove'
         ? 'Removed after a community report.'
-        : 'Not approved for public display.',
+        : 'Not approved for public display.';
+    applied = await rejectPet(
+      review,
+      customReason ?? defaultReason,
       env,
       review.case_id,
       decision,

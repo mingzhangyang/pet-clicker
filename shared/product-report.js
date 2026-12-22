@@ -1,6 +1,6 @@
 export const PRODUCT_ANALYTICS_DATASET = 'pet_clicker_product_events';
 
-const EVENT_LABELS = {
+export const EVENT_LABELS = {
   app_loaded: 'App loads',
   campaign_landing: 'Campaign landings',
   map_viewed: 'Map views',

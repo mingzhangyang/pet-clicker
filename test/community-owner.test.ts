@@ -208,6 +208,125 @@ describe('Community owner and review API', () => {
     );
     expect(response.status).toBe(401);
   });
+
+  it('surfaces open report reasons in review sessions and updates report rows on resolution', async () => {
+    const now = Date.now();
+
+    // Keeping an already-approved pet dismisses its open reports.
+    const kept = await insertPet({status: 'approved'});
+    const keepToken = crypto.randomUUID().replaceAll('-', '').repeat(2);
+    await env.COMMUNITY_DB.batch([
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO moderation_cases (
+          id, pet_id, kind, token_hash, status, created_at, expires_at
+        ) VALUES (?, ?, 'report', ?, 'open', ?, ?)`,
+      ).bind(crypto.randomUUID(), kept.petId, await sha256(keepToken), now, now + 60_000),
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO reports (id, pet_id, reason, status, created_at)
+         VALUES (?, ?, 'personal-information', 'reviewed', ?)`,
+      ).bind(crypto.randomUUID(), kept.petId, now),
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO reports (id, pet_id, reason, status, created_at)
+         VALUES (?, ?, 'personal-information', 'pending', ?)`,
+      ).bind(crypto.randomUUID(), kept.petId, now + 1),
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO reports (id, pet_id, reason, status, created_at)
+         VALUES (?, ?, 'spam', 'pending', ?)`,
+      ).bind(crypto.randomUUID(), kept.petId, now + 2),
+    ]);
+
+    const sessionRes = await exports.default.fetch(
+      new Request('https://example.com/api/review/session', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({token: keepToken}),
+      }),
+    );
+    expect(sessionRes.status).toBe(200);
+    expect(await sessionRes.json()).toMatchObject({
+      caseKind: 'report',
+      reportSummary: {
+        total: 3,
+        reasons: [
+          {reason: 'personal-information', count: 2},
+          {reason: 'spam', count: 1},
+        ],
+      },
+    });
+
+    const keepRes = await exports.default.fetch(
+      new Request('https://example.com/api/review/resolve', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({token: keepToken, decision: 'approve'}),
+      }),
+    );
+    expect(keepRes.status).toBe(200);
+    const dismissed = await env.COMMUNITY_DB.prepare(
+      'SELECT status, resolved_at FROM reports WHERE pet_id = ?',
+    )
+      .bind(kept.petId)
+      .all<{status: string; resolved_at: number | null}>();
+    expect(dismissed.results.every((row) => row.status === 'dismissed' && row.resolved_at !== null)).toBe(true);
+
+    // Removing a reported pet actions its open reports and stores a custom note.
+    const removed = await insertPet({status: 'approved'});
+    const removeToken = crypto.randomUUID().replaceAll('-', '').repeat(2);
+    await env.COMMUNITY_DB.batch([
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO moderation_cases (
+          id, pet_id, kind, token_hash, status, created_at, expires_at
+        ) VALUES (?, ?, 'report', ?, 'open', ?, ?)`,
+      ).bind(crypto.randomUUID(), removed.petId, await sha256(removeToken), now, now + 60_000),
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO reports (id, pet_id, reason, status, created_at)
+         VALUES (?, ?, 'personal-information', 'reviewed', ?)`,
+      ).bind(crypto.randomUUID(), removed.petId, now),
+    ]);
+
+    const invalidReason = await exports.default.fetch(
+      new Request('https://example.com/api/review/resolve', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          token: removeToken,
+          decision: 'remove',
+          reason: 'bad\u0000control',
+        }),
+      }),
+    );
+    expect(invalidReason.status).toBe(400);
+
+    const removeRes = await exports.default.fetch(
+      new Request('https://example.com/api/review/resolve', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          token: removeToken,
+          decision: 'remove',
+          reason: 'Collar tag phone number visible.',
+        }),
+      }),
+    );
+    expect(removeRes.status).toBe(200);
+
+    const updatedPet = await env.COMMUNITY_DB.prepare(
+      'SELECT status, moderation_message FROM pets WHERE id = ?',
+    )
+      .bind(removed.petId)
+      .first<{status: string; moderation_message: string | null}>();
+    expect(updatedPet).toEqual({
+      status: 'rejected',
+      moderation_message: 'Collar tag phone number visible.',
+    });
+    const actioned = await env.COMMUNITY_DB.prepare(
+      'SELECT status, resolved_at FROM reports WHERE pet_id = ?',
+    )
+      .bind(removed.petId)
+      .first<{status: string; resolved_at: number | null}>();
+    expect(actioned?.status).toBe('actioned');
+    expect(actioned?.resolved_at).not.toBeNull();
+  });
 });
 
 describe('upload rollback', () => {

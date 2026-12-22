@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   CAMPAIGN_SOURCE_LABELS,
   CONNECTION_SHARDING_THRESHOLD,
+  EVENT_LABELS,
   PUBLISH_FAILURE_LABELS,
   buildConnectionQuery,
   buildPetQuery,
@@ -10,6 +11,7 @@ import {
 } from '../shared/product-report.js';
 import {
   CAMPAIGN_SOURCES,
+  CLIENT_PRODUCT_EVENTS,
   PUBLISH_FORM_FAILURE_OUTCOMES,
 } from '../shared/product-analytics';
 import {sendWeeklyProductReport} from '../worker/product-report';
@@ -134,6 +136,7 @@ describe('product analytics reports', () => {
         {event: 'fact_card_unlocked', source: '', outcome: '', total: 10},
         {event: 'fact_collection_opened', source: '', outcome: '', total: 4},
         {event: 'fact_source_opened', source: '', outcome: '', total: 1},
+        {event: 'streak_milestone_reached', source: '', outcome: '', total: 7},
         {event: 'empty_state_viewed', source: '', outcome: '', total: 20},
         {
           event: 'empty_state_publish_clicked',
@@ -241,6 +244,10 @@ describe('product analytics reports', () => {
       '<li>Fact sources opened / collections opened: 25.0%</li>',
     );
     expect(report.text).toContain('Validation: 3');
+    expect(report.text).toContain('Visit-streak milestones reached: 7 · new');
+    expect(report.html).toContain(
+      '<tr><td>Visit-streak milestones reached</td><td>7</td><td>new</td></tr>',
+    );
     expect(report.text).toContain('Image processing: 2');
     expect(report.html).toContain('<li>Image processing: 2</li>');
     expect(report.text).toContain('Reddit / r/playmygame: 14');
@@ -254,6 +261,14 @@ describe('product analytics reports', () => {
 
   it('renders every allowlisted campaign source', () => {
     expect(Object.keys(CAMPAIGN_SOURCE_LABELS)).toEqual([...CAMPAIGN_SOURCES]);
+  });
+
+  it('includes every client product event in the weekly activity table', () => {
+    for (const event of CLIENT_PRODUCT_EVENTS) {
+      expect(EVENT_LABELS, `missing report label for ${event}`).toHaveProperty(
+        event,
+      );
+    }
   });
 
   it('queries both periods and sends a report even when all rows are empty', async () => {

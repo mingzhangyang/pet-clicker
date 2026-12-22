@@ -357,6 +357,73 @@ describe('public read protection', () => {
     );
   });
 
+  it('normalizes image and share-image cache keys across query strings and purges them on takedown', async () => {
+    const {petId, imageKey} = await insertPet();
+    const baseImageUrl = `https://example.com/api/pets/${petId}/image`;
+    const baseShareUrl = `https://example.com/api/pets/${petId}/share-image`;
+
+    // Populate caches using query-string URLs.
+    const firstImage = await exports.default.fetch(
+      new Request(`${baseImageUrl}?bust=1`),
+    );
+    expect(firstImage.status).toBe(200);
+    await firstImage.arrayBuffer();
+
+    const firstShare = await exports.default.fetch(
+      new Request(`${baseShareUrl}?bust=1`),
+    );
+    expect(firstShare.status).toBe(200);
+    await firstShare.arrayBuffer();
+
+    // Remove the backing R2 object and unpublish in D1 directly so a 200 on a
+    // different query string proves both hit the same normalized cache entry.
+    await env.PET_IMAGES.delete(imageKey);
+    await env.COMMUNITY_DB.prepare(
+      "UPDATE pets SET status = 'review' WHERE id = ?",
+    )
+      .bind(petId)
+      .run();
+
+    const secondImage = await exports.default.fetch(
+      new Request(`${baseImageUrl}?bust=2`),
+    );
+    expect(secondImage.status).toBe(200);
+    await secondImage.arrayBuffer();
+
+    const secondShare = await exports.default.fetch(
+      new Request(`${baseShareUrl}?bust=2`),
+    );
+    expect(secondShare.status).toBe(200);
+    await secondShare.arrayBuffer();
+
+    // Resolving a moderation removal must purge the normalized entries so even
+    // the query-string URLs stop serving immediately.
+    const token = crypto.randomUUID().replaceAll('-', '').repeat(2);
+    const now = Date.now();
+    await env.COMMUNITY_DB.prepare(
+      `INSERT INTO moderation_cases (
+        id, pet_id, kind, token_hash, status, created_at, expires_at
+      ) VALUES (?, ?, 'report', ?, 'open', ?, ?)`,
+    )
+      .bind(crypto.randomUUID(), petId, await sha256(token), now, now + 60_000)
+      .run();
+    const removed = await exports.default.fetch(
+      new Request('https://example.com/api/review/resolve', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({token, decision: 'remove'}),
+      }),
+    );
+    expect(removed.status).toBe(200);
+
+    expect(
+      await exports.default.fetch(new Request(`${baseImageUrl}?bust=1`)),
+    ).toHaveProperty('status', 404);
+    expect(
+      await exports.default.fetch(new Request(`${baseShareUrl}?bust=1`)),
+    ).toHaveProperty('status', 404);
+  }, 15_000);
+
   it('answers a conditional pet image request with 304 and no body', async () => {
     const {petId} = await insertPet();
     const url = `https://example.com/api/pets/${petId}/image`;

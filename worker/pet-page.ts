@@ -172,10 +172,14 @@ export async function handlePetPage(
       : null;
   const metadata = petPageMetadata(env.PUBLIC_BASE_URL, pet);
   const shellUrl = new URL('/pet/', request.url);
+  // Do not forward incoming headers (such as `If-None-Match`,
+  // `If-Modified-Since`, or `Range`) to the static asset shell: a `304` or
+  // `206` from `ASSETS` would fail the `shell.ok` check or hand truncated HTML
+  // to `HTMLRewriter`.
   const shell = await env.ASSETS.fetch(
     new Request(shellUrl, {
       method: 'GET',
-      headers: request.headers,
+      headers: {Accept: 'text/html'},
     }),
   );
   if (!shell.ok) {
@@ -187,6 +191,8 @@ export async function handlePetPage(
 
   const rewritten = rewritePetPage(shell, metadata);
   const headers = new Headers(rewritten.headers);
+  headers.delete('ETag');
+  headers.delete('Last-Modified');
   headers.set('Cache-Control', 'no-store');
   headers.set('X-Robots-Tag', metadata.robots);
   const status = pet ? 200 : 404;

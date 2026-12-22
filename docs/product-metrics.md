@@ -35,7 +35,8 @@ Dataset：`pet_clicker_product_events`
 `first_pet_interaction`、`level_completed`、`empty_state_viewed`、
 `empty_state_publish_clicked`、`publish_form_started`、
 `publish_form_submit_attempted`、`publish_form_failed`、`campaign_landing`、
-`fact_card_unlocked`、`fact_collection_opened`、`fact_source_opened`。
+`fact_card_unlocked`、`fact_collection_opened`、`fact_source_opened`、
+`streak_milestone_reached`。
 
 `campaign_landing` 仅在首页 URL 带有受支持的 `utm_source` 时记录。来源是代码中的固定白名单，
 不保存任意参数值、完整 URL 或 Referrer；周报按渠道汇总，用于比较零预算推广效果。
@@ -44,7 +45,7 @@ Dataset：`pet_clicker_product_events`
 但新客户端不得继续发送旧事件。
 
 服务端事件：`pet_click_accepted`、`upload_accepted`、`pet_published`、
-`pet_rejected`、`pet_sent_to_review`、`report_accepted`。
+`pet_rejected`、`pet_sent_to_review`、`report_accepted`、`stream_connections`（并发 WebSocket 连接量表，读数位于 `double2`，按 `MAX`/`AVG` 查询，见 `docs/click-object-capacity.md`）。
 
 `pet_impression` 仅在公开宠物图片加载完成后记录，来源为 `initial`、
 `meet_another`、`map_location`、`pet_page` 或 `shared_link`。专属页若带固定
@@ -63,7 +64,8 @@ Dataset：`pet_clicker_product_events`
 `first_pet_interaction` 每次页面加载最多记录一次；`level_completed` 每完成一级记录一次。
 `fact_card_unlocked` 只记录本次升级实际获得的新卡，不记录上线时按已有等级补发的卡；
 `fact_collection_opened` 和 `fact_source_opened` 每次页面加载最多各记录一次，且不包含卡片 ID、
-等级或访客标识。
+等级或访客标识。`streak_milestone_reached` 仅在达到连续到访里程碑（3/7/14/30/60/100 天）时记录，
+不包含具体天数、日期或访客标识。
 
 全球里程碑使用 `global_milestone_viewed`、`global_milestone_share_started` 和
 `global_milestone_share_completed`。展示按本次页面中的已达阈值去重；只有系统分享成功或

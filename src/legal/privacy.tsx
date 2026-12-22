@@ -115,12 +115,14 @@ function PrivacyPolicy() {
           application logs.
         </p>
         <p>
-          The selected language, sound preference, local level and affection
-          progress, and the last review result you have opened are also stored
-          in local storage. The last item records only your pet&apos;s
-          identifier and its review status, so the browser can show you a new
-          result once without repeating it. They remain on that browser until
-          you clear browser data and are not included in product analytics.
+          The selected language, theme preference, sound preference, local level
+          and affection progress, unlocked fact card collection, local visit
+          streak dates and counts, and the last review result you have opened
+          are also stored in local storage. The last item records only your
+          pet&apos;s identifier and its review status, so the browser can show
+          you a new result once without repeating it. They remain on that
+          browser until you clear browser data and are not included in product
+          analytics.
         </p>
 
         <h3>Safety review and reports</h3>
@@ -130,10 +132,13 @@ function PrivacyPolicy() {
           for a friendly, all-ages pet gallery. Community reports are reviewed
           the same way. Review requests reach the reviewer through
           Cloudflare&apos;s email service and contain the pet nickname, the
-          reason for review, and a private one-time link that expires after
-          seven days. Opening that link shows the reviewer your uploaded photo
-          and profile text. Reports store the pet identifier, selected reason,
-          status, and timestamps.
+          reason for review (including reported categories and counts for
+          community reports), and a private one-time link that expires after
+          seven days. Opening that link shows the reviewer your uploaded photo,
+          profile text, and any open report summary. Reports store the pet
+          identifier, selected reason, status, and timestamps. If a submission
+          is not approved or is removed, a brief moderation note may be saved so
+          your submitting browser can see why.
         </p>
         <p>
           Cloudflare Turnstile processes security signals when you submit or
@@ -148,11 +153,12 @@ function PrivacyPolicy() {
           paths, and security signals to deliver and protect the service.
         </p>
         <p>
-          Worker invocation logs and automatic traces are disabled.
-          Application logs do not intentionally include request bodies, pet
-          photos, raw owner keys, review links, or IP addresses. Cloudflare
-          retains enabled application logs according to the configured Workers
-          Logs limits.
+          Worker invocation logs are disabled, while application logs and
+          sampled diagnostic traces (currently 1%) are enabled to investigate
+          errors and reliability issues. Application logs do not intentionally
+          include request bodies, pet photos, raw owner keys, review links, or
+          IP addresses. Cloudflare retains enabled logs and traces according to
+          the configured Workers Observability limits.
         </p>
 
         <h3>Privacy-first analytics</h3>
@@ -165,12 +171,15 @@ function PrivacyPolicy() {
         <p>
           We also use Cloudflare Workers Analytics Engine to count limited
           product events, such as loading the game, reaching the map, opening
-          publishing form, making a first interaction, completing a local
-          level, viewing or using the empty-state publish prompt, starting or
-          submitting the publishing form, loading a public pet image, opening
-          a shared pet page, starting or completing use of the share control,
-          clicking a pet, arriving through one of our own campaign links, and
-          the result of a submission or safety review. Campaign links record
+          the publishing form, making a first interaction, completing a local
+          level, unlocking or opening fact cards and their cited sources,
+          reaching a local visit-streak milestone, viewing or using the
+          empty-state publish prompt, starting or submitting the publishing
+          form, loading a public pet image, opening a shared pet page, starting
+          or completing use of the share control, clicking a pet, arriving
+          through one of our own campaign links, aggregate concurrent live
+          stream connection counts for capacity planning, and the result of a
+          submission or safety review. Campaign links record
           only a fixed community label from the <code>utm_source</code>
           parameter; we do not store the full URL, arbitrary parameter values,
           or referrer in product analytics.

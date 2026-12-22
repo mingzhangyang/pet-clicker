@@ -187,6 +187,40 @@ describe('expired pet cleanup', () => {
         .first(),
     ).toBeNull();
   });
+
+  it('keeps an old pet in review while it still has an unexpired open moderation case', async () => {
+    await env.COMMUNITY_DB.prepare('DELETE FROM owners').run();
+    const {petId, imageKey} = await insertPet({status: 'review'});
+    const now = Date.now();
+    const twentyDaysAgo = now - 20 * 86_400_000;
+    const caseId = crypto.randomUUID();
+
+    // Simulates a pet originally created >7 days ago that entered review later
+    // with a fresh 7-day moderation case.
+    await env.COMMUNITY_DB.batch([
+      env.COMMUNITY_DB.prepare(
+        'UPDATE pets SET created_at = ? WHERE id = ?',
+      ).bind(twentyDaysAgo, petId),
+      env.COMMUNITY_DB.prepare(
+        `INSERT INTO moderation_cases (
+          id, pet_id, kind, token_hash, status, created_at, expires_at
+        ) VALUES (?, ?, 'report', ?, 'open', ?, ?)`,
+      ).bind(caseId, petId, await sha256(caseId), now, now + 86_400_000),
+    ]);
+
+    expect(await cleanupExpiredPets(env)).toBe(0);
+    expect(await env.PET_IMAGES.get(imageKey)).not.toBeNull();
+
+    // Once that open case itself expires, cleanup reaps the pet and its image.
+    await env.COMMUNITY_DB.prepare(
+      'UPDATE moderation_cases SET expires_at = ? WHERE id = ?',
+    )
+      .bind(now - 1_000, caseId)
+      .run();
+
+    expect(await cleanupExpiredPets(env)).toBe(1);
+    expect(await env.PET_IMAGES.get(imageKey)).toBeNull();
+  });
 });
 
 

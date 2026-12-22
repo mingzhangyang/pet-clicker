@@ -323,7 +323,7 @@ const en = {
   'notFound.title': 'This page wandered off.',
   'notFound.body': 'The cat is still waiting on the home page, along with the global counter.',
   'notFound.action': 'Return to Pet Clicker',
-  'legal.updated': 'Effective and last updated: July 30, 2026',
+  'legal.updated': 'Effective and last updated: December 22, 2026',
 } as const;
 
 const zh: Record<keyof typeof en, string> = {
@@ -612,7 +612,7 @@ const zh: Record<keyof typeof en, string> = {
   'notFound.title': '这个页面溜走了。',
   'notFound.body': '首页的小猫还在等你，全球计数也在那里。',
   'notFound.action': '返回 Pet Clicker',
-  'legal.updated': '生效及最后更新日期：2026 年 7 月 30 日',
+  'legal.updated': '生效及最后更新日期：2026 年 12 月 22 日',
 };
 
 export type TranslationKey = keyof typeof en;

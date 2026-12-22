@@ -1,6 +1,7 @@
 import type {
   ModerationQueueMessage,
   ReportReason,
+  ReviewReportSummary,
 } from '../../shared/types';
 import {jsonError, methodNotAllowed, noStoreJson} from '../http';
 import {recordProductEvent} from '../product-analytics';
@@ -29,6 +30,58 @@ const REPORT_REASONS = new Set<ReportReason>([
   'spam',
   'other',
 ]);
+
+const REPORT_REASON_LABELS: Record<ReportReason, string> = {
+  'not-a-pet': 'Not a pet or animal',
+  sexual: 'Sexual content',
+  violent: 'Graphic or violent content',
+  hate: 'Hateful content',
+  'personal-information': 'Personal information',
+  spam: 'Spam or promotion',
+  other: 'Another safety concern',
+};
+
+export async function openReportSummary(
+  petId: string,
+  env: Pick<Env, 'COMMUNITY_DB'>,
+): Promise<ReviewReportSummary> {
+  const rows = await env.COMMUNITY_DB.prepare(
+    `SELECT reason, COUNT(*) AS count
+     FROM reports
+     WHERE pet_id = ? AND status IN ('pending', 'reviewed')
+     GROUP BY reason
+     ORDER BY count DESC, reason ASC`,
+  )
+    .bind(petId)
+    .all<{reason: string; count: number}>();
+
+  const reasons: ReviewReportSummary['reasons'] = [];
+  let total = 0;
+  for (const row of rows.results) {
+    if (!REPORT_REASONS.has(row.reason as ReportReason)) continue;
+    const count = Number(row.count);
+    if (!Number.isFinite(count) || count <= 0) continue;
+    reasons.push({reason: row.reason as ReportReason, count});
+    total += count;
+  }
+  return {total, reasons};
+}
+
+function formatReportReasonSummary(summary: ReviewReportSummary): string {
+  if (summary.reasons.length === 0) {
+    return 'A visitor reported this pet.';
+  }
+  const detail = summary.reasons
+    .map(({reason, count}) =>
+      count > 1
+        ? `${REPORT_REASON_LABELS[reason]} (${count})`
+        : REPORT_REASON_LABELS[reason],
+    )
+    .join(', ');
+  const totalLabel =
+    summary.total === 1 ? '1 report' : `${summary.total} reports`;
+  return `Reported for: ${detail} (${totalLabel}).`;
+}
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -203,6 +256,19 @@ export async function approvePet(
 
   const statements = [
     env.COMMUNITY_DB.prepare(
+      `UPDATE moderation_cases
+       SET status = 'superseded', resolved_at = ?
+       WHERE status = 'open'
+         AND pet_id IN (
+           SELECT id FROM pets
+           WHERE owner_id = ? AND status = 'approved' AND id != ?
+         )
+       ${caseId ? `AND EXISTS (
+         SELECT 1 FROM moderation_cases
+         WHERE id = ? AND status = 'open'
+       )` : ''}`,
+    ).bind(now, pet.owner_id, pet.id, ...(caseId ? [caseId] : [])),
+    env.COMMUNITY_DB.prepare(
       `UPDATE pets
        SET status = 'deleted', deleted_at = ?
        WHERE owner_id = ? AND status = 'approved' AND id != ?
@@ -227,6 +293,15 @@ export async function approvePet(
   if (caseId) {
     statements.push(
       env.COMMUNITY_DB.prepare(
+        `UPDATE reports
+         SET status = 'dismissed', resolved_at = ?
+         WHERE pet_id = ? AND status IN ('pending', 'reviewed')
+           AND EXISTS (
+             SELECT 1 FROM moderation_cases
+             WHERE id = ? AND status = 'open'
+           )`,
+      ).bind(now, pet.id, caseId),
+      env.COMMUNITY_DB.prepare(
         `UPDATE moderation_cases
          SET status = 'resolved', resolved_at = ?, decision = 'approve'
          WHERE id = ? AND status = 'open'`,
@@ -234,7 +309,7 @@ export async function approvePet(
     );
   }
   const results = await env.COMMUNITY_DB.batch(statements);
-  const applied = !caseId || (results[1]?.meta.changes ?? 0) > 0;
+  const applied = !caseId || (results[2]?.meta.changes ?? 0) > 0;
   if (!applied) {
     return false;
   }
@@ -245,8 +320,12 @@ export async function approvePet(
     env,
     oldPets.results.map((row) => row.image_key),
   );
-  await announcePetPublished(pet.id, env);
-  recordProductEvent(env, 'pet_published', {petId: pet.id});
+  // Keeping an already-published pet public after a report is not a new
+  // publication and should not double-count `pet_published` or re-announce it.
+  if (pet.published_at === null) {
+    await announcePetPublished(pet.id, env);
+    recordProductEvent(env, 'pet_published', {petId: pet.id});
+  }
   return true;
 }
 
@@ -271,6 +350,15 @@ export async function rejectPet(
   ];
   if (caseId) {
     statements.push(
+      env.COMMUNITY_DB.prepare(
+        `UPDATE reports
+         SET status = 'actioned', resolved_at = ?
+         WHERE pet_id = ? AND status IN ('pending', 'reviewed')
+           AND EXISTS (
+             SELECT 1 FROM moderation_cases
+             WHERE id = ? AND status = 'open'
+           )`,
+      ).bind(now, pet.id, caseId),
       env.COMMUNITY_DB.prepare(
         `UPDATE moderation_cases
          SET status = 'resolved', resolved_at = ?, decision = ?
@@ -375,13 +463,20 @@ export async function processModerationMessage(
     return;
   }
 
+  const aiEnabled = isAiModerationEnabled(env);
+  const reportSummary =
+    message.type === 'report' ? await openReportSummary(pet.id, env) : null;
+  const reportReasonSummary = reportSummary
+    ? formatReportReasonSummary(reportSummary)
+    : null;
+
   let result: ModerationResult;
-  if (!isAiModerationEnabled(env)) {
+  if (!aiEnabled) {
     result = {
       decision: 'review',
       reason:
         message.type === 'report'
-          ? 'A visitor reported this pet.'
+          ? (reportReasonSummary ?? 'A visitor reported this pet.')
           : 'Every submission is reviewed by a person.',
     };
   } else {
@@ -427,26 +522,68 @@ export async function processModerationMessage(
     return;
   }
 
+  const now = Date.now();
+  // Triage the report row as queued for review, leaving `resolved_at` unset
+  // until a human reviewer resolves the moderation case as dismissed/actioned.
   if (message.reportId) {
     await env.COMMUNITY_DB.prepare(
-      `UPDATE reports SET status = 'reviewed', resolved_at = ? WHERE id = ?`,
+      `UPDATE reports
+       SET status = 'reviewed'
+       WHERE id = ? AND status = 'pending'`,
     )
-      .bind(Date.now(), message.reportId)
+      .bind(message.reportId)
       .run();
   }
 
-  if (result.decision !== 'approve') {
-    await env.COMMUNITY_DB.prepare(
-      `UPDATE pets SET status = 'review', moderation_message = ? WHERE id = ?`,
+  // When human-only moderation is active, every public pet has already passed
+  // human review: keep it public while a reviewer checks the report so one
+  // unverified report cannot silently unpublish a pet, collide with an owner's
+  // pending replacement under `pets_one_unpublished_per_owner`, or trigger
+  // premature 7-day cleanup. Only an active AI pre-screen flagging a reported
+  // pet moves it offline immediately, and only when the owner has no separate
+  // unpublished replacement occupying that unique slot.
+  const reviewReason =
+    aiEnabled && reportReasonSummary && result.reason !== reportReasonSummary
+      ? `${reportReasonSummary} Automated check: ${result.reason}`
+      : (reportReasonSummary ?? result.reason);
+
+  if (aiEnabled && result.decision !== 'approve' && pet.status === 'approved') {
+    const moved = await env.COMMUNITY_DB.prepare(
+      `UPDATE pets
+       SET status = 'review', moderation_message = ?
+       WHERE id = ?
+         AND status = 'approved'
+         AND NOT EXISTS (
+           SELECT 1 FROM pets other
+           WHERE other.owner_id = pets.owner_id
+             AND other.id != pets.id
+             AND other.status IN ('pending', 'review')
+         )`,
     )
-      .bind(result.reason, pet.id)
+      .bind(reviewReason, pet.id)
       .run();
-    if (pet.status !== 'review') {
-      recordProductEvent(env, 'pet_sent_to_review', {
-        source: 'report',
-      });
+    if ((moved.meta.changes ?? 0) > 0) {
+      await invalidatePublicPet(pet.id, env);
     }
   }
-  await sendReviewEmail(pet, 'report', result.reason, env);
+
+  // Reuse an active report review case instead of invalidating the reviewer's
+  // existing link and sending duplicate emails when a pet receives multiple
+  // reports; `/api/review/session` reads all open reports dynamically.
+  const existingOpenCase = await env.COMMUNITY_DB.prepare(
+    `SELECT id FROM moderation_cases
+     WHERE pet_id = ? AND kind = 'report' AND status = 'open' AND expires_at > ?
+     LIMIT 1`,
+  )
+    .bind(pet.id, now)
+    .first<{id: string}>();
+  if (existingOpenCase) {
+    return;
+  }
+
+  recordProductEvent(env, 'pet_sent_to_review', {
+    source: 'report',
+  });
+  await sendReviewEmail(pet, 'report', reviewReason, env);
 }
 

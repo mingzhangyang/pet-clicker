@@ -340,8 +340,8 @@ function PetPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink-strong">
-      <header className="border-b border-hairline px-4 py-4 sm:px-6">
+    <div className="canvas-atmosphere flex min-h-screen flex-col text-ink-strong">
+      <header className="border-b border-hairline/80 bg-canvas-veil/80 px-4 py-4 backdrop-blur-sm sm:px-6">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2">
           <Brand compact />
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">

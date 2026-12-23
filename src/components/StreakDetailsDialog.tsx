@@ -36,16 +36,26 @@ export default function StreakDetailsDialog({
     >
       <section className="dialog-panel">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="fact-overline flex items-center gap-1.5 text-warn">
-              <span className="streak-flame-icon" aria-hidden="true" />
-              {t('streak.milestoneEyebrow')}
-            </p>
-            <h2 className="mt-2 text-2xl font-black text-ink">
-              {count === 1
-                ? t('streak.currentDaySingle')
-                : t('streak.currentDays', {count})}
-            </h2>
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/motifs/badge-plant.webp"
+              alt=""
+              width={48}
+              height={46}
+              className="h-12 w-auto shrink-0 drop-shadow-sm"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="fact-overline flex items-center gap-1.5 text-warn">
+                <span className="streak-flame-icon" aria-hidden="true" />
+                {t('streak.milestoneEyebrow')}
+              </p>
+              <h2 className="mt-1.5 text-2xl font-black text-ink">
+                {count === 1
+                  ? t('streak.currentDaySingle')
+                  : t('streak.currentDays', {count})}
+              </h2>
+            </div>
           </div>
           <button
             type="button"

@@ -245,12 +245,19 @@ export default function PetUploadPhotoStep({
           onDrop={onDrop}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? 'pet-photo-error' : undefined}
-          className={`flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-4 text-center text-ink-muted focus-visible:ring-4 focus-visible:ring-focus md:h-auto md:min-h-40 md:flex-1 ${dragging ? 'border-accent-icon bg-surface-hover' : 'border-accent-line bg-surface-sunken hover:border-accent-icon'}`}
+          className={`group flex h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-4 text-center text-ink-muted focus-visible:ring-4 focus-visible:ring-focus md:h-auto md:min-h-40 md:flex-1 ${dragging ? 'border-accent-icon bg-surface-hover' : 'border-accent-line bg-surface-sunken hover:border-accent-icon'}`}
         >
           {loading ? (
             <LoaderCircle className="h-8 w-8 animate-spin text-accent-icon" />
           ) : (
-            <ImagePlus className="h-8 w-8 text-accent-icon" />
+            <img
+              src="/motifs/badge-camera.webp"
+              alt=""
+              width={56}
+              height={54}
+              className="h-14 w-auto drop-shadow-sm transition-transform group-hover:scale-105"
+              aria-hidden="true"
+            />
           )}
           <span
             role={loading ? 'status' : undefined}

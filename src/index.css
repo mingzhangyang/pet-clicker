@@ -95,6 +95,12 @@
   --map-land: light-dark(#bad3a7, #466862);
   --map-land-hover: light-dark(#9ebd8d, #578478);
   --map-stroke: light-dark(rgb(88 128 88 / 0.55), rgb(160 209 196 / 0.42));
+  --map-marker: light-dark(#246453, #5ec4b6);
+  --map-marker-ink: light-dark(#fffdf8, #192234);
+  --map-marker-ring: light-dark(rgb(36 100 83 / 0.2), rgb(94 196 182 / 0.25));
+  --map-marker-selected: light-dark(#bd3152, #f472b6);
+  --map-marker-selected-ink: light-dark(#fffdf8, #192234);
+  --map-marker-selected-ring: light-dark(rgb(189 49 82 / 0.24), rgb(244 114 182 / 0.3));
 
   --focus: light-dark(#d53b5d, #f472b6);
   --backdrop: light-dark(rgb(60 38 32 / 0.45), rgb(33 30 50 / 0.88));
@@ -179,6 +185,10 @@
   --color-map-land: var(--map-land);
   --color-map-land-hover: var(--map-land-hover);
   --color-map-stroke: var(--map-stroke);
+  --color-map-marker: var(--map-marker);
+  --color-map-marker-ink: var(--map-marker-ink);
+  --color-map-marker-selected: var(--map-marker-selected);
+  --color-map-marker-selected-ink: var(--map-marker-selected-ink);
 
   --color-focus: var(--focus);
 }
@@ -191,6 +201,23 @@ html {
 body {
   margin: 0;
   min-width: 320px;
+}
+
+/* Soft storybook sunlight in light mode and a calm dusk halo in dark mode.
+   Pure CSS gradients keep zero extra requests and drop cleanly in Forced Colors. */
+.canvas-atmosphere {
+  background-color: var(--canvas);
+  background-image:
+    radial-gradient(
+      68rem 34rem at 50% -6rem,
+      light-dark(rgb(255 214 165 / 0.34), rgb(139 92 246 / 0.16)),
+      transparent 70%
+    ),
+    radial-gradient(
+      40rem 26rem at 88% 12rem,
+      light-dark(rgb(244 180 198 / 0.16), rgb(244 114 182 / 0.08)),
+      transparent 72%
+    );
 }
 
 body.dialog-open {
@@ -309,6 +336,27 @@ a:focus-visible {
   background: var(--danger-fill-hover);
 }
 
+.action-link {
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  color: var(--ink-muted);
+  display: inline-flex;
+  font-size: 0.875rem;
+  font-weight: 750;
+  gap: 0.45rem;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.action-link:hover {
+  background: var(--surface-hover);
+  border-color: var(--hairline);
+  color: var(--ink);
+}
+
 .button-primary:disabled,
 .button-secondary:disabled,
 .button-danger:disabled,
@@ -327,14 +375,57 @@ a:focus-visible {
   color: var(--ink-strong);
   margin: auto;
   max-height: calc(100dvh - 2rem);
+  opacity: 0;
   overflow: visible;
   padding: 0;
+  transition-duration: 220ms;
+  transition-property: opacity, transform, display, overlay;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Separate declaration after transition-property so older browsers never
+     discard the whole transition rule. */
+  transition-behavior: allow-discrete;
   width: calc(100vw - 2rem);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .app-dialog {
+    transform: translateY(0.5rem) scale(0.97);
+  }
+}
+
+.app-dialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(0.5rem) scale(0.97);
+    }
+  }
+}
+
 .app-dialog::backdrop {
+  background: transparent;
+  backdrop-filter: blur(0px);
+  transition-duration: 220ms;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.app-dialog[open]::backdrop {
   background: var(--backdrop);
   backdrop-filter: blur(8px);
+
+  @starting-style {
+    background: transparent;
+    backdrop-filter: blur(0px);
+  }
 }
 
 .dialog-panel {
@@ -1362,17 +1453,61 @@ button.fact-collection-card:active {
   .pet-combo-spark {
     display: none;
   }
+
+  .app-dialog,
+  .app-dialog::backdrop {
+    transition-duration: 0.08s !important;
+  }
 }
 
 /* A postal illustration centred on the playable area, cropped at the page edges. */
 .postcard-title {
   color: var(--ink);
-  font-family: ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif;
+  font-family: ui-rounded, 'Arial Rounded MT Bold', 'Hiragino Maru Gothic ProN',
+    'PingFang SC', 'Trebuchet MS', system-ui, sans-serif;
   font-size: clamp(1.55rem, 4vw, 2.55rem);
   font-weight: 900;
   line-height: 1.18;
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
+}
+
+:lang(zh) .postcard-title {
+  letter-spacing: -0.01em;
+  line-height: 1.24;
+}
+
+.postcard-note {
+  background: var(--surface-translucent);
+  border: 1px solid var(--hairline);
+  border-radius: 1.35rem;
+  box-shadow:
+    0 14px 32px -22px var(--fact-shadow),
+    inset 0 1px 0 var(--fact-rim);
+  padding: 1.125rem 1.35rem;
+  position: relative;
+}
+
+.postcard-note::before {
+  border-top: 1px dashed var(--hairline);
+  content: '';
+  inset: 0.45rem 0.9rem auto;
+  pointer-events: none;
+  position: absolute;
+}
+
+.postmark-badge {
+  align-items: center;
+  background: var(--info-surface);
+  border: 1px dashed var(--info-line);
+  border-radius: 9999px;
+  color: var(--info-ink);
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 750;
+  gap: 0.375rem;
+  padding: 0.35rem 0.85rem;
+  transform: rotate(-1deg);
 }
 
 .postcard-stage {

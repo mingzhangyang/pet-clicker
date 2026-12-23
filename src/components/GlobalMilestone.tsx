@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {Globe2, X} from 'lucide-react';
+import {X} from 'lucide-react';
 import {useI18n} from '../lib/i18n';
 import {
   reachedGlobalMilestone,
@@ -61,12 +61,16 @@ export default function GlobalMilestone({count}: {count: number | null}) {
       </span>
       {visible && (
         <aside
-          className="mt-3 w-full rounded-2xl border border-info-line bg-info-surface p-4"
+          className="fact-paper fact-theme-dog mt-3 w-full rounded-2xl p-4"
           aria-label={t('global.milestoneTitle')}
         >
-          <div className="flex items-start gap-2">
-            <Globe2
-              className="mt-0.5 h-4 w-4 shrink-0 text-info"
+          <div className="flex items-start gap-3">
+            <img
+              src="/motifs/badge-jar.webp"
+              alt=""
+              width={44}
+              height={42}
+              className="mt-0.5 h-10 w-auto shrink-0 drop-shadow-sm"
               aria-hidden="true"
             />
             <div className="min-w-0 flex-1">

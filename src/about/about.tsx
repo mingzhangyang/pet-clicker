@@ -73,8 +73,8 @@ function AboutPage() {
   }, [description, title]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink-strong">
-      <header className="border-b border-hairline px-6 py-5">
+    <div className="canvas-atmosphere flex min-h-screen flex-col text-ink-strong">
+      <header className="border-b border-hairline/80 bg-canvas-veil/80 px-6 py-5 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4">
           <Brand compact />
           <div className="flex items-center gap-3">
@@ -97,9 +97,19 @@ function AboutPage() {
               {zh ? '摸摸世界另一端的宠物。' : 'Pet an animal on the other side of the world.'}
             </h1>
             <p className="mt-5 text-lg leading-8 text-ink-muted">{description}</p>
-            <a href="/" className="button-primary mt-8">
-              {zh ? '开始摸摸' : 'Start petting'}
-            </a>
+            <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
+              <a href="/" className="button-primary">
+                {zh ? '开始摸摸' : 'Start petting'}
+              </a>
+              <img
+                src="/motifs/decor-flowerpot.webp"
+                alt=""
+                width={76}
+                height={59}
+                className="h-14 w-auto drop-shadow-sm"
+                aria-hidden="true"
+              />
+            </div>
           </header>
 
           <ul className="my-12 grid gap-4 sm:grid-cols-3">

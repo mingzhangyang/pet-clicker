@@ -124,22 +124,29 @@ function WorldMap({
               cx={cx}
               cy={cy}
               r={radius + (selected ? 5 : 3)}
-              className={
-                selected
-                  ? 'fill-pink-400/25 stroke-pink-300'
-                  : 'fill-sky-400/15 stroke-sky-300/50'
-              }
+              style={{
+                fill: selected
+                  ? 'var(--map-marker-selected-ring)'
+                  : 'var(--map-marker-ring)',
+                stroke: selected
+                  ? 'var(--map-marker-selected)'
+                  : 'var(--map-marker)',
+                strokeOpacity: selected ? 0.75 : 0.45,
+              }}
               strokeWidth={selected ? 2 : 1}
             />
             <circle
               cx={cx}
               cy={cy}
               r={radius}
-              className={
-                selected
-                  ? 'fill-pink-400 stroke-white'
-                  : 'fill-sky-400 stroke-sky-100'
-              }
+              style={{
+                fill: selected
+                  ? 'var(--map-marker-selected)'
+                  : 'var(--map-marker)',
+                stroke: selected
+                  ? 'var(--map-marker-selected-ink)'
+                  : 'var(--map-marker-ink)',
+              }}
               strokeWidth={1.25}
             />
           </g>
@@ -182,11 +189,16 @@ function WorldMap({
           >
             {location.totalAffection > 0 ? (
               <span
-                className={`inline-flex min-h-5 min-w-5 items-center justify-center rounded-full border px-1 text-[9px] font-black leading-none text-on-bright ${
+                className={`inline-flex min-h-5 min-w-5 items-center justify-center rounded-full border px-1.5 text-[10px] font-black leading-none tabular-nums shadow-sm transition-transform group-hover:scale-110 ${
                   selected
-                    ? 'border-white bg-pink-400'
-                    : 'border-sky-100 bg-info-fill'
-                } shadow-[0_0_0_5px_rgba(56,189,248,0.14)] transition-transform group-hover:scale-110`}
+                    ? 'border-map-marker-selected-ink bg-map-marker-selected text-map-marker-selected-ink'
+                    : 'border-map-marker-ink bg-map-marker text-map-marker-ink'
+                }`}
+                style={{
+                  boxShadow: selected
+                    ? '0 0 0 4px var(--map-marker-selected-ring)'
+                    : '0 0 0 4px var(--map-marker-ring)',
+                }}
                 data-map-marker-value={location.id}
                 aria-hidden="true"
               >
@@ -194,7 +206,11 @@ function WorldMap({
               </span>
             ) : (
               <PawPrint
-                className={`size-5 rounded-full border border-white p-0.5 text-on-bright transition-transform group-hover:scale-110 ${selected ? 'bg-pink-400' : 'bg-sky-300'}`}
+                className={`size-5 rounded-full border p-0.5 shadow-sm transition-transform group-hover:scale-110 ${
+                  selected
+                    ? 'border-map-marker-selected-ink bg-map-marker-selected text-map-marker-selected-ink'
+                    : 'border-map-marker-ink bg-map-marker text-map-marker-ink'
+                }`}
                 aria-hidden="true"
               />
             )}

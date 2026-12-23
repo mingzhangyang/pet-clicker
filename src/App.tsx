@@ -652,8 +652,8 @@ export default function App() {
   })();
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-canvas font-sans text-ink-strong selection:bg-pink-500/30">
-      <header className="border-b border-hairline px-4 py-4 sm:px-6">
+    <div className="canvas-atmosphere flex min-h-screen flex-col overflow-x-hidden font-sans text-ink-strong selection:bg-pink-500/30">
+      <header className="border-b border-hairline/80 bg-canvas-veil/80 px-4 py-4 backdrop-blur-sm sm:px-6">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2">
           <Brand compact />
           {/* Icon controls sit right after Brand with a plain `gap-3` -- no
@@ -754,7 +754,7 @@ export default function App() {
                       fades in rather than flashing an empty circle. */}
                   {!imageReady && (
                     <span
-                      className="absolute inset-0 animate-pulse bg-slate-800"
+                      className="absolute inset-0 animate-pulse bg-surface-sunken"
                       aria-hidden="true"
                     />
                   )}
@@ -836,30 +836,43 @@ export default function App() {
           )}
 
           {visiblePet && (
-            <div className="w-full rounded-2xl border border-hairline bg-surface-translucent p-5 text-center">
+            <div className="postcard-note w-full text-center">
               {visiblePet.bio && (
-                <p className="mt-2 break-words text-sm leading-6 text-ink-muted">
+                <p className="mt-1.5 break-words text-sm leading-6 text-ink-body">
                   {visiblePet.bio}
                 </p>
               )}
-              {visiblePet.location && (
-                <p className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full border border-info-line bg-info-surface px-3 py-1.5 text-xs font-bold text-info-ink">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {t('game.near', {location: visiblePet.location.label})}
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                {visiblePet.location && (
+                  <p className="postmark-badge">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {t('game.near', {location: visiblePet.location.label})}
+                  </p>
+                )}
+                <p className="inline-flex items-center gap-1.5 text-sm font-bold tabular-nums text-accent-ink">
+                  <PawPrint className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {t('game.timesPetted', {count: formatNumber(visiblePet.petCount)})}
                 </p>
-              )}
-              <p className="mt-3 text-sm font-bold text-accent-ink">
-                {t('game.timesPetted', {count: formatNumber(visiblePet.petCount)})}
-              </p>
+              </div>
               {showOwnedPet && ownedPet && (
-                <p className="mt-2 text-xs leading-5 text-ink-muted">
+                <p className="mt-2.5 text-xs leading-5 text-ink-muted">
                   {statusCopy(ownedPet, t, formatDate)}
                 </p>
               )}
             </div>
           )}
 
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {petHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={showPreviousPet}
+                className="button-secondary"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                {t('game.previousPet')}
+              </button>
+            )}
             {config?.communityEnabled && (
               <>
                 {publicPet && (
@@ -904,40 +917,34 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex flex-wrap justify-center gap-2">
-            {petHistory.length > 0 && (
-              <button
-                type="button"
-                onClick={showPreviousPet}
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {visiblePet && clickablePetId && (
+              <PetShareButton
+                pet={visiblePet}
+                source="home"
                 className="button-secondary"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                {t('game.previousPet')}
-              </button>
+              />
             )}
             {ownedPet && (
               <button
                 type="button"
                 onClick={() => setShowOwnedPet((shown) => !shown)}
-                className="button-secondary"
+                className="action-link"
               >
                 {showOwnedPet ? t('game.showCommunity') : t('game.viewMine')}
               </button>
             )}
             {clickablePetId && (
-              <a href={petPageHref(clickablePetId)} className="button-secondary">
+              <a href={petPageHref(clickablePetId)} className="action-link">
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 {t('game.openPetPage')}
               </a>
-            )}
-            {visiblePet && clickablePetId && (
-              <PetShareButton pet={visiblePet} source="home" />
             )}
             {!showOwnedPet && publicPet && (
               <button
                 type="button"
                 onClick={() => setReportPet(publicPet)}
-                className="button-secondary bg-transparent text-ink-muted hover:text-warn"
+                className="action-link hover:text-warn"
               >
                 <Flag className="h-4 w-4" /> {t('game.report')}
               </button>
@@ -946,7 +953,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="button-secondary bg-transparent text-ink-muted hover:border-danger hover:text-danger"
+                className="action-link hover:border-danger hover:text-danger"
               >
                 <Trash2 className="h-4 w-4" /> {t('game.delete')}
               </button>

@@ -662,7 +662,9 @@ export default function App() {
 
   return (
     <div className="canvas-atmosphere flex min-h-screen flex-col overflow-x-hidden font-sans text-ink-strong selection:bg-pink-500/30">
-      <header className="border-b border-hairline/80 bg-canvas-veil/80 px-4 py-4 backdrop-blur-sm sm:px-6">
+      {/* Backdrop blur creates a stacking context. Keep the entire header above
+          the postcard main (z-10), so its settings popover remains interactive. */}
+      <header className="relative z-20 border-b border-hairline/80 bg-canvas-veil/80 px-4 py-4 backdrop-blur-sm sm:px-6">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2">
           <Brand compact />
           {/* Icon controls sit right after Brand with a plain `gap-3` -- no

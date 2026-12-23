@@ -531,9 +531,16 @@ test('upload preview matches the circular display and submits the positioned squ
 
   await expect(preview).toBeVisible();
   await expect(preview).toHaveAttribute('data-crop-x', '50');
-  const initialBox = await circle.boundingBox();
-  expect(initialBox).not.toBeNull();
-  expect([208, 256]).toContain(initialBox?.width);
+  // The dialog enters at scale(0.97) and animates to scale(1). Visibility
+  // alone doesn't wait for that transform, and a single boundingBox() can
+  // measure the opening frame rather than the actual crop surface.
+  const expectedDiameter = page.viewportSize()!.width >= 640 ? 256 : 208;
+  await expect(circle).toHaveCSS('width', `${expectedDiameter}px`);
+  await expect(circle).toHaveCSS('height', `${expectedDiameter}px`);
+  await expect.poll(async () => {
+    const bounds = await circle.boundingBox();
+    return bounds ? [bounds.width, bounds.height] : null;
+  }).toEqual([expectedDiameter, expectedDiameter]);
 
   // A landscape photo can only move horizontally, so the other slider is off.
   await expect(positionX).toBeEnabled();

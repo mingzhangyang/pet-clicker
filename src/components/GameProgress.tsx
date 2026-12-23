@@ -1,4 +1,5 @@
 import {Sparkles} from 'lucide-react';
+import {useEffect, useRef, useState} from 'react';
 import type {GameProgress as Progress} from '../hooks/useGameProgress';
 import {useI18n} from '../lib/i18n';
 import StreakBadge from './StreakBadge';
@@ -27,6 +28,16 @@ export default function GameProgress({
   unlockedFactCardIds,
 }: GameProgressProps) {
   const {t} = useI18n();
+  const previousLevelRef = useRef(progress.level);
+  const [levelPulse, setLevelPulse] = useState<'a' | 'b' | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    if (progress.level > previousLevelRef.current) {
+      setLevelPulse((current) => (current === 'a' ? 'b' : 'a'));
+    }
+    previousLevelRef.current = progress.level;
+  }, [progress.level]);
   const goals = unlockedFactCardIds
     ? nextRewardGoals(unlockedFactCardIds, progress.level, streakCount ?? 0)
     : null;
@@ -44,7 +55,8 @@ export default function GameProgress({
         });
   return (
     <section
-      className="w-full rounded-2xl border border-hairline bg-surface-translucent p-3 shadow-sm sm:p-4"
+      className="level-up-card w-full rounded-2xl border border-hairline bg-surface-translucent p-3 shadow-sm sm:p-4"
+      data-level-pulse={levelPulse}
       aria-label={t('game.level', {level: progress.level})}
     >
       <div className="flex flex-wrap items-center gap-3 sm:gap-5">
@@ -69,7 +81,8 @@ export default function GameProgress({
               aria-label={t('game.yourAffection')}
             >
               <div
-                className="h-full rounded-full bg-gradient-to-r from-accent to-rose-400 transition-[width] duration-300 motion-reduce:transition-none"
+                className="affection-bar-fill h-full rounded-full bg-gradient-to-r from-accent to-rose-400 transition-[width] duration-300 motion-reduce:transition-none"
+                data-near-full={progress.affection >= 80 ? 'true' : undefined}
                 style={{width: `${progress.affection}%`}}
               />
             </div>

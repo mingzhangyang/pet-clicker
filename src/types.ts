@@ -12,6 +12,8 @@ export interface FeedbackItem {
   id: string;
   x: number;
   y: number;
+  rippleX?: number;
+  rippleY?: number;
   text: string;
   expiresAt: number;
   /** A rapid-click combo gets a few extra particles riding along; everything

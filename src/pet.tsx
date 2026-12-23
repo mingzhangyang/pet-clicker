@@ -1,4 +1,5 @@
 import {
+  Fragment,
   lazy,
   StrictMode,
   Suspense,
@@ -110,6 +111,7 @@ function PetPage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [streakDetailsOpen, setStreakDetailsOpen] = useState(false);
   const [factCollectionOpen, setFactCollectionOpen] = useState(false);
+  const [tapPulse, setTapPulse] = useState(0);
   const [initialFactCardId, setInitialFactCardId] =
     useState<FactCardId | null>(null);
   const factCollectionRecordedRef = useRef(false);
@@ -286,10 +288,13 @@ function PetPage() {
     }
     const eventId = crypto.randomUUID();
     const origin = petFeedbackOrigin(event);
+    setTapPulse((count) => count + 1);
     addFloatingFeedback({
       id: eventId,
       x: origin.x,
       y: origin.y - 30,
+      rippleX: origin.x,
+      rippleY: origin.y,
       text: t(pickFeedbackTextKey(null)),
       ...(comboHit ? {variant: 'combo' as const} : {}),
     });
@@ -339,6 +344,10 @@ function PetPage() {
       });
   };
 
+  const tapPulseKey =
+    tapPulse > 0 ? (tapPulse % 2 === 0 ? 'a' : 'b') : undefined;
+  const comboHot = floating.some((item) => item.variant === 'combo');
+
   return (
     <div className="canvas-atmosphere flex min-h-screen flex-col text-ink-strong">
       <header className="border-b border-hairline/80 bg-canvas-veil/80 px-4 py-4 backdrop-blur-sm sm:px-6">
@@ -358,21 +367,32 @@ function PetPage() {
       </header>
 
       <main className="relative flex flex-1 overflow-hidden px-4 py-8 sm:px-6 sm:py-12 lg:py-16">
-        <div className="pointer-events-none absolute left-1/2 top-1/3 h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-glow blur-[150px]" />
         {floating.map((item) => (
-          <div
-            key={item.id}
-            className="pet-feedback"
-            data-variant={item.variant}
-            style={{
-              '--feedback-x': item.x + 'px',
-              '--feedback-y': item.y + 'px',
-            } as CSSProperties}
-            aria-hidden="true"
-          >
-            {item.text}
-            {item.variant === 'combo' && <ComboSparks />}
-          </div>
+          <Fragment key={item.id}>
+            {item.rippleX !== undefined && item.rippleY !== undefined && (
+              <span
+                className="pet-tap-ripple"
+                data-variant={item.variant}
+                style={{
+                  '--ripple-x': `${item.rippleX}px`,
+                  '--ripple-y': `${item.rippleY}px`,
+                } as CSSProperties}
+                aria-hidden="true"
+              />
+            )}
+            <div
+              className="pet-feedback"
+              data-variant={item.variant}
+              style={{
+                '--feedback-x': item.x + 'px',
+                '--feedback-y': item.y + 'px',
+              } as CSSProperties}
+              aria-hidden="true"
+            >
+              {item.text}
+              {item.variant === 'combo' && <ComboSparks />}
+            </div>
+          </Fragment>
         ))}
 
         <div className="relative mx-auto flex w-full max-w-6xl items-center justify-center">
@@ -383,19 +403,21 @@ function PetPage() {
             </div>
           ) : unavailable || (!pet && !message) ? (
             <section className="max-w-lg text-center">
-              <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-full border border-hairline bg-surface text-6xl">
-                🐾
-              </div>
-              <h1 className="mt-7 text-3xl font-black text-ink">
+              <img
+                src="/motifs/badge-paw.webp"
+                alt=""
+                width={96}
+                height={92}
+                className="mx-auto h-24 w-auto drop-shadow-md"
+                aria-hidden="true"
+              />
+              <h1 className="postcard-title mt-6">
                 {t('petPage.unavailableTitle')}
               </h1>
               <p className="mt-4 leading-7 text-ink-subtle">
                 {t('petPage.unavailableBody')}
               </p>
-              <a
-                href="/"
-                className="mt-7 inline-flex items-center gap-2 rounded-full bg-info-fill px-5 py-3 font-black text-on-bright hover:bg-info-fill-hover"
-              >
+              <a href="/" className="button-primary mt-7">
                 {t('game.meetAnother')} <ArrowRight className="h-4 w-4" />
               </a>
             </section>
@@ -407,21 +429,24 @@ function PetPage() {
                     data-testid="pet-portrait-stage"
                     className="relative mx-auto w-full max-w-[36rem]"
                   >
-                    <div className="pointer-events-none absolute -inset-5 overflow-hidden rounded-[2.4rem] opacity-70 blur-3xl sm:-inset-8">
+                    <div
+                      className="pet-postcard-frame"
+                      data-pulse={tapPulseKey}
+                      data-combo={comboHot ? 'true' : undefined}
+                    >
                       <img
-                        src={pet.imageUrl}
+                        src="/motifs/badge-paw.webp"
                         alt=""
+                        width={72}
+                        height={69}
+                        className="pet-postcard-seal"
                         aria-hidden="true"
-                        className="h-full w-full scale-110 object-cover opacity-45"
-                        draggable={false}
                       />
-                    </div>
-                    <div className="relative rounded-[2rem] border border-hairline bg-surface-translucent p-2.5 shadow-2xl backdrop-blur-xl sm:p-3">
                       <button
                         type="button"
                         onClick={handlePet}
                         data-testid="pet-profile-portrait"
-                        className="pet-button group relative block aspect-square w-full overflow-hidden rounded-[1.55rem] bg-surface-sunken shadow-inner focus:outline-none focus-visible:ring-4 focus-visible:ring-focus"
+                        className="pet-button group relative block aspect-square w-full overflow-hidden rounded-[1.25rem] border border-hairline bg-surface-sunken shadow-inner focus:outline-none focus-visible:ring-4 focus-visible:ring-focus"
                         aria-label={t('game.petNamed', {name: pet.nickname})}
                       >
                         <img
@@ -452,25 +477,28 @@ function PetPage() {
                   data-testid="pet-profile-identity"
                   className="order-1 lg:order-2 lg:pt-4"
                 >
-                  <p className="text-xs font-black uppercase tracking-[0.24em] text-info">
+                  <p className="text-xs font-black uppercase tracking-[0.22em] text-info">
                     {t('petPage.eyebrow', {name: pet.nickname})}
                   </p>
-                  <h1 className="mt-3 text-4xl font-black leading-[0.95] tracking-[-0.04em] text-ink sm:text-5xl lg:text-6xl">
+                  <h1 className="postcard-title mt-3 !text-4xl !leading-[1.02] sm:!text-5xl lg:!text-6xl">
                     {pet.nickname}
                   </h1>
                   <p className="mt-4 max-w-xl text-base leading-7 text-ink-subtle sm:text-lg">
                     {t('petPage.intro', {name: pet.nickname})}
                   </p>
 
-                  <div className="mt-5 flex flex-wrap gap-2">
+                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
                     {pet.location && (
-                      <span className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-info-line bg-info-surface px-3.5 py-2 text-sm font-bold text-info-ink">
-                        <MapPin className="h-4 w-4" />
+                      <span className="postmark-badge min-h-10 px-3.5 py-2 text-sm">
+                        <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
                         {pet.location.label}
                       </span>
                     )}
-                    <span className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-accent-line bg-surface-translucent px-3.5 py-2 text-sm font-bold text-accent-ink">
-                      <PawPrint className="h-4 w-4" />
+                    <span
+                      className="pet-count-bump inline-flex min-h-10 items-center gap-1.5 rounded-full border border-accent-line bg-surface-translucent px-3.5 py-2 text-sm font-bold tabular-nums text-accent-ink"
+                      data-pulse={tapPulseKey}
+                    >
+                      <PawPrint className="h-4 w-4 shrink-0" aria-hidden="true" />
                       {t('petPage.pettedCount', {
                         count: formatNumber(pet.petCount),
                       })}
@@ -483,12 +511,12 @@ function PetPage() {
                   {pet.bio && (
                     <div
                       data-testid="pet-profile-story"
-                      className="mb-6 rounded-3xl border border-hairline bg-surface-translucent p-5 text-left shadow-lg backdrop-blur-sm sm:p-6"
+                      className="postcard-note mb-6 p-5 text-left sm:p-6"
                     >
-                      <p className="text-xs font-black uppercase tracking-[0.18em] text-ink-subtle">
+                      <p className="fact-overline pt-1">
                         {t('petPage.storyLabel', {name: pet.nickname})}
                       </p>
-                      <p className="mt-3 text-lg font-semibold leading-8 text-ink-body sm:text-xl">
+                      <p className="mt-2.5 text-lg font-semibold leading-8 text-ink-body sm:text-xl">
                         {pet.bio}
                       </p>
                     </div>
@@ -496,16 +524,16 @@ function PetPage() {
 
                   <div
                     data-testid="pet-profile-actions"
-                    className="flex flex-wrap items-center gap-3"
+                    className="flex flex-wrap items-center gap-2.5"
                   >
                     <PetShareButton
                       pet={pet}
                       source="pet_page"
-                      className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-black text-on-accent shadow-lg transition hover:bg-accent-hover"
+                      className="button-primary min-h-12 px-5 shadow-md"
                     />
                     <a
                       href="/"
-                      className="flex min-h-12 items-center gap-2 rounded-full border border-hairline bg-surface-translucent px-5 py-3 text-sm font-black text-ink-muted transition hover:bg-surface-hover hover:text-info"
+                      className="button-secondary min-h-12 px-5"
                     >
                       {t('petPage.more')} <ArrowRight className="h-4 w-4" />
                     </a>
@@ -513,7 +541,7 @@ function PetPage() {
                       <button
                         type="button"
                         onClick={() => setReportOpen(true)}
-                        className="flex min-h-12 items-center gap-2 rounded-full px-3 py-3 text-sm font-bold text-ink-muted transition hover:bg-surface-hover hover:text-warn"
+                        className="action-link hover:text-warn"
                       >
                         <Flag className="h-4 w-4" />
                         {t('game.report')}
@@ -521,16 +549,16 @@ function PetPage() {
                     )}
                   </div>
 
-                  <div className="mt-5 flex max-w-xl items-start gap-2 rounded-2xl border border-hairline bg-surface-translucent p-4 text-left text-xs leading-5 text-ink-muted backdrop-blur-sm">
+                  <div className="mt-5 flex max-w-xl items-start gap-2 rounded-2xl border border-hairline bg-surface-translucent p-4 text-left text-xs leading-5 text-ink-muted">
                     <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                     <span>{t('petPage.privacy')}</span>
                   </div>
                 </section>
               </div>
 
-              <section className="mx-auto mt-9 max-w-4xl rounded-3xl border border-hairline bg-surface-translucent p-5 shadow-xl backdrop-blur-sm sm:p-6 lg:mt-12">
-                <div className="mb-5 max-w-2xl">
-                  <p className="text-xs font-black uppercase tracking-[0.2em] text-accent-ink">
+              <section className="postcard-note mx-auto mt-9 max-w-4xl p-5 sm:p-6 lg:mt-12">
+                <div className="mb-5 max-w-2xl pt-1">
+                  <p className="fact-overline text-accent-ink">
                     {t('petPage.visitEyebrow')}
                   </p>
                   <h2 className="mt-2 text-2xl font-black tracking-[-0.02em] text-ink sm:text-3xl">

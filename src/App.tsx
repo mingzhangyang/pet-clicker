@@ -1,4 +1,5 @@
 import {
+  Fragment,
   lazy,
   Suspense,
   useCallback,
@@ -155,6 +156,7 @@ export default function App() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [ownerKeyOpen, setOwnerKeyOpen] = useState(false);
   const [streakDetailsOpen, setStreakDetailsOpen] = useState(false);
+  const [tapPulse, setTapPulse] = useState(0);
   const [reportPet, setReportPet] = useState<PetSummary | null>(null);
   const [communityMessage, setCommunityMessage] =
     useState<CommunityMessage | null>(null);
@@ -513,6 +515,7 @@ export default function App() {
     }
     const eventId = crypto.randomUUID();
     const origin = petFeedbackOrigin(event);
+    setTapPulse((count) => count + 1);
     const feedbackText = showsLevelUpBubble
       ? t('game.levelUp', {level: advancement.progress.level})
       : t(pickFeedbackTextKey(petTrick));
@@ -520,6 +523,8 @@ export default function App() {
       id: eventId,
       x: origin.x - 20 + Math.random() * 40,
       y: origin.y - 40,
+      rippleX: origin.x,
+      rippleY: origin.y,
       text: feedbackText,
       ...(comboHit ? {variant: 'combo' as const} : {}),
     });
@@ -651,6 +656,10 @@ export default function App() {
     return null;
   })();
 
+  const tapPulseKey =
+    tapPulse > 0 ? (tapPulse % 2 === 0 ? 'a' : 'b') : undefined;
+  const comboHot = floatingTexts.some((item) => item.variant === 'combo');
+
   return (
     <div className="canvas-atmosphere flex min-h-screen flex-col overflow-x-hidden font-sans text-ink-strong selection:bg-pink-500/30">
       <header className="border-b border-hairline/80 bg-canvas-veil/80 px-4 py-4 backdrop-blur-sm sm:px-6">
@@ -716,8 +725,19 @@ export default function App() {
         </section>
 
         {floatingTexts.map((item) => (
+          <Fragment key={item.id}>
+            {item.rippleX !== undefined && item.rippleY !== undefined && (
+              <span
+                className="pet-tap-ripple"
+                data-variant={item.variant}
+                style={{
+                  '--ripple-x': `${item.rippleX}px`,
+                  '--ripple-y': `${item.rippleY}px`,
+                } as CSSProperties}
+                aria-hidden="true"
+              />
+            )}
             <div
-              key={item.id}
               className="pet-feedback"
               data-variant={item.variant}
               style={{
@@ -729,10 +749,16 @@ export default function App() {
               {item.text}
               {item.variant === 'combo' && <ComboSparks />}
             </div>
-          ))}
+          </Fragment>
+        ))}
 
         <section className="flex w-full max-w-xl flex-col items-center gap-5">
-          <div className="postcard-stage" data-photo={visibleImage ? 'true' : undefined}>
+          <div
+            className="postcard-stage"
+            data-photo={visibleImage ? 'true' : undefined}
+            data-pulse={tapPulseKey}
+            data-combo={comboHot ? 'true' : undefined}
+          >
             <PostcardScene />
             {visibleImage && (
               <img className="postcard-seal" src="/motifs/badge-paw.webp" alt="" />
@@ -849,7 +875,10 @@ export default function App() {
                     {t('game.near', {location: visiblePet.location.label})}
                   </p>
                 )}
-                <p className="inline-flex items-center gap-1.5 text-sm font-bold tabular-nums text-accent-ink">
+                <p
+                  className="pet-count-bump inline-flex items-center gap-1.5 text-sm font-bold tabular-nums text-accent-ink"
+                  data-pulse={tapPulseKey}
+                >
                   <PawPrint className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   {t('game.timesPetted', {count: formatNumber(visiblePet.petCount)})}
                 </p>
